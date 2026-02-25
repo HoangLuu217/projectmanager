@@ -1,0 +1,7 @@
+3 role chính
+
+Admin (toàn hệ thống)
+
+Project Owner
+
+Member
