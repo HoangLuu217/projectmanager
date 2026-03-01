@@ -7,6 +7,11 @@ import { AppDataSource } from './config/database';
 import authRoutes from './routes/auth.routes';
 import userRoutes from './routes/user.routes';
 
+
+import authRoutes from './routes/auth.routes';
+import userRoutes from './routes/user.routes';
+
+
 dotenv.config();
 
 const app = express();
@@ -36,3 +41,5 @@ AppDataSource.initialize()
     console.error('Kết nối DB thất bại:', err.message);
     process.exit(1);
   });
+
+
