@@ -9,7 +9,7 @@ class UserController {
 			const userRepo = AppDataSource.getRepository(User);
 			const user = await userRepo.findOne({
 				where: { id: req.user.sub },
-				select: ['id', 'email', 'full_name', 'avatar_url', 'phone', 'role', 'provider', 'is_active', 'created_at'],
+				select: ['id', 'email', 'full_name', 'avatar_url', 'role', 'provider', 'is_active', 'created_at'],
 			});
 
 			if (!user) {

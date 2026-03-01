@@ -1,0 +1,50 @@
+import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, OneToMany } from 'typeorm';
+import { ProjectMember } from './project-member.model';
+import { Task } from './task.model';
+
+export enum ProjectStatus {
+  PLANNING = 'planning',
+  ACTIVE = 'active',
+  ON_HOLD = 'on_hold',
+  COMPLETED = 'completed',
+  CANCELLED = 'cancelled'
+}
+
+@Entity('projects')
+export class Project {
+  @PrimaryGeneratedColumn('uuid')
+  id!: string;
+
+  @Column()
+  name!: string;
+
+  @Column({ type: 'text', nullable: true })
+  description?: string;
+
+  @Column({ type: 'enum', enum: ProjectStatus, default: ProjectStatus.PLANNING })
+  status!: ProjectStatus;
+
+  @Column({ nullable: true })
+  gitlabProjectId?: string;
+
+  @Column({ nullable: true })
+  gitlabProjectUrl?: string;
+
+  @Column({ type: 'date', nullable: true })
+  startDate?: Date;
+
+  @Column({ type: 'date', nullable: true })
+  endDate?: Date;
+
+  @CreateDateColumn()
+  createdAt!: Date;
+
+  @UpdateDateColumn()
+  updatedAt!: Date;
+
+  @OneToMany(() => ProjectMember, (projectMember) => projectMember.project)
+  members!: ProjectMember[];
+
+  @OneToMany(() => Task, (task) => task.project)
+  tasks!: Task[];
+}
