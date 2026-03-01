@@ -1,4 +1,4 @@
-<<<<<<< HEAD
+
 import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, ManyToOne, JoinColumn } from 'typeorm';
 import { Project } from './project.model';
 import { User } from './user.model';
@@ -16,7 +16,7 @@ export enum TaskPriority {
   MEDIUM = 'medium',
   HIGH = 'high',
   CRITICAL = 'critical'
-=======
+}
 import 'reflect-metadata';
 import {
   Entity,
@@ -39,12 +39,10 @@ export enum TaskPriority {
   MEDIUM   = 'MEDIUM',
   HIGH     = 'HIGH',
   CRITICAL = 'CRITICAL',
->>>>>>> origin/main
 }
 
 @Entity('tasks')
 export class Task {
-<<<<<<< HEAD
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
@@ -94,49 +92,6 @@ export class Task {
 
   @UpdateDateColumn()
   updatedAt!: Date;
-=======
 
-  @PrimaryGeneratedColumn()
-  id: number;
 
-  // NULL = Backlog (chưa vào sprint nào)
-  @Column({ type: 'int', nullable: true })
-  sprint_id: number | null;
-
-  // FK → projects
-  @Column({ type: 'int' })
-  project_id: number;
-
-  @Column({ type: 'varchar', length: 500 })
-  title: string;
-
-  @Column({ type: 'text', nullable: true })
-  description: string | null;
-
-  @Column({ type: 'enum', enum: TaskStatus, default: TaskStatus.NOT_STARTED })
-  status: TaskStatus;
-
-  @Column({ type: 'enum', enum: TaskPriority, default: TaskPriority.MEDIUM })
-  priority: TaskPriority;
-
-  // FK → users, NULL nếu chưa gán cho ai
-  @Column({ type: 'int', nullable: true })
-  assigned_to: number | null;
-
-  // FK → users
-  @Column({ type: 'int' })
-  created_by: number;
-
-  @Column({ type: 'date', nullable: true })
-  due_date: string | null;
-
-  @Column({ type: 'varchar', length: 500, nullable: true })
-  gitlab_mr_url: string | null;
-
-  @CreateDateColumn({ type: 'timestamp' })
-  created_at: Date;
-
-  @UpdateDateColumn({ type: 'timestamp' })
-  updated_at: Date;
->>>>>>> origin/main
 }

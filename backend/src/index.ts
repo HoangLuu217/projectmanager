@@ -5,6 +5,7 @@ import helmet from 'helmet';
 import * as dotenv from 'dotenv';
 import { AppDataSource } from './config/database';
 
+
 import authRoutes from './routes/auth.routes';
 import userRoutes from './routes/user.routes';
 
@@ -22,6 +23,7 @@ app.use(cors({
 app.use(express.json());
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
+
 
 
 // Health check

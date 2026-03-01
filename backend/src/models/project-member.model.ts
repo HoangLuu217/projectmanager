@@ -33,4 +33,3 @@ export class ProjectMember {
 
   @CreateDateColumn()
   joinedAt!: Date;
-}
