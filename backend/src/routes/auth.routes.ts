@@ -1,0 +1,12 @@
+import { Router } from 'express';
+import { authController } from '../controllers/auth.controller';
+import { authenticateAccessToken } from '../middlewares/auth.middleware';
+import { validateRefreshToken } from '../middlewares/refresh-token.middleware';
+
+const authRoutes = Router();
+
+authRoutes.post('/google/login', (req, res) => authController.googleLogin(req, res));
+authRoutes.post('/refresh', validateRefreshToken, (req, res) => authController.refreshToken(req, res));
+authRoutes.post('/logout', authenticateAccessToken, (req, res) => authController.logout(req, res));
+
+export default authRoutes;
