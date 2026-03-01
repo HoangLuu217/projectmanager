@@ -4,8 +4,10 @@ import cors from 'cors';
 import helmet from 'helmet';
 import * as dotenv from 'dotenv';
 import { AppDataSource } from './config/database';
+
 import authRoutes from './routes/auth.routes';
 import userRoutes from './routes/user.routes';
+
 
 dotenv.config();
 
@@ -20,6 +22,7 @@ app.use(cors({
 app.use(express.json());
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
+
 
 // Health check
 app.get('/health', (_, res) => res.json({ status: 'ok' }));
@@ -36,4 +39,5 @@ AppDataSource.initialize()
     console.error('Kết nối DB thất bại:', err.message);
     process.exit(1);
   });
+
 

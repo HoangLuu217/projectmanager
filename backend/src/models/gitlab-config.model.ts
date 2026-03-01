@@ -1,0 +1,34 @@
+import 'reflect-metadata';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  UpdateDateColumn,
+} from 'typeorm';
+
+@Entity('gitlab_configs')
+export class GitlabConfig {
+
+  @PrimaryGeneratedColumn()
+  id: number;
+
+  // FK → projects
+  @Column({ type: 'int' })
+  project_id: number;
+
+  @Column({ type: 'varchar', length: 500 })
+  gitlab_repo_url: string;
+
+  @Column({ type: 'varchar', length: 500 })
+  access_token: string;
+
+  // ID repo bên GitLab
+  @Column({ type: 'varchar', length: 100 })
+  repo_id: string;
+
+  @Column({ type: 'timestamp', nullable: true })
+  last_synced_at: Date | null;
+
+  @UpdateDateColumn({ type: 'timestamp' })
+  updated_at: Date;
+}

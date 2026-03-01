@@ -63,4 +63,3 @@ export class User {
 
   @OneToMany(() => Task, (task) => task.assignee)
   assignedTasks!: Task[];
-}
