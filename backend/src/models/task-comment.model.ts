@@ -1,32 +1,38 @@
-import 'reflect-metadata';
 import {
   Entity,
   PrimaryGeneratedColumn,
   Column,
   CreateDateColumn,
-  UpdateDateColumn,
-} from 'typeorm';
+  ManyToOne,
+  JoinColumn,
+} from "typeorm";
 
-@Entity('task_comments')
+import { Task } from "./task.model";
+import { User } from "./user.model";
+
+@Entity("task_comments")
 export class TaskComment {
 
   @PrimaryGeneratedColumn()
   id: number;
 
-  // FK → tasks
-  @Column({ type: 'int' })
+  @Column()
   task_id: number;
 
-  // FK → users
-  @Column({ type: 'int' })
+  @Column()
   user_id: number;
 
-  @Column({ type: 'text' })
+  @Column("text")
   content: string;
 
-  @CreateDateColumn({ type: 'timestamp' })
+  @CreateDateColumn()
   created_at: Date;
 
-  @UpdateDateColumn({ type: 'timestamp' })
-  updated_at: Date;
+  @ManyToOne(() => Task)
+  @JoinColumn({ name: "task_id" })
+  task: Task;
+
+  @ManyToOne(() => User)
+  @JoinColumn({ name: "user_id" })
+  user: User;
 }
