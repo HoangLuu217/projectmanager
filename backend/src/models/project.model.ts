@@ -8,7 +8,7 @@ export enum ProjectStatus {
   ON_HOLD = 'on_hold',
   COMPLETED = 'completed',
   CANCELLED = 'cancelled'
-
+}
 @Entity('projects')
 export class Project {
   @PrimaryGeneratedColumn('uuid')
@@ -47,3 +47,4 @@ export class Project {
   @OneToMany(() => Task, (task) => task.project)
   tasks!: Task[];
 
+}
