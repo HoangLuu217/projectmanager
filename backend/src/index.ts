@@ -44,6 +44,9 @@ app.get("/health", (_, res) =>
 
 /* ================= DATABASE ================= */
 
+
+
+// Khởi động kết nối DB → rồi mới start server
 AppDataSource.initialize()
   .then(() => {
     console.log(" Kết nối PostgreSQL thành công");

@@ -64,4 +64,9 @@ export class User {
   @OneToMany(() => Task, (task) => task.assignee)
   assignedTasks!: Task[];
 
+  @Column({ type: 'varchar', nullable: true })
+  gitlab_access_token?: string;
+
+  @Column({ type: 'timestamp', nullable: true })
+  gitlab_token_expires_at?: Date;
 }
