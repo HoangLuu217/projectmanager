@@ -10,6 +10,10 @@ import authRoutes from "./routes/auth.routes";
 import userRoutes from "./routes/user.routes";
 import sprintRoutes from "./routes/sprint.routes";
 import commentRoutes from "./routes/task-comment.routes";
+//import đường dẫn đến cho gitlab routes
+import taskRoutes from "./routes/task.routes";
+import teamRoutes from "./routes/team.routes";
+import gitlabRoutes from "./routes/gitlab.routes";
 
 dotenv.config();
 
@@ -19,6 +23,10 @@ const PORT = process.env.PORT || 3000;
 /* ================= MIDDLEWARE ================= */
 
 app.use(helmet());
+// đường dẫn đến gitlab routes
+app.use("/api/tasks", taskRoutes);
+app.use("/api/teams", teamRoutes);
+app.use("/api/gitlab", gitlabRoutes);
 
 app.use(
   cors({
