@@ -5,6 +5,7 @@ import helmet from 'helmet';
 import * as dotenv from 'dotenv';
 import { AppDataSource } from './config/database';
 
+
 dotenv.config();
 
 const app = express();
@@ -16,6 +17,8 @@ app.use(express.json());
 
 // Health check
 app.get('/health', (_, res) => res.json({ status: 'ok' }));
+
+
 
 // Khởi động kết nối DB → rồi mới start server
 AppDataSource.initialize()
