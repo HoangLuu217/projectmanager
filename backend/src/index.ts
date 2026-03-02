@@ -8,6 +8,7 @@ import authRoutes from './routes/auth.routes';
 import userRoutes from './routes/user.routes';
 
 
+
 dotenv.config();
 
 const app = express();
@@ -24,6 +25,8 @@ app.use('/api/users', userRoutes);
 
 // Health check
 app.get('/health', (_, res) => res.json({ status: 'ok' }));
+
+
 
 // Khởi động kết nối DB → rồi mới start server
 AppDataSource.initialize()

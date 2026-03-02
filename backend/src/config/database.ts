@@ -14,11 +14,11 @@ export const AppDataSource = new DataSource({
   port:     parseInt(process.env.DB_PORT || '5432'),
   username: process.env.DB_USERNAME || 'postgres',
   password: process.env.DB_PASSWORD || '1234',
-  database: process.env.DB_NAME     || 'ProjectManagementDB1',
-  synchronize: false,
+  database: process.env.DB_NAME     || 'ProjectManagementDB',
+
+  synchronize: true,
   logging: process.env.NODE_ENV === 'development',
 
   entities:   ['src/models/*.model.ts'],
   migrations: ['src/migrations/*.ts'],
 });
-
