@@ -1,40 +1,36 @@
-import 'reflect-metadata';
-import {
-  Entity,
-  PrimaryGeneratedColumn,
-  Column,
-  CreateDateColumn,
-  UpdateDateColumn,
-  Unique,
-} from 'typeorm';
+import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, ManyToOne, JoinColumn } from 'typeorm';
+import { Project } from './project.model';
+import { User } from './user.model';
 
-export enum ProjectMemberRole {
-  MENTOR   = 'MENTOR',
-  EMPLOYEE = 'EMPLOYEE',
-  INTERN   = 'INTERN',
+export enum ProjectRole {
+  OWNER = 'owner',
+  ADMIN = 'admin',
+  DEVELOPER = 'developer',
+  VIEWER = 'viewer'
 }
 
 @Entity('project_members')
-@Unique(['project_id', 'user_id'])
 export class ProjectMember {
+  @PrimaryGeneratedColumn('uuid')
+  id!: string;
 
-  @PrimaryGeneratedColumn()
-  id: number;
+  @ManyToOne(() => Project, (project) => project.members, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'projectId' })
+  project!: Project;
 
-  // FK → projects
-  @Column({ type: 'int' })
-  project_id: number;
+  @Column()
+  projectId!: string;
 
-  // FK → users
-  @Column({ type: 'int' })
-  user_id: number;
+  @ManyToOne(() => User, (user) => user.projectMemberships, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'userId' })
+  user!: User;
 
-  @Column({ type: 'enum', enum: ProjectMemberRole })
-  role: ProjectMemberRole;
+  @Column()
+  userId!: string;
 
-  @CreateDateColumn({ type: 'timestamp', name: 'joined_at' })
-  joined_at: Date;
+  @Column({ type: 'enum', enum: ProjectRole, default: ProjectRole.DEVELOPER })
+  role!: ProjectRole;
 
-  @UpdateDateColumn({ type: 'timestamp' })
-  updated_at: Date;
+  @CreateDateColumn()
+  joinedAt!: Date;
 }

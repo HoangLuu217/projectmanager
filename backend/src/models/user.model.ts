@@ -1,76 +1,66 @@
-import 'reflect-metadata';
-import {
-  Entity,
-  PrimaryGeneratedColumn,
-  Column,
-  CreateDateColumn,
-  UpdateDateColumn,
-  Check,
-} from 'typeorm';
+import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, OneToMany } from 'typeorm';
+import { ProjectMember } from './project-member.model';
+import { Task } from './task.model';
 
 export enum UserRole {
-  ADMIN         = 'ADMIN',
-  PROJECT_OWNER = 'PROJECT_OWNER',
-  MEMBER        = 'MEMBER',
+  ADMIN = 'admin',
+  MANAGER = 'manager',
+  MEMBER = 'member'
 }
 
 export enum AuthProvider {
-  LOCAL  = 'LOCAL',
-  GOOGLE = 'GOOGLE',
-  GITLAB = 'GITLAB',
+  GOOGLE = 'google',
+  GITLAB = 'gitlab',
+  LOCAL = 'local'
 }
 
 @Entity('users')
-@Check(`"provider" != 'LOCAL' OR "password_hash" IS NOT NULL`)
-@Check(`"provider" = 'LOCAL' OR "provider_id" IS NOT NULL`)
 export class User {
+  @PrimaryGeneratedColumn('increment')
+  id!: number;
 
-  @PrimaryGeneratedColumn()
-  id: number;
+  @Column({ unique: true })
+  email!: string;
 
-  @Column({ type: 'varchar', length: 255, unique: true })
-  email: string;
+  @Column({ type: 'varchar', nullable: true })
+  password_hash?: string;
 
-  // NULL nếu đăng nhập OAuth
-  @Column({ type: 'varchar', length: 255, nullable: true })
-  password_hash: string | null;
+  @Column()
+  full_name!: string;
 
-  @Column({ type: 'varchar', length: 255 })
-  full_name: string;
+  @Column({ type: 'varchar', nullable: true })
+  avatar_url?: string;
 
-  @Column({ type: 'varchar', length: 500, nullable: true })
-  avatar_url: string | null;
+  @Column({ type: 'enum', enum: AuthProvider, default: AuthProvider.GOOGLE })
+  provider!: AuthProvider;
 
-  @Column({ type: 'varchar', length: 20, nullable: true })
-  phone: string | null;
+  @Column({ type: 'varchar', nullable: true })
+  provider_id?: string;
 
-  @Column({ type: 'enum', enum: UserRole })
-  role: UserRole;
+  @Column({ type: 'varchar', nullable: true })
+  provider_email?: string;
 
-  @Column({ type: 'enum', enum: AuthProvider, default: AuthProvider.LOCAL })
-  provider: AuthProvider;
+  @Column({ type: 'enum', enum: UserRole, default: UserRole.MEMBER })
+  role!: UserRole;
 
-  // NULL nếu đăng nhập LOCAL
-  @Column({ type: 'varchar', length: 255, nullable: true })
-  provider_id: string | null;
+  @Column({ default: true })
+  is_active!: boolean;
 
-  // Email bên Google/GitLab — dùng để match commit
-  @Column({ type: 'varchar', length: 255, nullable: true })
-  provider_email: string | null;
-
-  // Gộp từ bảng refresh_tokens — chỉ 1 thiết bị đăng nhập tại 1 thời điểm
-  @Column({ type: 'varchar', length: 500, nullable: true })
-  refresh_token: string | null;
+  @Column({ type: 'varchar', nullable: true })
+  refresh_token?: string;
 
   @Column({ type: 'timestamp', nullable: true })
-  token_expires_at: Date | null;
+  token_expires_at?: Date;
 
-  @Column({ type: 'boolean', default: true })
-  is_active: boolean;
+  @CreateDateColumn()
+  created_at!: Date;
 
-  @CreateDateColumn({ type: 'timestamp' })
-  created_at: Date;
+  @UpdateDateColumn()
+  updated_at!: Date;
 
-  @UpdateDateColumn({ type: 'timestamp' })
-  updated_at: Date;
+  @OneToMany(() => ProjectMember, (projectMember) => projectMember.user)
+  projectMemberships!: ProjectMember[];
+
+  @OneToMany(() => Task, (task) => task.assignee)
+  assignedTasks!: Task[];
 }
