@@ -14,6 +14,7 @@ import commentRoutes from "./routes/task-comment.routes";
 import taskRoutes from "./routes/task.routes";
 import teamRoutes from "./routes/team.routes";
 import gitlabRoutes from "./routes/gitlab.routes";
+import notificationRoutes from "./routes/notification.routes";
 
 dotenv.config();
 
@@ -40,6 +41,7 @@ app.use("/api/comments", commentRoutes);
 app.use("/api/tasks", taskRoutes);
 app.use("/api/teams", teamRoutes);
 app.use("/api/gitlab", gitlabRoutes);
+app.use("/api/notifications", notificationRoutes);
 
 /* ================= HEALTH CHECK ================= */
 
