@@ -11,6 +11,7 @@ import userRoutes from "./routes/user.routes";
 import sprintRoutes from "./routes/sprint.routes";
 import commentRoutes from "./routes/task-comment.routes";
 import taskRoutes from "./routes/task.routes";
+import notificationRoutes from "./routes/notification.routes";
 
 dotenv.config();
 
@@ -37,6 +38,7 @@ app.use("/api/users", userRoutes);
 app.use("/api/sprints", sprintRoutes);
 app.use("/api/comments", commentRoutes);
 app.use("/api/tasks", taskRoutes);
+app.use("/api/notifications", notificationRoutes);
 
 /* ================= HEALTH CHECK ================= */
 
