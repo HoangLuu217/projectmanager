@@ -1,5 +1,9 @@
-import { IsDateString, IsEnum, IsInt, IsOptional, IsString } from "class-validator";
-import { SprintStatus } from "../models/sprint.model";
+import {
+  IsDateString,
+  IsInt,
+  IsOptional,
+  IsString,
+} from "class-validator";
 
 export class CreateSprintDto {
 
@@ -37,8 +41,4 @@ export class UpdateSprintDto {
   @IsOptional()
   @IsDateString()
   end_date?: string;
-
-  @IsOptional()
-  @IsEnum(SprintStatus)
-  status?: SprintStatus;
 }
