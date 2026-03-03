@@ -15,7 +15,7 @@ export const AppDataSource = new DataSource({
   username: process.env.DB_USERNAME || 'postgres',
   password: process.env.DB_PASSWORD || '1234',
   database: process.env.DB_NAME     || 'ProjectManagementDB',
-  synchronize: false,
+  synchronize: true,
   logging: process.env.NODE_ENV === 'development',
 
   entities:   ['src/models/*.model.ts'],
