@@ -7,7 +7,7 @@ export class GitlabController {
     // POST /api/gitlab/config/:projectID
     async saveConfig(req: Request, res: Response): Promise<Response> {
     try{
-        const projectID = Number(req.params.projectID);
+        const projectID = Number(req.params.projectId);
         const {gitlab_repo_url, access_token,repo_id} = req.body;
         // Validate input
         if (!gitlab_repo_url || !access_token || !repo_id) {
@@ -40,7 +40,7 @@ export class GitlabController {
     // GET /api/gitlab/config/:projectID
     async getConfig(req: Request, res: Response): Promise<Response> {
         try{
-            const projectID = Number(req.params.projectID);
+            const projectID = Number(req.params.projectId);
             const repo = AppDataSource.getRepository(GitlabConfig);
             const config = await repo.findOneBy({project_id: projectID});
             if (!config) {

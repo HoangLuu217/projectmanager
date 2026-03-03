@@ -23,18 +23,12 @@ const PORT = process.env.PORT || 3000;
 /* ================= MIDDLEWARE ================= */
 
 app.use(helmet());
-// đường dẫn đến gitlab routes
-app.use("/api/tasks", taskRoutes);
-app.use("/api/teams", teamRoutes);
-app.use("/api/gitlab", gitlabRoutes);
-
 app.use(
   cors({
     origin: process.env.FRONTEND_URL,
     credentials: true,
   })
 );
-
 app.use(express.json());
 
 /* ================= ROUTES ================= */
@@ -43,6 +37,9 @@ app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/sprints", sprintRoutes);
 app.use("/api/comments", commentRoutes);
+app.use("/api/tasks", taskRoutes);
+app.use("/api/teams", teamRoutes);
+app.use("/api/gitlab", gitlabRoutes);
 
 /* ================= HEALTH CHECK ================= */
 
