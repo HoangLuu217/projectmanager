@@ -83,8 +83,12 @@ export class Task {
   @Column({ type: "date", nullable: true })
   due_date: string | null;
 
-  @Column({ nullable: true })
-  gitlab_mr_url: string | null;
+  @Column({
+  type: "varchar",
+  length: 500,
+  nullable: true,
+})
+gitlab_mr_url: string | null;
 
   /* ---------- RELATIONS ---------- */
 
