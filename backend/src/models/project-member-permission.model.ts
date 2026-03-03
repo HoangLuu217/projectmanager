@@ -36,3 +36,4 @@ export class ProjectMemberPermission {
   @Column({ type: 'enum', enum: ProjectPermission })
   permission: ProjectPermission;
 }
+

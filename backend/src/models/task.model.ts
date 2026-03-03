@@ -1,97 +1,101 @@
-
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, ManyToOne, JoinColumn } from 'typeorm';
-import { Project } from './project.model';
-import { User } from './user.model';
-
-export enum TaskStatus {
-  TODO = 'todo',
-  IN_PROGRESS = 'in_progress',
-  IN_REVIEW = 'in_review',
-  DONE = 'done',
-  BLOCKED = 'blocked'
-}
-
-export enum TaskPriority {
-  LOW = 'low',
-  MEDIUM = 'medium',
-  HIGH = 'high',
-  CRITICAL = 'critical'
-}
-import 'reflect-metadata';
 import {
   Entity,
   PrimaryGeneratedColumn,
   Column,
   CreateDateColumn,
   UpdateDateColumn,
-} from 'typeorm';
+  ManyToOne,
+  JoinColumn,
+} from "typeorm";
 
+import { Project } from "./project.model";
+import { Sprint } from "./sprint.model";
+import { User } from "./user.model";
+
+/* =========================
+   TASK STATUS
+========================= */
 export enum TaskStatus {
-  NOT_STARTED    = 'NOT_STARTED',
-  IN_PROGRESS    = 'IN_PROGRESS',
-  IN_CODE_REVIEW = 'IN_CODE_REVIEW',
-  IN_TEST        = 'IN_TEST',
-  DONE           = 'DONE',
+  BACKLOG = "BACKLOG",
+  TODO = "TODO",
+  IN_PROGRESS = "IN_PROGRESS",
+  REVIEW = "REVIEW",
+  DONE = "DONE",
 }
 
+/* =========================
+   TASK PRIORITY
+========================= */
 export enum TaskPriority {
-  LOW      = 'LOW',
-  MEDIUM   = 'MEDIUM',
-  HIGH     = 'HIGH',
-  CRITICAL = 'CRITICAL',
+  LOW = "LOW",
+  MEDIUM = "MEDIUM",
+  HIGH = "HIGH",
+  URGENT = "URGENT",
 }
 
-@Entity('tasks')
+/* =========================
+   TASK ENTITY
+========================= */
+@Entity("tasks")
 export class Task {
-  @PrimaryGeneratedColumn('uuid')
-  id!: string;
+
+  @PrimaryGeneratedColumn()
+  id: number;
+
+  /* ---------- BASIC ---------- */
 
   @Column()
-  title!: string;
-
-  @Column({ type: 'text', nullable: true })
-  description?: string;
-
-  @Column({ type: 'enum', enum: TaskStatus, default: TaskStatus.TODO })
-  status!: TaskStatus;
-
-  @Column({ type: 'enum', enum: TaskPriority, default: TaskPriority.MEDIUM })
-  priority!: TaskPriority;
+  project_id: number;
 
   @Column({ nullable: true })
-  gitlabIssueId?: string;
-
-  @Column({ nullable: true })
-  gitlabIssueUrl?: string;
-
-  @Column({ type: 'date', nullable: true })
-  dueDate?: Date;
-
-  @Column({ type: 'int', default: 0 })
-  estimatedHours!: number;
-
-  @Column({ type: 'int', default: 0 })
-  actualHours!: number;
-
-  @ManyToOne(() => Project, (project) => project.tasks, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'projectId' })
-  project!: Project;
+  sprint_id: number;
 
   @Column()
-  projectId!: string;
+  title: string;
 
-  @ManyToOne(() => User, (user) => user.assignedTasks, { nullable: true, onDelete: 'SET NULL' })
-  @JoinColumn({ name: 'assigneeId' })
-  assignee?: User;
+  @Column("text", { nullable: true })
+  description: string;
+
+  /* ---------- STATUS ---------- */
+
+  @Column({
+    type: "enum",
+    enum: TaskStatus,
+    default: TaskStatus.BACKLOG,
+  })
+  status: TaskStatus;
+
+  @Column({
+    type: "enum",
+    enum: TaskPriority,
+    default: TaskPriority.MEDIUM,
+  })
+  priority: TaskPriority;
+
+  /* ---------- ASSIGN ---------- */
 
   @Column({ nullable: true })
-  assigneeId?: string;
+  assignee_id: number;
+
+  /* ---------- RELATIONS ---------- */
+
+  @ManyToOne(() => Project)
+  @JoinColumn({ name: "project_id" })
+  project: Project;
+
+  @ManyToOne(() => Sprint)
+  @JoinColumn({ name: "sprint_id" })
+  sprint: Sprint;
+
+  @ManyToOne(() => User)
+  @JoinColumn({ name: "assignee_id" })
+  assignee: User;
+
+  /* ---------- TIME ---------- */
 
   @CreateDateColumn()
-  createdAt!: Date;
+  created_at: Date;
 
   @UpdateDateColumn()
-  updatedAt!: Date;
-
-
+  updated_at: Date;
 }
