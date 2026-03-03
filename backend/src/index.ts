@@ -6,6 +6,7 @@ import * as dotenv from 'dotenv';
 import { AppDataSource } from './config/database';
 import authRoutes from './routes/auth.routes';
 import userRoutes from './routes/user.routes';
+import teamRoutes from './routes/team.routes';
 
 
 
@@ -22,6 +23,7 @@ app.use(cors({
 app.use(express.json());
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
+app.use('/api', teamRoutes);
 
 // Health check
 app.get('/health', (_, res) => res.json({ status: 'ok' }));
