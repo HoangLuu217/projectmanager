@@ -27,7 +27,7 @@ export const authenticateAccessToken = (
 	}
 
 	try {
-		const payload = jwt.verify(token, jwtSecret)  as unknown as AuthenticatedRequest['user'];
+		const payload = jwt.verify(token, jwtSecret) as unknown as AuthenticatedRequest['user'];
 		(req as AuthenticatedRequest).user = payload;
 		return next();
 	} catch {
