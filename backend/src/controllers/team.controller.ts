@@ -38,17 +38,23 @@ export class TeamController {
   /**
    * PUT /teams/:id
    * Cập nhật team
+   * Optional: Truyền project_id trong body để verify
    */
   async updateTeam(req: Request, res: Response): Promise<void> {
     try {
       const teamId = parseInt(req.params.id as string);
       const data: UpdateTeamDto = req.body;
+      const projectId = req.body.project_id ? parseInt(req.body.project_id) : undefined;
 
-      const team = await teamService.updateTeam(teamId, data);
+      const team = await teamService.updateTeam(teamId, data, projectId);
       res.json(team);
     } catch (error: any) {
       if (error.message === 'Team not found') {
         res.status(404).json({ error: error.message });
+        return;
+      }
+      if (error.message === 'Team does not belong to this project') {
+        res.status(403).json({ error: error.message });
         return;
       }
       res.status(500).json({ error: error.message });
@@ -58,15 +64,22 @@ export class TeamController {
   /**
    * DELETE /teams/:id
    * Xóa team
+   * Optional: Truyền project_id trong query để verify (?project_id=1)
    */
   async deleteTeam(req: Request, res: Response): Promise<void> {
     try {
       const teamId = parseInt(req.params.id as string);
-      await teamService.deleteTeam(teamId);
+      const projectId = req.query.project_id ? parseInt(req.query.project_id as string) : undefined;
+      
+      await teamService.deleteTeam(teamId, projectId);
       res.status(204).send();
     } catch (error: any) {
       if (error.message === 'Team not found') {
         res.status(404).json({ error: error.message });
+        return;
+      }
+      if (error.message === 'Team does not belong to this project') {
+        res.status(403).json({ error: error.message });
         return;
       }
       res.status(500).json({ error: error.message });
