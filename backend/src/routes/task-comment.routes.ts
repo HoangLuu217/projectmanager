@@ -5,8 +5,22 @@ import { authenticateAccessToken } from "../middlewares/auth.middleware";
 const router = Router();
 const controller = new TaskCommentController();
 
-router.post("/", authenticateAccessToken, controller.create);
-router.get("/task/:taskId", authenticateAccessToken, controller.getByTask);
-router.delete("/:id", authenticateAccessToken, controller.delete);
+router.post(
+  "/",
+  authenticateAccessToken,
+  controller.create.bind(controller)
+);
+
+router.get(
+  "/task/:taskId",
+  authenticateAccessToken,
+  controller.getByTask.bind(controller)
+);
+
+router.delete(
+  "/:id",
+  authenticateAccessToken,
+  controller.delete.bind(controller)
+);
 
 export default router;

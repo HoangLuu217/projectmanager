@@ -1,5 +1,10 @@
-import { IsEnum, IsInt, IsOptional, IsString } from "class-validator";
-import { TaskStatus } from "../models/task.model";
+import {
+  IsEnum,
+  IsInt,
+  IsOptional,
+  IsString,
+} from "class-validator";
+import { TaskPriority, TaskStatus } from "../models/task.model";
 
 export class CreateTaskDto {
 
@@ -16,19 +21,21 @@ export class CreateTaskDto {
   @IsOptional()
   @IsString()
   description?: string;
+
+  @IsOptional()
+  @IsEnum(TaskPriority)
+  priority?: TaskPriority;
 }
 
-export class UpdateTaskDto {
+export class ChangeStatusDto {
 
-  @IsOptional()
-  @IsString()
-  title?: string;
-
-  @IsOptional()
-  @IsString()
-  description?: string;
-
-  @IsOptional()
   @IsEnum(TaskStatus)
-  status?: TaskStatus;
+  status: TaskStatus;
+}
+
+export class MoveSprintDto {
+
+  @IsOptional()
+  @IsInt()
+  sprint_id: number | null;
 }

@@ -1,6 +1,7 @@
 import express from "express";
 import taskRoutes from "./routes/task.routes";
 import sprintRoutes from "./routes/sprint.routes";
+import "./types/express";
 
 const app = express();
 
