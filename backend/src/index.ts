@@ -22,6 +22,10 @@ import authRoutes from "./routes/auth.routes";
 import userRoutes from "./routes/user.routes";
 import sprintRoutes from "./routes/sprint.routes";
 import commentRoutes from "./routes/task-comment.routes";
+//import đường dẫn đến cho gitlab routes
+import taskRoutes from "./routes/task.routes";
+import teamRoutes from "./routes/team.routes";
+import gitlabRoutes from "./routes/gitlab.routes";
 import notificationRoutes from "./routes/notification.routes";
 
 dotenv.config();
@@ -44,14 +48,12 @@ app.use('/api', teamRoutes);
 
 
 app.use(helmet());
-
 app.use(
   cors({
     origin: process.env.FRONTEND_URL,
     credentials: true,
   })
 );
-
 app.use(express.json());
 
 /* ================= ROUTES ================= */
@@ -60,6 +62,9 @@ app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/sprints", sprintRoutes);
 app.use("/api/comments", commentRoutes);
+app.use("/api/tasks", taskRoutes);
+app.use("/api/teams", teamRoutes);
+app.use("/api/gitlab", gitlabRoutes);
 app.use("/api/notifications", notificationRoutes);
 
 /* ================= HEALTH CHECK ================= */
