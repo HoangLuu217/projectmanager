@@ -1,8 +1,20 @@
+<<<<<<< backend/src/index.ts
+import 'reflect-metadata';
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import * as dotenv from 'dotenv';
+import { AppDataSource } from './config/database';
+import authRoutes from './routes/auth.routes';
+import userRoutes from './routes/user.routes';
+import teamRoutes from './routes/team.routes';
+
 import "reflect-metadata";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 import * as dotenv from "dotenv";
+
 
 import { AppDataSource } from "./config/database";
 
@@ -17,7 +29,19 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+
+app.use(helmet());
+app.use(cors({ 
+  origin: process.env.FRONTEND_URL,
+  credentials: true 
+}));
+app.use(express.json());
+app.use('/api/auth', authRoutes);
+app.use('/api/users', userRoutes);
+app.use('/api', teamRoutes);
+
 /* ================= MIDDLEWARE ================= */
+
 
 app.use(helmet());
 

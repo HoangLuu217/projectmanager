@@ -8,6 +8,7 @@ export interface CreateTeamDto {
 
 export interface UpdateTeamDto {
   name?: string;
+  project_id?: number; // Để verify team thuộc đúng project
 }
 
 // Team Member DTOs
