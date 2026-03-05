@@ -4,7 +4,10 @@ import {
   PrimaryGeneratedColumn,
   Column,
   CreateDateColumn,
+  ManyToOne,
+  JoinColumn,
 } from 'typeorm';
+import { GitlabConfig } from './gitlab-config.model';
 
 export enum PipelineStatus {
   SUCCESS = 'SUCCESS',
@@ -33,4 +36,8 @@ export class GitlabPipeline {
 
   @CreateDateColumn({ type: 'timestamp', name: 'ran_at' })
   ran_at: Date;
+
+  @ManyToOne(() => GitlabConfig)
+  @JoinColumn({ name: 'gitlab_config_id' })
+  gitlabConfig: GitlabConfig;
 }

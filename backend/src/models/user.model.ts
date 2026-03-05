@@ -23,22 +23,22 @@ export class User {
   email!: string;
 
   @Column({ type: 'varchar', nullable: true })
-  password_hash?: string;
+  password_hash!: string | null;
 
   @Column()
   full_name!: string;
 
   @Column({ type: 'varchar', nullable: true })
-  avatar_url?: string;
+  avatar_url!: string | null;
 
   @Column({ type: 'enum', enum: AuthProvider, default: AuthProvider.GOOGLE })
   provider!: AuthProvider;
 
   @Column({ type: 'varchar', nullable: true })
-  provider_id?: string;
+  provider_id!: string | null;
 
   @Column({ type: 'varchar', nullable: true })
-  provider_email?: string;
+  provider_email!: string | null;
 
   @Column({ type: 'enum', enum: UserRole, default: UserRole.MEMBER })
   role!: UserRole;
@@ -47,10 +47,10 @@ export class User {
   is_active!: boolean;
 
   @Column({ type: 'varchar', nullable: true })
-  refresh_token?: string;
+  refresh_token!: string | null;
 
   @Column({ type: 'timestamp', nullable: true })
-  token_expires_at?: Date;
+  token_expires_at!: Date | null;
 
   @CreateDateColumn()
   created_at!: Date;
