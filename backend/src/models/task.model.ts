@@ -44,11 +44,11 @@ export class Task {
 
   /* ---------- FK ---------- */
 
-  @Column()
-  project_id: number;
+  @Column("uuid")
+  project_id: string;
 
-  @Column({ nullable: true })
-  sprint_id: number | null;
+  @Column("uuid", { nullable: true })
+  sprint_id: string | null;
 
   @Column({ nullable: true })
   assigned_to: number | null;
@@ -84,11 +84,11 @@ export class Task {
   due_date: string | null;
 
   @Column({
-  type: "varchar",
-  length: 500,
-  nullable: true,
-})
-gitlab_mr_url: string | null;
+    type: "varchar",
+    length: 500,
+    nullable: true,
+  })
+  gitlab_mr_url: string | null;
 
   /* ---------- RELATIONS ---------- */
 
