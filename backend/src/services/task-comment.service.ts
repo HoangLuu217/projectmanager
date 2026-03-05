@@ -8,17 +8,20 @@ export class TaskCommentService {
 
   async create(userId: number, data: CreateCommentDto) {
 
+    if (!userId)
+      throw new Error("user_id is required");
+
     const comment = this.repo.create({
       ...data,
       user_id: userId,
     });
 
-    return this.repo.save(comment);
+    return await this.repo.save(comment);
   }
 
   async getTaskComments(taskId: number) {
 
-    return this.repo.find({
+    return await this.repo.find({
       where: { task_id: taskId },
       relations: ["user"],
       order: { created_at: "ASC" },
