@@ -4,6 +4,45 @@ import { type AuthenticatedRequest } from '../middlewares/auth.middleware';
 import { authService } from '../services/auth.service';
 
 class AuthController {
+	async gitlabLogin(req: Request, res: Response): Promise<void> {
+		try {
+			const state = typeof req.query.state === 'string' ? req.query.state : undefined;
+			const authorizationUrl = authService.getGitlabAuthorizationUrl(state);
+			res.redirect(authorizationUrl);
+			return;
+		} catch (error) {
+			const message = error instanceof Error ? error.message : 'GitLab login failed';
+			res.status(500).json({ message });
+			return;
+		}
+	}
+
+	async gitlabCallback(req: Request, res: Response): Promise<void> {
+		const code = typeof req.query.code === 'string' ? req.query.code : '';
+		if (!code) {
+			res.status(400).json({ message: 'Missing code' });
+			return;
+		}
+
+		try {
+			const result = await authService.loginWithGitlabCode(code);
+			
+			// Redirect về frontend với token trong URL
+			const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+			const redirectUrl = `${frontendUrl}/oauth-callback?token=${result.access_token}&refresh_token=${result.refresh_token}`;
+			res.redirect(redirectUrl);
+			return;
+		} catch (error) {
+			console.error('GitLab login error:', error);
+			const message = error instanceof Error ? error.message : 'GitLab login failed';
+			
+			// Redirect về login page với error
+			const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+			res.redirect(`${frontendUrl}/login?error=${encodeURIComponent(message)}`);
+			return;
+		}
+	}
+
 	async googleLogin(req: Request, res: Response): Promise<Response> {
 		const parsed = googleLoginSchema.safeParse(req.body);
 		if (!parsed.success) {

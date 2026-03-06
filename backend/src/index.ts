@@ -41,6 +41,25 @@ app.use('/api/notifications', notificationRoutes);
 
 /* ================= HEALTH CHECK ================= */
 
+app.get('/auth/gitlab/callback', (req, res) => {
+  const code = typeof req.query.code === 'string' ? req.query.code : '';
+  if (!code) {
+    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+    res.redirect(`${frontendUrl}/login?error=Missing code`);
+    return;
+  }
+  
+  // Forward request to auth controller
+  import('./controllers/auth.controller').then(({ authController }) => {
+    authController.gitlabCallback(req, res);
+  }).catch((err) => {
+    console.error('GitLab callback error:', err);
+    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+    res.redirect(`${frontendUrl}/login?error=Internal error`);
+  });
+});
+
+
 app.get('/health', (_, res) => res.json({ status: 'ok' }));
 
 /* ================= DATABASE ================= */
