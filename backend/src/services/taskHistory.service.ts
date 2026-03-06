@@ -1,4 +1,5 @@
-import { TaskHistory } from "../models/taskHistory.model";
+import { AppDataSource } from "../config/database";
+import { TaskHistory } from "../models/task-history.model";
 
 export class TaskHistoryService {
   static async log(
@@ -8,14 +9,14 @@ export class TaskHistoryService {
     oldValue: string | null,
     newValue: string | null
   ) {
-    const history = TaskHistory.create({
+    const repo = AppDataSource.getRepository(TaskHistory);
+    const history = repo.create({
       task_id: taskId,
       changed_by: userId,
-      field_name: field,
+      field_name: field as any,
       old_value: oldValue,
       new_value: newValue,
     });
-
-    return history.save();
+    return repo.save(history);
   }
 }

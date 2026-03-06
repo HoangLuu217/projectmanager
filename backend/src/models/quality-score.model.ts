@@ -5,7 +5,11 @@ import {
   Column,
   UpdateDateColumn,
   Unique,
+  ManyToOne,
+  JoinColumn,
 } from 'typeorm';
+import { User } from './user.model';
+import { Project } from './project.model';
 
 @Entity('quality_scores')
 @Unique(['user_id', 'project_id', 'week_start_date'])
@@ -39,4 +43,12 @@ export class QualityScore {
 
   @UpdateDateColumn({ type: 'timestamp' })
   updated_at: Date;
+
+  @ManyToOne(() => User)
+  @JoinColumn({ name: 'user_id' })
+  user: User;
+
+  @ManyToOne(() => Project)
+  @JoinColumn({ name: 'project_id' })
+  project: Project;
 }

@@ -5,7 +5,12 @@ import {
   Column,
   CreateDateColumn,
   UpdateDateColumn,
+  ManyToOne,
+  JoinColumn,
 } from 'typeorm';
+import { GitlabConfig } from './gitlab-config.model';
+import { User } from './user.model';
+import { Task } from './task.model';
 
 export enum MergeRequestStatus {
   OPEN   = 'OPEN',
@@ -46,4 +51,16 @@ export class GitlabMergeRequest {
 
   @UpdateDateColumn({ type: 'timestamp' })
   updated_at: Date;
+
+  @ManyToOne(() => GitlabConfig)
+  @JoinColumn({ name: 'gitlab_config_id' })
+  gitlabConfig: GitlabConfig;
+
+  @ManyToOne(() => User, { nullable: true })
+  @JoinColumn({ name: 'author_id' })
+  author: User | null;
+
+  @ManyToOne(() => Task, { nullable: true })
+  @JoinColumn({ name: 'task_id' })
+  task: Task | null;
 }

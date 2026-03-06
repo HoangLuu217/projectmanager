@@ -12,7 +12,8 @@ export enum ProjectStatus {
 }
 @Entity('projects')
 export class Project {
-  @PrimaryGeneratedColumn()
+
+  @PrimaryGeneratedColumn('increment')
   id!: number;
 
   @Column()
