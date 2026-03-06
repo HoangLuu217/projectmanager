@@ -1,41 +1,51 @@
 import { Request, Response } from "express";
 import { TaskCommentService } from "../services/task-comment.service";
-import { AuthenticatedRequest } from "../middlewares/auth.middleware";
 
 const service = new TaskCommentService();
 
 export class TaskCommentController {
 
   async create(req: Request, res: Response) {
+    try {
 
-    const user = (req as AuthenticatedRequest).user;
+      const comment = await service.create(
+        req.user!.sub,
+        req.body
+      );
 
-    const comment = await service.create(
-      user.sub,
-      req.body
-    );
+      res.json(comment);
 
-    res.json(comment);
+    } catch (err: any) {
+      res.status(400).json({ message: err.message });
+    }
   }
 
   async getByTask(req: Request, res: Response) {
+    try {
 
-    const comments = await service.getTaskComments(
-      Number(req.params.taskId)
-    );
+      const comments = await service.getTaskComments(
+        Number(req.params.taskId)
+      );
 
-    res.json(comments);
+      res.json(comments);
+
+    } catch (err: any) {
+      res.status(400).json({ message: err.message });
+    }
   }
 
   async delete(req: Request, res: Response) {
+    try {
 
-    const user = (req as AuthenticatedRequest).user;
+      await service.delete(
+        Number(req.params.id),
+        req.user!.sub
+      );
 
-    await service.delete(
-      Number(req.params.id),
-      user.sub
-    );
+      res.json({ message: "Deleted" });
 
-    res.json({ message: "Deleted" });
+    } catch (err: any) {
+      res.status(400).json({ message: err.message });
+    }
   }
 }

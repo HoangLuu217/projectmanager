@@ -16,10 +16,10 @@ import { User } from "./user.model";
    TASK STATUS
 ========================= */
 export enum TaskStatus {
-  BACKLOG = "BACKLOG",
-  TODO = "TODO",
+  NOT_STARTED = "NOT_STARTED",
   IN_PROGRESS = "IN_PROGRESS",
-  REVIEW = "REVIEW",
+  IN_CODE_REVIEW = "IN_CODE_REVIEW",
+  IN_TEST = "IN_TEST",
   DONE = "DONE",
 }
 
@@ -30,7 +30,7 @@ export enum TaskPriority {
   LOW = "LOW",
   MEDIUM = "MEDIUM",
   HIGH = "HIGH",
-  URGENT = "URGENT",
+  CRITICAL = "CRITICAL",
 }
 
 /* =========================
@@ -42,26 +42,34 @@ export class Task {
   @PrimaryGeneratedColumn()
   id: number;
 
-  /* ---------- BASIC ---------- */
+  /* ---------- FK ---------- */
 
   @Column()
   project_id: number;
 
   @Column({ nullable: true })
-  sprint_id: number;
+  sprint_id: number | null;
+
+  @Column({ nullable: true })
+  assigned_to: number | null;
 
   @Column()
+  created_by: number;
+
+  /* ---------- BASIC ---------- */
+
+  @Column({ length: 500 })
   title: string;
 
   @Column("text", { nullable: true })
-  description: string;
+  description: string | null;
 
   /* ---------- STATUS ---------- */
 
   @Column({
     type: "enum",
     enum: TaskStatus,
-    default: TaskStatus.BACKLOG,
+    default: TaskStatus.NOT_STARTED,
   })
   status: TaskStatus;
 
@@ -72,10 +80,11 @@ export class Task {
   })
   priority: TaskPriority;
 
-  /* ---------- ASSIGN ---------- */
+  @Column({ type: "date", nullable: true })
+  due_date: string | null;
 
   @Column({ nullable: true })
-  assignee_id: number;
+  gitlab_mr_url: string | null;
 
   /* ---------- RELATIONS ---------- */
 
@@ -88,8 +97,12 @@ export class Task {
   sprint: Sprint;
 
   @ManyToOne(() => User)
-  @JoinColumn({ name: "assignee_id" })
+  @JoinColumn({ name: "assigned_to" })
   assignee: User;
+
+  @ManyToOne(() => User)
+  @JoinColumn({ name: "created_by" })
+  creator: User;
 
   /* ---------- TIME ---------- */
 

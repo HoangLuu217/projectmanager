@@ -6,7 +6,6 @@ export class TaskCommentService {
 
   private repo = AppDataSource.getRepository(TaskComment);
 
-  // UC48 Create comment
   async create(userId: number, data: CreateCommentDto) {
 
     const comment = this.repo.create({
@@ -30,11 +29,12 @@ export class TaskCommentService {
 
     const comment = await this.repo.findOneBy({ id });
 
-    if (!comment) throw new Error("Comment not found");
+    if (!comment)
+      throw new Error("Comment not found");
 
     if (comment.user_id !== userId)
       throw new Error("No permission");
 
-    await this.repo.remove(comment);
+    await this.repo.delete(id);
   }
 }
