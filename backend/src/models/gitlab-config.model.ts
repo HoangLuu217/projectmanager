@@ -4,7 +4,10 @@ import {
   PrimaryGeneratedColumn,
   Column,
   UpdateDateColumn,
+  ManyToOne,
+  JoinColumn,
 } from 'typeorm';
+import { Project } from './project.model';
 
 @Entity('gitlab_configs')
 export class GitlabConfig {
@@ -31,4 +34,8 @@ export class GitlabConfig {
 
   @UpdateDateColumn({ type: 'timestamp' })
   updated_at: Date;
+
+  @ManyToOne(() => Project)
+  @JoinColumn({ name: 'project_id' })
+  project: Project;
 }

@@ -4,7 +4,10 @@ import {
   PrimaryGeneratedColumn,
   Column,
   Unique,
+  ManyToOne,
+  JoinColumn,
 } from 'typeorm';
+import { ProjectMember } from './project-member.model';
 
 export enum ProjectPermission {
   VIEW_PROJECT       = 'VIEW_PROJECT',
@@ -35,5 +38,9 @@ export class ProjectMemberPermission {
 
   @Column({ type: 'enum', enum: ProjectPermission })
   permission: ProjectPermission;
+
+  @ManyToOne(() => ProjectMember)
+  @JoinColumn({ name: 'project_member_id' })
+  projectMember: ProjectMember;
 }
 

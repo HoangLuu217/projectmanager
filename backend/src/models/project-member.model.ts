@@ -11,22 +11,22 @@ export enum ProjectRole {
 
 @Entity('project_members')
 export class ProjectMember {
-  @PrimaryGeneratedColumn('uuid')
-  id!: string;
+  @PrimaryGeneratedColumn('increment')
+  id!: number;
 
   @ManyToOne(() => Project, (project) => project.members, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'projectId' })
   project!: Project;
 
   @Column()
-  projectId!: string;
+  projectId!: number;
 
   @ManyToOne(() => User, (user) => user.projectMemberships, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'userId' })
   user!: User;
 
   @Column()
-  userId!: string;
+  userId!: number;
 
   @Column({ type: 'enum', enum: ProjectRole, default: ProjectRole.DEVELOPER })
   role!: ProjectRole;

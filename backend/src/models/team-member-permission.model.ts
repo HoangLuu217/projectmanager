@@ -4,7 +4,10 @@ import {
   PrimaryGeneratedColumn,
   Column,
   Unique,
+  ManyToOne,
+  JoinColumn,
 } from 'typeorm';
+import { TeamMember } from './team-member.model';
 
 export enum TeamPermission {
   VIEW_TASK     = 'VIEW_TASK',
@@ -29,4 +32,8 @@ export class TeamMemberPermission {
 
   @Column({ type: 'enum', enum: TeamPermission })
   permission: TeamPermission;
+
+  @ManyToOne(() => TeamMember)
+  @JoinColumn({ name: 'team_member_id' })
+  teamMember: TeamMember;
 }
