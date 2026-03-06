@@ -1,17 +1,11 @@
 import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, OneToMany } from 'typeorm';
 import { ProjectMember } from './project-member.model';
 import { Task } from './task.model';
+import { UserProvider } from './user-provider.model';
 
 export enum UserRole {
   ADMIN = 'admin',
-  MANAGER = 'manager',
   MEMBER = 'member'
-}
-
-export enum AuthProvider {
-  GOOGLE = 'google',
-  GITLAB = 'gitlab',
-  LOCAL = 'local'
 }
 
 @Entity('users')
@@ -21,9 +15,6 @@ export class User {
 
   @Column({ unique: true })
   email!: string;
-
-  @Column({ type: 'varchar', nullable: true })
-  password_hash!: string | null;
 
   @Column()
   full_name!: string;
@@ -58,15 +49,13 @@ export class User {
   @UpdateDateColumn()
   updated_at!: Date;
 
+  // Relations
+  @OneToMany(() => UserProvider, (provider) => provider.user, { cascade: true })
+  providers!: UserProvider[];
+
   @OneToMany(() => ProjectMember, (projectMember) => projectMember.user)
   projectMemberships!: ProjectMember[];
 
   @OneToMany(() => Task, (task) => task.assignee)
   assignedTasks!: Task[];
-
-  @Column({ type: 'varchar', nullable: true })
-  gitlab_access_token?: string;
-
-  @Column({ type: 'timestamp', nullable: true })
-  gitlab_token_expires_at?: Date;
 }

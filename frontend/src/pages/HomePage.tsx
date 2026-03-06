@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../auth/AuthContext';
-import { userService, type UserInfo } from '../services/user.service';
+import { userService, type UserInfo, type UserProvider } from '../services/user.service';
 
 export const HomePage = () => {
   const { logout } = useAuth();
@@ -68,10 +68,22 @@ export const HomePage = () => {
           <p><strong>Họ và tên:</strong> {user?.full_name}</p>
           <p><strong>Email:</strong> {user?.email}</p>
           <p><strong>Vai trò:</strong> {user?.role}</p>
-          <p><strong>Phương thức đăng nhập:</strong> {user?.provider}</p>
-          {user?.phone && <p><strong>Số điện thoại:</strong> {user.phone}</p>}
           <p><strong>Trạng thái:</strong> {user?.is_active ? 'Hoạt động' : 'Không hoạt động'}</p>
           <p><strong>Ngày tạo:</strong> {user?.created_at ? new Date(user.created_at).toLocaleString('vi-VN') : 'N/A'}</p>
+          
+          {user?.providers && user.providers.length > 0 && (
+            <div style={{ marginTop: 12 }}>
+              <p><strong>Phương thức đăng nhập:</strong></p>
+              <ul style={{ marginLeft: 20 }}>
+                {user.providers.map((p: UserProvider, idx: number) => (
+                  <li key={idx}>
+                    {p.provider.toUpperCase()} 
+                    {p.provider_email && ` (${p.provider_email})`}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       </div>
 

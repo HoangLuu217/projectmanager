@@ -1,15 +1,20 @@
 import axiosInstance from '../api/axiosInstance';
 
+export interface UserProvider {
+  provider: string;
+  provider_id: string | null;
+  provider_email: string | null;
+}
+
 export interface UserInfo {
   id: number;
   email: string;
   full_name: string;
   avatar_url: string | null;
-  phone: string | null;
   role: string;
-  provider: string;
   is_active: boolean;
   created_at: string;
+  providers: UserProvider[];
 }
 
 class UserService {
