@@ -14,9 +14,12 @@ export class InitDB1772280738785 implements MigrationInterface {
         await queryRunner.query(`CREATE TYPE "public"."tasks_status_enum" AS ENUM('NOT_STARTED', 'IN_PROGRESS', 'IN_CODE_REVIEW', 'IN_TEST', 'DONE')`);
         await queryRunner.query(`CREATE TYPE "public"."tasks_priority_enum" AS ENUM('LOW', 'MEDIUM', 'HIGH', 'CRITICAL')`);
         await queryRunner.query(`CREATE TABLE "tasks" ("id" SERIAL NOT NULL, "sprint_id" integer, "project_id" integer NOT NULL, "title" character varying(500) NOT NULL, "description" text, "status" "public"."tasks_status_enum" NOT NULL DEFAULT 'NOT_STARTED', "priority" "public"."tasks_priority_enum" NOT NULL DEFAULT 'MEDIUM', "assigned_to" integer, "created_by" integer NOT NULL, "due_date" date, "gitlab_mr_url" character varying(500), "created_at" TIMESTAMP NOT NULL DEFAULT now(), "updated_at" TIMESTAMP NOT NULL DEFAULT now(), CONSTRAINT "PK_8d12ff38fcc62aaba2cab748772" PRIMARY KEY ("id"))`);
-        await queryRunner.query(`CREATE TYPE "public"."users_role_enum" AS ENUM('ADMIN', 'PROJECT_OWNER', 'MEMBER')`);
-        await queryRunner.query(`CREATE TYPE "public"."users_provider_enum" AS ENUM('LOCAL', 'GOOGLE', 'GITLAB')`);
-        await queryRunner.query(`CREATE TABLE "users" ("id" SERIAL NOT NULL, "email" character varying(255) NOT NULL, "password_hash" character varying(255), "full_name" character varying(255) NOT NULL, "avatar_url" character varying(500), "phone" character varying(20), "role" "public"."users_role_enum" NOT NULL, "provider" "public"."users_provider_enum" NOT NULL DEFAULT 'LOCAL', "provider_id" character varying(255), "provider_email" character varying(255), "refresh_token" character varying(500), "token_expires_at" TIMESTAMP, "is_active" boolean NOT NULL DEFAULT true, "created_at" TIMESTAMP NOT NULL DEFAULT now(), "updated_at" TIMESTAMP NOT NULL DEFAULT now(), CONSTRAINT "UQ_97672ac88f789774dd47f7c8be3" UNIQUE ("email"), CONSTRAINT "CHK_e0d0b4ccce4fd751427941ae94" CHECK ("provider" = 'LOCAL' OR "provider_id" IS NOT NULL), CONSTRAINT "CHK_eb9bb431aac67e729106fabd6c" CHECK ("provider" != 'LOCAL' OR "password_hash" IS NOT NULL), CONSTRAINT "PK_a3ffb1c0c8416b9fc6f907b7433" PRIMARY KEY ("id"))`);
+        await queryRunner.query(`CREATE TYPE "public"."users_role_enum" AS ENUM('ADMIN', 'MEMBER')`);
+        await queryRunner.query(`CREATE TABLE "users" ("id" SERIAL NOT NULL, "email" character varying(255) NOT NULL, "full_name" character varying(255) NOT NULL, "avatar_url" character varying(500), "role" "public"."users_role_enum" NOT NULL DEFAULT 'MEMBER', "is_active" boolean NOT NULL DEFAULT true, "refresh_token" character varying(500), "token_expires_at" TIMESTAMP, "created_at" TIMESTAMP NOT NULL DEFAULT now(), "updated_at" TIMESTAMP NOT NULL DEFAULT now(), CONSTRAINT "UQ_97672ac88f789774dd47f7c8be3" UNIQUE ("email"), CONSTRAINT "PK_a3ffb1c0c8416b9fc6f907b7433" PRIMARY KEY ("id"))`);
+        await queryRunner.query(`CREATE TYPE "public"."user_providers_provider_enum" AS ENUM('google', 'gitlab', 'local')`);
+        await queryRunner.query(`CREATE TABLE "user_providers" ("id" SERIAL NOT NULL, "user_id" integer NOT NULL, "provider" "public"."user_providers_provider_enum" NOT NULL, "provider_id" character varying(255), "provider_email" character varying(255), "access_token" character varying(500), "access_token_expires_at" TIMESTAMP, "created_at" TIMESTAMP NOT NULL DEFAULT now(), "updated_at" TIMESTAMP NOT NULL DEFAULT now(), CONSTRAINT "PK_user_providers" PRIMARY KEY ("id"))`);
+        await queryRunner.query(`CREATE UNIQUE INDEX "IDX_user_provider_unique" ON "user_providers" ("user_id", "provider")`);
+        await queryRunner.query(`ALTER TABLE "user_providers" ADD CONSTRAINT "FK_user_providers_user" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE NO ACTION`);
         await queryRunner.query(`CREATE TABLE "teams" ("id" SERIAL NOT NULL, "project_id" integer NOT NULL, "name" character varying(255) NOT NULL, "created_at" TIMESTAMP NOT NULL DEFAULT now(), "updated_at" TIMESTAMP NOT NULL DEFAULT now(), CONSTRAINT "PK_7e5523774a38b08a6236d322403" PRIMARY KEY ("id"))`);
         await queryRunner.query(`CREATE TYPE "public"."task_history_field_name_enum" AS ENUM('status', 'assignee', 'priority', 'title', 'description', 'sprint', 'due_date')`);
         await queryRunner.query(`CREATE TABLE "task_history" ("id" SERIAL NOT NULL, "task_id" integer NOT NULL, "changed_by" integer NOT NULL, "field_name" "public"."task_history_field_name_enum" NOT NULL, "old_value" text, "new_value" text, "changed_at" TIMESTAMP NOT NULL DEFAULT now(), CONSTRAINT "PK_716670443aea4a2f4a599bb7c53" PRIMARY KEY ("id"))`);
@@ -68,8 +71,11 @@ export class InitDB1772280738785 implements MigrationInterface {
         await queryRunner.query(`DROP TABLE "task_history"`);
         await queryRunner.query(`DROP TYPE "public"."task_history_field_name_enum"`);
         await queryRunner.query(`DROP TABLE "teams"`);
+        await queryRunner.query(`ALTER TABLE "user_providers" DROP CONSTRAINT "FK_user_providers_user"`);
+        await queryRunner.query(`DROP INDEX "public"."IDX_user_provider_unique"`);
+        await queryRunner.query(`DROP TABLE "user_providers"`);
+        await queryRunner.query(`DROP TYPE "public"."user_providers_provider_enum"`);
         await queryRunner.query(`DROP TABLE "users"`);
-        await queryRunner.query(`DROP TYPE "public"."users_provider_enum"`);
         await queryRunner.query(`DROP TYPE "public"."users_role_enum"`);
         await queryRunner.query(`DROP TABLE "tasks"`);
         await queryRunner.query(`DROP TYPE "public"."tasks_priority_enum"`);
