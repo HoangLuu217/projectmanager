@@ -9,8 +9,8 @@ import {
 } from 'typeorm';
 
 export enum SprintStatus {
-  PLANNING  = 'PLANNING',
-  ACTIVE    = 'ACTIVE',
+  PLANNING = 'PLANNING',
+  ACTIVE = 'ACTIVE',
   COMPLETED = 'COMPLETED',
 }
 
@@ -21,7 +21,6 @@ export class Sprint {
   @PrimaryGeneratedColumn()
   id: number;
 
-  // FK → projects
   @Column({ type: 'int' })
   project_id: number;
 
@@ -37,12 +36,16 @@ export class Sprint {
   @Column({ type: 'date' })
   end_date: string;
 
-  @Column({ type: 'enum', enum: SprintStatus, default: SprintStatus.PLANNING })
+  @Column({
+    type: 'enum',
+    enum: SprintStatus,
+    default: SprintStatus.PLANNING,
+  })
   status: SprintStatus;
 
-  @CreateDateColumn({ type: 'timestamp' })
+  @CreateDateColumn()
   created_at: Date;
 
-  @UpdateDateColumn({ type: 'timestamp' })
+  @UpdateDateColumn()
   updated_at: Date;
 }

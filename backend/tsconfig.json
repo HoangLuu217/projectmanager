@@ -13,7 +13,7 @@
     "emitDecoratorMetadata": true,
     "resolveJsonModule": true,
     "forceConsistentCasingInFileNames": true,
-    "typeRoots": ["../node_modules/@types"],
+    "typeRoots": ["../node_modules/@types","./src/types"],
     "baseUrl": ".",
     "paths": {
       "*": ["../node_modules/*"]
@@ -21,4 +21,5 @@
   },
   "include": ["src/**/*"],
   "exclude": ["node_modules", "dist"]
+  
 }

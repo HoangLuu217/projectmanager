@@ -29,10 +29,21 @@ export class TeamService {
     return await this.teamRepository.save(team);
   }
 
-  async updateTeam(teamId: number, data: UpdateTeamDto): Promise<Team> {
+  async updateTeam(teamId: number, data: UpdateTeamDto, projectId?: number): Promise<Team> {
     const team = await this.teamRepository.findOne({ where: { id: teamId } });
     if (!team) {
       throw new Error('Team not found');
+    }
+
+    // Debug log
+    console.log('🔍 Debug Info:');
+    console.log('  Team ID:', teamId);
+    console.log('  Team belongs to project_id:', team.project_id);
+    console.log('  User provided project_id:', projectId);
+
+    // Nếu truyền projectId, verify team thuộc đúng project
+    if (projectId !== undefined && team.project_id !== projectId) {
+      throw new Error('Team does not belong to this project');
     }
 
     if (data.name) {
@@ -42,11 +53,17 @@ export class TeamService {
     return await this.teamRepository.save(team);
   }
 
-  async deleteTeam(teamId: number): Promise<void> {
+  async deleteTeam(teamId: number, projectId?: number): Promise<void> {
     const team = await this.teamRepository.findOne({ where: { id: teamId } });
     if (!team) {
       throw new Error('Team not found');
     }
+
+    // Nếu truyền projectId, verify team thuộc đúng project
+    if (projectId !== undefined && team.project_id !== projectId) {
+      throw new Error('Team does not belong to this project');
+    }
+
     await this.teamRepository.remove(team);
   }
 
