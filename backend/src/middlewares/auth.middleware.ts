@@ -6,8 +6,22 @@ export type AuthenticatedRequest = Request & {
 		sub: number;
 		email: string;
 		role: string;
-		provider: string;
 	};
+};
+
+const isAuthenticatedUser = (
+	value: unknown,
+): value is AuthenticatedRequest['user'] => {
+	if (!value || typeof value !== 'object') {
+		return false;
+	}
+
+	const payload = value as Record<string, unknown>;
+	return (
+		typeof payload.sub === 'number' &&
+		typeof payload.email === 'string' &&
+		typeof payload.role === 'string'
+	);
 };
 
 export const authenticateAccessToken = (
@@ -27,6 +41,11 @@ export const authenticateAccessToken = (
 	}
 
 	try {
+		const payload = jwt.verify(token, jwtSecret);
+		if (!isAuthenticatedUser(payload)) {
+			return res.status(401).json({ message: 'Unauthorized' });
+		}
+
 		const payload = jwt.verify(token, jwtSecret) as unknown as AuthenticatedRequest['user'];
 		(req as AuthenticatedRequest).user = payload;
 		return next();

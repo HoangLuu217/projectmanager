@@ -4,7 +4,11 @@ import {
   PrimaryGeneratedColumn,
   Column,
   CreateDateColumn,
+  ManyToOne,
+  JoinColumn,
 } from 'typeorm';
+import { Task } from './task.model';
+import { User } from './user.model';
 
 export enum TaskHistoryField {
   STATUS      = 'status',
@@ -41,4 +45,12 @@ export class TaskHistory {
 
   @CreateDateColumn({ type: 'timestamp', name: 'changed_at' })
   changed_at: Date;
+
+  @ManyToOne(() => Task)
+  @JoinColumn({ name: 'task_id' })
+  task: Task;
+
+  @ManyToOne(() => User)
+  @JoinColumn({ name: 'changed_by' })
+  changedByUser: User;
 }

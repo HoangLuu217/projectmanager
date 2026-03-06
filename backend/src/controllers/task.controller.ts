@@ -9,7 +9,7 @@ export class TaskController {
     try {
 
       const task = await service.create(
-        req.user!.sub,
+        req.body.created_by,
         req.body
       );
 

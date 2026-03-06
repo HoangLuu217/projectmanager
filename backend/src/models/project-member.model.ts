@@ -11,7 +11,8 @@ export enum ProjectRole {
 
 @Entity('project_members')
 export class ProjectMember {
-  @PrimaryGeneratedColumn()
+
+  @PrimaryGeneratedColumn('increment')
   id!: number;
 
   @ManyToOne(() => Project, (project) => project.members, { onDelete: 'CASCADE' })

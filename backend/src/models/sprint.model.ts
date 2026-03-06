@@ -6,7 +6,10 @@ import {
   CreateDateColumn,
   UpdateDateColumn,
   Check,
+  ManyToOne,
+  JoinColumn,
 } from 'typeorm';
+import { Project } from './project.model';
 
 export enum SprintStatus {
   PLANNING = 'PLANNING',
@@ -48,4 +51,8 @@ export class Sprint {
 
   @UpdateDateColumn()
   updated_at: Date;
+
+  @ManyToOne(() => Project)
+  @JoinColumn({ name: 'project_id' })
+  project: Project;
 }

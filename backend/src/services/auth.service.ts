@@ -2,7 +2,9 @@ import crypto from 'crypto';
 import jwt, { type SignOptions } from 'jsonwebtoken';
 import { OAuth2Client } from 'google-auth-library';
 import { AppDataSource } from '../config/database';
-import { AuthProvider, User, UserRole } from '../models/user.model';
+import { User, UserRole } from '../models/user.model';
+import { AuthProvider, UserProvider } from '../models/user-provider.model';
+import { gitlabService } from './gitlab.service';
 
 type LoginResult = {
 	access_token: string;
@@ -12,17 +14,20 @@ type LoginResult = {
 		email: string;
 		full_name: string;
 		avatar_url: string | null;
-		provider: AuthProvider;
-		provider_id: string | null;
-		provider_email: string | null;
 		role: UserRole;
 		is_active: boolean;
 		created_at: Date;
+		providers: {
+			provider: AuthProvider;
+			provider_id: string | null;
+			provider_email: string | null;
+		}[];
 	};
 };
 
 class AuthService {
 	private readonly userRepository = AppDataSource.getRepository(User);
+	private readonly providerRepository = AppDataSource.getRepository(UserProvider);
 	private readonly googleClient = new OAuth2Client();
 
 	private signAccessToken(user: User): string {
@@ -33,13 +38,12 @@ class AuthService {
 
 		const expiresIn = (process.env.JWT_EXPIRES_IN ?? '15m') as SignOptions['expiresIn'];
 
-		// JWT payload example: { sub: 1, email: 'user@acme.com', role: 'MEMBER', provider: 'GOOGLE' }
+		// JWT payload example: { sub: 1, email: 'user@acme.com', role: 'MEMBER' }
 		return jwt.sign(
 			{
 				sub: user.id,
 				email: user.email,
 				role: user.role,
-				provider: user.provider,
 			},
 			jwtSecret,
 			{ expiresIn },
@@ -58,13 +62,15 @@ class AuthService {
 				id: user.id,
 				email: user.email,
 				full_name: user.full_name,
-				avatar_url: user.avatar_url,
-				provider: user.provider,
-				provider_id: user.provider_id,
-				provider_email: user.provider_email,
+				avatar_url: user.avatar_url ?? null,
 				role: user.role,
 				is_active: user.is_active,
 				created_at: user.created_at,
+				providers: (user.providers || []).map(p => ({
+					provider: p.provider,
+					provider_id: p.provider_id ?? null,
+					provider_email: p.provider_email ?? null,
+				})),
 			},
 		};
 	}
@@ -96,42 +102,185 @@ class AuthService {
 		const fullName = payload.name ?? providerEmail;
 		const avatarUrl = payload.picture ?? null;
 
-		let user = await this.userRepository.findOne({
+		// Tìm provider Google hiện tại
+		let provider = await this.providerRepository.findOne({
 			where: {
 				provider: AuthProvider.GOOGLE,
 				provider_id: providerId,
 			},
+			relations: ['user'],
 		});
 
-		if (!user) {
+		let user: User;
+
+		if (!provider) {
+			// Chưa có provider Google này → tạo user mới + provider mới
 			const refreshToken = this.generateRefreshToken();
-			const newUser = this.userRepository.create({
+			
+			user = this.userRepository.create({
 				email: providerEmail,
-				password_hash: null,
 				full_name: fullName,
-				avatar_url: avatarUrl,
-				provider: AuthProvider.GOOGLE,
-				provider_id: providerId,
-				provider_email: providerEmail,
+				avatar_url: avatarUrl ?? undefined,
 				role: UserRole.MEMBER,
 				is_active: true,
 				refresh_token: refreshToken.token,
 				token_expires_at: refreshToken.expiresAt,
 			});
 
-			user = await this.userRepository.save(newUser);
+			user = await this.userRepository.save(user);
+
+			// Tạo provider
+			const newProvider = this.providerRepository.create({
+				user_id: user.id,
+				provider: AuthProvider.GOOGLE,
+				provider_id: providerId,
+				provider_email: providerEmail,
+			});
+
+			await this.providerRepository.save(newProvider);
+
+			// Load lại user với providers
+			user = await this.userRepository.findOne({
+				where: { id: user.id },
+				relations: ['providers'],
+			}) as User;
+
 			return this.toLoginResult(user);
 		}
 
+		// Đã có provider → update user info và refresh token
+		user = provider.user;
 		const refreshToken = this.generateRefreshToken();
+		
 		user.email = providerEmail;
-		user.provider_email = providerEmail;
 		user.full_name = fullName;
-		user.avatar_url = avatarUrl;
+		user.avatar_url = avatarUrl ?? undefined;
 		user.is_active = true;
 		user.refresh_token = refreshToken.token;
 		user.token_expires_at = refreshToken.expiresAt;
-		user = await this.userRepository.save(user);
+		
+		await this.userRepository.save(user);
+
+		// Update provider info
+		provider.provider_email = providerEmail;
+		await this.providerRepository.save(provider);
+
+		// Load lại user với providers
+		user = await this.userRepository.findOne({
+			where: { id: user.id },
+			relations: ['providers'],
+		}) as User;
+
+		return this.toLoginResult(user);
+	}
+
+	getGitlabAuthorizationUrl(state?: string): string {
+		return gitlabService.getAuthorizationUrl(state);
+	}
+
+	async loginWithGitlabCode(code: string): Promise<LoginResult> {
+		const token = await gitlabService.exchangeCodeForToken(code);
+		if (!token.access_token) {
+			throw new Error('Missing GitLab access token');
+		}
+
+		const profile = await gitlabService.fetchUser(token.access_token);
+		if (!profile?.id || !profile.email) {
+			throw new Error('Invalid GitLab user profile');
+		}
+
+		const expiresAt = token.expires_in
+			? new Date(Date.now() + token.expires_in * 1000)
+			: undefined;
+
+		const gitlabProviderId = String(profile.id);
+		const fullName = profile.name || profile.username || profile.email;
+
+		// Tìm GitLab provider
+		let provider = await this.providerRepository.findOne({
+			where: {
+				provider: AuthProvider.GITLAB,
+				provider_id: gitlabProviderId,
+			},
+			relations: ['user'],
+		});
+
+		let user: User;
+
+		if (!provider) {
+			// Chưa có GitLab provider → Kiểm tra user theo email
+			user = await this.userRepository.findOne({
+				where: { email: profile.email },
+				relations: ['providers'],
+			}) || undefined as any;
+
+			const refreshToken = this.generateRefreshToken();
+
+			if (!user) {
+				// Tạo user mới
+				user = this.userRepository.create({
+					email: profile.email,
+					full_name: fullName,
+					avatar_url: profile.avatar_url ?? undefined,
+					role: UserRole.MEMBER,
+					is_active: true,
+					refresh_token: refreshToken.token,
+					token_expires_at: refreshToken.expiresAt,
+				});
+
+				user = await this.userRepository.save(user);
+			} else {
+				// User đã tồn tại → chỉ update refresh token
+				user.refresh_token = refreshToken.token;
+				user.token_expires_at = refreshToken.expiresAt;
+				await this.userRepository.save(user);
+			}
+
+			// Tạo GitLab provider mới
+			const newProvider = this.providerRepository.create({
+				user_id: user.id,
+				provider: AuthProvider.GITLAB,
+				provider_id: gitlabProviderId,
+				provider_email: profile.email,
+				access_token: token.access_token,
+				access_token_expires_at: expiresAt,
+			});
+
+			await this.providerRepository.save(newProvider);
+
+			// Load lại user với providers
+			user = await this.userRepository.findOne({
+				where: { id: user.id },
+				relations: ['providers'],
+			}) as User;
+
+			return this.toLoginResult(user);
+		}
+
+		// Đã có GitLab provider → update
+		user = provider.user;
+		const refreshToken = this.generateRefreshToken();
+
+		user.email = profile.email;
+		user.full_name = fullName;
+		user.avatar_url = profile.avatar_url ?? undefined;
+		user.is_active = true;
+		user.refresh_token = refreshToken.token;
+		user.token_expires_at = refreshToken.expiresAt;
+		
+		await this.userRepository.save(user);
+
+		// Update GitLab provider
+		provider.provider_email = profile.email;
+		provider.access_token = token.access_token;
+		provider.access_token_expires_at = expiresAt;
+		await this.providerRepository.save(provider);
+
+		// Load lại user với providers
+		user = await this.userRepository.findOne({
+			where: { id: user.id },
+			relations: ['providers'],
+		}) as User;
 
 		return this.toLoginResult(user);
 	}
@@ -156,7 +305,19 @@ class AuthService {
 		// Reset refresh token to revoke the only active session immediately.
 		await this.userRepository.update(
 			{ id: userId },
-			{ refresh_token: null, token_expires_at: null },
+			{ 
+				refresh_token: () => 'NULL', 
+				token_expires_at: () => 'NULL',
+			},
+		);
+
+		// Clear all provider access tokens for security
+		await this.providerRepository.update(
+			{ user_id: userId },
+			{
+				access_token: () => 'NULL',
+				access_token_expires_at: () => 'NULL',
+			},
 		);
 	}
 }
