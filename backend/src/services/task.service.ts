@@ -8,13 +8,16 @@ export class TaskService {
 
   async create(userId: number, data: CreateTaskDto) {
 
+    if (!userId)
+      throw new Error("created_by is required");
+
     const task = this.repo.create({
       ...data,
       created_by: userId,
       status: TaskStatus.NOT_STARTED,
     });
 
-    return this.repo.save(task);
+    return await this.repo.save(task);
   }
 
   async changeStatus(id: number, status: TaskStatus) {
@@ -26,7 +29,7 @@ export class TaskService {
 
     task.status = status;
 
-    return this.repo.save(task);
+    return await this.repo.save(task);
   }
 
   async moveToSprint(taskId: number, sprintId: number | null) {
@@ -41,6 +44,6 @@ export class TaskService {
     if (sprintId)
       task.status = TaskStatus.IN_PROGRESS;
 
-    return this.repo.save(task);
+    return await this.repo.save(task);
   }
 }
