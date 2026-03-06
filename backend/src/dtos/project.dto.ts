@@ -1,0 +1,37 @@
+import { ProjectRole } from '../models/project-member.model';
+import { ProjectPermission } from '../models/project-member-permission.model';
+import { ProjectStatus } from '../models/project.model';
+
+// Project DTOs
+export interface CreateProjectDto {
+  name: string;
+  description?: string;
+  status?: ProjectStatus; // will default to ACTIVE if omitted
+}
+
+export interface UpdateProjectDto {
+  name?: string;
+  description?: string;
+  status?: string;
+}
+
+// Project Member DTOs
+export interface AddProjectMemberDto {
+  user_id: number;
+  role: ProjectRole;
+}
+
+export interface UpdateProjectMemberRoleDto {
+  role: ProjectRole;
+}
+
+// Project Member Permission DTOs
+export interface AddProjectMemberPermissionDto {
+  user_id: number;
+  permission: ProjectPermission;
+}
+
+export interface RemoveProjectMemberPermissionDto {
+  user_id: number;
+  permission: ProjectPermission;
+}

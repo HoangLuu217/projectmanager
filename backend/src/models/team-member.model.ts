@@ -5,7 +5,11 @@ import {
   Column,
   CreateDateColumn,
   Unique,
+  ManyToOne,
+  JoinColumn,
 } from 'typeorm';
+import { Team } from './team.model';
+import { User } from './user.model';
 
 export enum TeamMemberRole {
   MENTOR   = 'MENTOR',
@@ -37,4 +41,12 @@ export class TeamMember {
   // NULL = đang trong team, có giá trị = đã rời
   @Column({ type: 'timestamp', nullable: true })
   left_at: Date | null;
+
+  @ManyToOne(() => Team)
+  @JoinColumn({ name: 'team_id' })
+  team: Team;
+
+  @ManyToOne(() => User)
+  @JoinColumn({ name: 'user_id' })
+  user: User;
 }
