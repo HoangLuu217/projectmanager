@@ -22,15 +22,6 @@ export class User {
   @Column({ type: 'varchar', nullable: true })
   avatar_url!: string | null;
 
-  @Column({ type: 'enum', enum: AuthProvider, default: AuthProvider.GOOGLE })
-  provider!: AuthProvider;
-
-  @Column({ type: 'varchar', nullable: true })
-  provider_id!: string | null;
-
-  @Column({ type: 'varchar', nullable: true })
-  provider_email!: string | null;
-
   @Column({ type: 'enum', enum: UserRole, default: UserRole.MEMBER })
   role!: UserRole;
 

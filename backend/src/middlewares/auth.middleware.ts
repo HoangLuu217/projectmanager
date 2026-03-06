@@ -41,12 +41,14 @@ export const authenticateAccessToken = (
 	}
 
 	try {
-		const payload = jwt.verify(token, jwtSecret);
+		const payload = jwt.verify(
+			token,
+			jwtSecret,
+		) as unknown as AuthenticatedRequest['user'];
 		if (!isAuthenticatedUser(payload)) {
 			return res.status(401).json({ message: 'Unauthorized' });
 		}
 
-		const payload = jwt.verify(token, jwtSecret) as unknown as AuthenticatedRequest['user'];
 		(req as AuthenticatedRequest).user = payload;
 		return next();
 	} catch {
