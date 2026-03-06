@@ -1,6 +1,7 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, OneToMany } from 'typeorm';
+import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, OneToMany, ManyToOne, JoinColumn } from 'typeorm';
 import { ProjectMember } from './project-member.model';
 import { Task } from './task.model';
+import { User } from './user.model';
 
 export enum ProjectStatus {
   PLANNING = 'planning',
@@ -11,11 +12,19 @@ export enum ProjectStatus {
 }
 @Entity('projects')
 export class Project {
+
   @PrimaryGeneratedColumn('increment')
   id!: number;
 
   @Column()
   name!: string;
+
+  @Column()
+  created_by!: number;
+
+  @ManyToOne(() => User)
+  @JoinColumn({ name: 'created_by' })
+  creator!: User;
 
   @Column({ type: 'text', nullable: true })
   description?: string;
