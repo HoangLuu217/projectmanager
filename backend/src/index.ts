@@ -35,7 +35,7 @@ app.use('/api/users', userRoutes);
 app.use('/api/sprints', sprintRoutes);
 app.use('/api/comments', commentRoutes);
 app.use('/api/tasks', taskRoutes);
-app.use('/api/teams', teamRoutes);
+app.use('/api', teamRoutes);  // Mount at /api to support /api/projects/:id/teams and /api/teams/:id/...
 app.use('/api/gitlab', gitlabRoutes);
 app.use('/api/notifications', notificationRoutes);
 
