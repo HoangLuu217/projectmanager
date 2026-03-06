@@ -23,6 +23,25 @@ app.use(express.json());
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 
+// GitLab OAuth callback route (không có /api prefix để match với GitLab config)
+app.get('/auth/gitlab/callback', (req, res) => {
+  const code = typeof req.query.code === 'string' ? req.query.code : '';
+  if (!code) {
+    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+    res.redirect(`${frontendUrl}/login?error=Missing code`);
+    return;
+  }
+  
+  // Forward request to auth controller
+  import('./controllers/auth.controller').then(({ authController }) => {
+    authController.gitlabCallback(req, res);
+  }).catch((err) => {
+    console.error('GitLab callback error:', err);
+    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+    res.redirect(`${frontendUrl}/login?error=Internal error`);
+  });
+});
+
 // Health check
 app.get('/health', (_, res) => res.json({ status: 'ok' }));
 
