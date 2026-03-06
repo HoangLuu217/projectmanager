@@ -15,12 +15,12 @@ export class SprintService {
       status: SprintStatus.PLANNING,
     });
 
-    return this.sprintRepo.save(sprint);
+    return await this.sprintRepo.save(sprint);
   }
 
   async getProjectSprints(projectId: number) {
 
-    return this.sprintRepo.find({
+    return await this.sprintRepo.find({
       where: { project_id: projectId },
       order: { created_at: "DESC" },
     });
@@ -35,7 +35,19 @@ export class SprintService {
 
     Object.assign(sprint, data);
 
-    return this.sprintRepo.save(sprint);
+    return await this.sprintRepo.save(sprint);
+  }
+
+  async startSprint(id: number) {
+
+    const sprint = await this.sprintRepo.findOneBy({ id });
+
+    if (!sprint)
+      throw new Error("Sprint not found");
+
+    sprint.status = SprintStatus.ACTIVE;
+
+    return await this.sprintRepo.save(sprint);
   }
 
   async completeSprint(id: number) {
@@ -45,7 +57,7 @@ export class SprintService {
     if (!sprint)
       throw new Error("Sprint not found");
 
-    const unfinishedTasks = await this.taskRepo.count({
+    const doneTasks = await this.taskRepo.count({
       where: {
         sprint_id: id,
         status: TaskStatus.DONE,
@@ -58,7 +70,7 @@ export class SprintService {
 
     return {
       message: "Sprint completed",
-      doneTasks: unfinishedTasks,
+      doneTasks,
     };
   }
 }

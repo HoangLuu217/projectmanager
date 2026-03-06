@@ -9,7 +9,7 @@ export class TaskCommentController {
     try {
 
       const comment = await service.create(
-        req.user!.sub,
+        req.body.user_id,
         req.body
       );
 
@@ -39,7 +39,7 @@ export class TaskCommentController {
 
       await service.delete(
         Number(req.params.id),
-        req.user!.sub
+        req.body.user_id
       );
 
       res.json({ message: "Deleted" });
