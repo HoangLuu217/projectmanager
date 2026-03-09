@@ -7,6 +7,7 @@ import * as dotenv from 'dotenv';
 import { AppDataSource } from './config/database';
 import authRoutes from './routes/auth.routes';
 import userRoutes from './routes/user.routes';
+import projectRoutes from './routes/project.routes';
 import sprintRoutes from './routes/sprint.routes';
 import commentRoutes from './routes/task-comment.routes';
 import taskRoutes from './routes/task.routes';
@@ -32,6 +33,7 @@ app.use(express.json());
 
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
+app.use('/api/projects', projectRoutes);
 app.use('/api/sprints', sprintRoutes);
 app.use('/api/comments', commentRoutes);
 app.use('/api/tasks', taskRoutes);
