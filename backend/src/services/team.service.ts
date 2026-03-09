@@ -90,8 +90,8 @@ export class TeamService {
     // 2. Kiểm tra user có thuộc project không
     const projectMember = await this.projectMemberRepository.findOne({
       where: {
-        project_id: team.project_id,
-        user_id: data.user_id,
+        projectId: team.project_id,
+        userId: data.user_id,
       },
     });
 
