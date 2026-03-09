@@ -4,7 +4,7 @@ import { GitlabCommit } from '../models/gitlab-commit.model';
 import { GitlabConfig } from '../models/gitlab-config.model';
 import { GitlabMergeRequest, MergeRequestStatus } from '../models/gitlab-merge-request.model';
 import { GitlabPipeline, PipelineStatus } from '../models/gitlab-pipeline.model';
-
+import { Vulnerability,VulnerabilityScanner,VulnerabilitySeverity, VulnerabilityStatus } from '../models/vulnerability.model';
 const gitlabApiBaseUrl =
 	process.env.GITLAB_API_BASE_URL ?? `${process.env.GITLAB_BASE_URL ?? 'https://gitlab.com'}/api/v4`;
  
@@ -218,4 +218,96 @@ export async function getPipelines(projectId: number) {
 		where: { gitlab_config_id: config.id },
 		order: { ran_at: 'DESC' },
 	});
+}
+
+export async function syncVulnerabilities(projectId: number): Promise<number> {
+	// đầu tiên lấy config để biết repo_id và access_token
+	const config = await getConfig(projectId);
+	try {
+		//gọi gitlab API để lấy danh sách findings
+		const { data } = await axios.get(
+			`${gitlabApiBaseUrl}/projects/${config.repo_id}/vulnerability_findings`,
+			{ headers: { 'PRIVATE-TOKEN': config.access_token },
+				params: { per_page:100}//tối đa có 100 findings mỗi lần 
+			}
+		);
+		// tiếp theo thì lấy repo để lưu vào DB
+		const repo = AppDataSource.getRepository(Vulnerability);
+		let saved = 0;
+		//duyệt qua từng finding
+		for (const item of data) {
+			//tính fingerprint tránh trùng vì có unique
+			//dùng id từ gilab nếu có không thì uuid
+			const fingerprint = item.id || item.uuid || `${config.id}_${item.title}`;
+			//map severity từ gitlab sang enum 
+			//gitlab sẽ trả về severity là critical, high, medium, low
+			// DB cần: CRITICAL, HIGH, MEDIUM, LOW
+			const severity = mapSeverity(item.severity);
+			//map scanner type
+			const scanner = mapScanner(item.scanner?.name);
+			//lấy CVE nếu có
+			const cve = item.identifiers?.find((i: any) => i.type === 'cve')?.value || null;
+			// sau rồi check fingerprint đã có trong DB chưa
+			const exists = await repo.findOne({
+				where: { gitlab_config_id: config.id, fingerprint: fingerprint },
+			});
+			if (exists) {
+				// đã có rồi thì update
+				exists.title = item.title;
+				exists.description = item.description;
+				exists.severity = severity;
+				exists.scanner = scanner;
+				exists.cve = cve;
+				await repo.save(exists);
+			} else {
+				// chưa có thì tạo mới
+				await repo.save({
+					gitlab_config_id: config.id,
+					fingerprint: fingerprint,
+					external_finding_id: item.id || item.uuid,
+					title: item.title,
+					description: item.description,
+					severity: severity,
+					scanner: scanner,
+					cve: cve,
+					status: VulnerabilityStatus.OPEN,
+				});
+				saved++;
+			}
+		}
+		return saved;
+	} catch (error: any) {
+		console.error('Error syncing vulnerabilities:', error);
+		// Trả về chi tiết lỗi từ GitLab API
+		if (error.response) {
+			const status = error.response.status;
+			const message = error.response.data?.message || error.response.data?.error || 'Unknown error';
+			throw new Error(`GitLab API error (${status}): ${message}`);
+		}
+		throw new Error(`Lỗi khi đồng bộ vulnerabilities: ${error.message}`);
+	}
+}
+// Hàm helper: Map severity từ GitLab sang enum
+function mapSeverity(gitlabSeverity: string): VulnerabilitySeverity {
+  const map: Record<string, VulnerabilitySeverity> = {
+    'critical': VulnerabilitySeverity.CRITICAL,
+    'high': VulnerabilitySeverity.HIGH,
+    'medium': VulnerabilitySeverity.MEDIUM,
+    'low': VulnerabilitySeverity.LOW,
+    'info': VulnerabilitySeverity.LOW,
+  };
+  return map[gitlabSeverity.toLowerCase()] || VulnerabilitySeverity.MEDIUM;
+}
+
+// Hàm helper: Map scanner name sang enum
+function mapScanner(scannerName: string): VulnerabilityScanner | null {
+  if (!scannerName) return null;
+  
+  const name = scannerName.toLowerCase();
+  if (name.includes('sast')) return VulnerabilityScanner.SAST;
+  if (name.includes('dependency')) return VulnerabilityScanner.DEPENDENCY;
+  if (name.includes('container')) return VulnerabilityScanner.CONTAINER;
+  if (name.includes('secret')) return VulnerabilityScanner.SECRET;
+  
+  return null;
 }
