@@ -50,14 +50,14 @@ class AuthService {
 		);
 	}
 
-	private toLoginResult(user: User): LoginResult {
-		if (!user.refresh_token) {
+	private toLoginResult(user: User, provider: UserProvider): LoginResult {
+		if (!provider.refresh_token) {
 			throw new Error('Refresh token is missing');
 		}
 
 		return {
 			access_token: this.signAccessToken(user),
-			refresh_token: user.refresh_token,
+			refresh_token: provider.refresh_token,
 			user: {
 				id: user.id,
 				email: user.email,
@@ -120,11 +120,9 @@ class AuthService {
 			user = this.userRepository.create({
 				email: providerEmail,
 				full_name: fullName,
-				avatar_url: avatarUrl ?? undefined,
+				avatar_url: avatarUrl ?? null,
 				role: UserRole.MEMBER,
 				is_active: true,
-				refresh_token: refreshToken.token,
-				token_expires_at: refreshToken.expiresAt,
 			});
 
 			user = await this.userRepository.save(user);
@@ -135,6 +133,8 @@ class AuthService {
 				provider: AuthProvider.GOOGLE,
 				provider_id: providerId,
 				provider_email: providerEmail,
+				refresh_token: refreshToken.token,
+				token_expires_at: refreshToken.expiresAt,
 			});
 
 			await this.providerRepository.save(newProvider);
@@ -145,7 +145,7 @@ class AuthService {
 				relations: ['providers'],
 			}) as User;
 
-			return this.toLoginResult(user);
+			return this.toLoginResult(user, newProvider);
 		}
 
 		// Đã có provider → update user info và refresh token
@@ -154,15 +154,14 @@ class AuthService {
 		
 		user.email = providerEmail;
 		user.full_name = fullName;
-		user.avatar_url = avatarUrl ?? undefined;
+		user.avatar_url = avatarUrl ?? null;
 		user.is_active = true;
-		user.refresh_token = refreshToken.token;
-		user.token_expires_at = refreshToken.expiresAt;
-		
 		await this.userRepository.save(user);
 
 		// Update provider info
 		provider.provider_email = providerEmail;
+		provider.refresh_token = refreshToken.token;
+		provider.token_expires_at = refreshToken.expiresAt;
 		await this.providerRepository.save(provider);
 
 		// Load lại user với providers
@@ -171,7 +170,7 @@ class AuthService {
 			relations: ['providers'],
 		}) as User;
 
-		return this.toLoginResult(user);
+		return this.toLoginResult(user, provider);
 	}
 
 	getGitlabAuthorizationUrl(state?: string): string {
@@ -221,18 +220,14 @@ class AuthService {
 				user = this.userRepository.create({
 					email: profile.email,
 					full_name: fullName,
-					avatar_url: profile.avatar_url ?? undefined,
+					avatar_url: profile.avatar_url ?? null,
 					role: UserRole.MEMBER,
 					is_active: true,
-					refresh_token: refreshToken.token,
-					token_expires_at: refreshToken.expiresAt,
 				});
 
 				user = await this.userRepository.save(user);
 			} else {
-				// User đã tồn tại → chỉ update refresh token
-				user.refresh_token = refreshToken.token;
-				user.token_expires_at = refreshToken.expiresAt;
+				// User đã tồn tại
 				await this.userRepository.save(user);
 			}
 
@@ -244,6 +239,8 @@ class AuthService {
 				provider_email: profile.email,
 				access_token: token.access_token,
 				access_token_expires_at: expiresAt,
+				refresh_token: refreshToken.token,
+				token_expires_at: refreshToken.expiresAt,
 			});
 
 			await this.providerRepository.save(newProvider);
@@ -254,7 +251,7 @@ class AuthService {
 				relations: ['providers'],
 			}) as User;
 
-			return this.toLoginResult(user);
+			return this.toLoginResult(user, newProvider);
 		}
 
 		// Đã có GitLab provider → update
@@ -263,17 +260,16 @@ class AuthService {
 
 		user.email = profile.email;
 		user.full_name = fullName;
-		user.avatar_url = profile.avatar_url ?? undefined;
+		user.avatar_url = profile.avatar_url ?? null;
 		user.is_active = true;
-		user.refresh_token = refreshToken.token;
-		user.token_expires_at = refreshToken.expiresAt;
-		
 		await this.userRepository.save(user);
 
 		// Update GitLab provider
 		provider.provider_email = profile.email;
 		provider.access_token = token.access_token;
 		provider.access_token_expires_at = expiresAt;
+		provider.refresh_token = refreshToken.token;
+		provider.token_expires_at = refreshToken.expiresAt;
 		await this.providerRepository.save(provider);
 
 		// Load lại user với providers
@@ -282,41 +278,36 @@ class AuthService {
 			relations: ['providers'],
 		}) as User;
 
-		return this.toLoginResult(user);
+		return this.toLoginResult(user, provider);
 	}
 
 	async refreshAccessToken(refreshToken: string): Promise<{ access_token: string }> {
-		const user = await this.userRepository.findOne({
+		const provider = await this.providerRepository.findOne({
 			where: { refresh_token: refreshToken },
+			relations: ['user'],
 		});
 
-		if (!user || !user.token_expires_at) {
+		if (!provider || !provider.token_expires_at || !provider.user) {
 			throw new Error('INVALID_REFRESH_TOKEN');
 		}
 
-		if (user.token_expires_at.getTime() <= Date.now()) {
+		if (provider.token_expires_at.getTime() <= Date.now()) {
 			throw new Error('REFRESH_TOKEN_EXPIRED');
 		}
 
-		return { access_token: this.signAccessToken(user) };
+		return { access_token: this.signAccessToken(provider.user) };
 	}
 
 	async logout(userId: number): Promise<void> {
 		// Reset refresh token to revoke the only active session immediately.
-		await this.userRepository.update(
-			{ id: userId },
-			{ 
-				refresh_token: () => 'NULL', 
-				token_expires_at: () => 'NULL',
-			},
-		);
-
-		// Clear all provider access tokens for security
+		// Clear all provider tokens for security
 		await this.providerRepository.update(
 			{ user_id: userId },
 			{
 				access_token: () => 'NULL',
 				access_token_expires_at: () => 'NULL',
+				refresh_token: () => 'NULL',
+				token_expires_at: () => 'NULL',
 			},
 		);
 	}
