@@ -1,27 +1,6 @@
-import { useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../auth/AuthContext';
-import axios from 'axios';
-
-declare global {
-  interface Window {
-    google?: {
-      accounts: {
-        id: {
-          initialize: (config: any) => void;
-          renderButton: (element: HTMLElement, config: any) => void;
-          prompt: () => void;
-          disableAutoSelect: () => void;
-        };
-      };
-    };
-  }
-}
+import { useEffect } from 'react';
 
 export const Login = () => {
-  const { login } = useAuth();
-  const navigate = useNavigate();
-  const googleButtonRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     // Kiểm tra error từ OAuth callback
@@ -34,53 +13,14 @@ export const Login = () => {
     }
   }, []);
 
-  useEffect(() => {
-    // Đợi Google Identity Services load
-    const initGoogleSignIn = () => {
-      if (!window.google) {
-        setTimeout(initGoogleSignIn, 100);
-        return;
-      }
-
-      window.google.accounts.id.initialize({
-        client_id: import.meta.env.VITE_GOOGLE_CLIENT_ID || 'YOUR_GOOGLE_CLIENT_ID',
-        callback: handleGoogleResponse,
-      });
-
-      if (googleButtonRef.current) {
-        window.google.accounts.id.renderButton(
-          googleButtonRef.current,
-          {
-            theme: 'outline',
-            size: 'large',
-            text: 'signin_with',
-            locale: 'vi',
-          }
-        );
-      }
-    };
-
-    initGoogleSignIn();
-  }, []);
-
-  const handleGoogleResponse = async (response: any) => {
-    try {
-      const { data } = await axios.post(`${import.meta.env.VITE_API_URL}/auth/google/login`, {
-        id_token: response.credential,
-      });
-
-      // Google login: lưu vào localStorage (shouldPersist = true)
-      login(data.access_token, data.refresh_token, true, 'google');
-      navigate('/home');
-    } catch (error) {
-      console.error('Login failed:', error);
-      alert('Đăng nhập thất bại. Vui lòng thử lại.');
-    }
+  const handleGoogleLogin = () => {
+    const apiBaseUrl = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
+    window.location.href = `${apiBaseUrl}/auth/google/login`;
   };
 
   const handleGitlabLogin = () => {
-    const backendUrl = import.meta.env.VITE_API_URL || 'http://localhost:3000';
-    window.location.href = `${backendUrl}/auth/gitlab/login`;
+    const apiBaseUrl = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
+    window.location.href = `${apiBaseUrl}/auth/gitlab/login`;
   };
 
   return (
@@ -104,9 +44,30 @@ export const Login = () => {
         <h1 style={{ marginBottom: '10px', color: '#333' }}>Project Management Platform</h1>
         <h2 style={{ marginBottom: '30px', color: '#666', fontWeight: 'normal' }}>Đăng nhập</h2>
         
-        <div style={{ marginBottom: '15px' }}>
-          <div ref={googleButtonRef}></div>
-        </div>
+        <button
+          type="button"
+          onClick={handleGoogleLogin}
+          style={{
+            width: '100%',
+            padding: '12px 20px',
+            backgroundColor: '#4285F4',
+            color: 'white',
+            border: 'none',
+            borderRadius: '4px',
+            fontSize: '16px',
+            fontWeight: '500',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '10px'
+          }}
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M21.35 11.1H12v2.9h5.31c-.23 1.38-1.6 4.05-5.31 4.05-3.2 0-5.81-2.64-5.81-5.9s2.61-5.9 5.81-5.9c1.82 0 3.04.78 3.74 1.45l2.55-2.47C16.94 3.54 14.78 2.5 12 2.5 6.98 2.5 2.9 6.63 2.9 11.65S6.98 20.8 12 20.8c6.9 0 8.58-4.88 8.58-7.41 0-.5-.05-.88-.12-1.29Z" />
+          </svg>
+          Đăng nhập với Google
+        </button>
         
         <div style={{ margin: '20px 0', color: '#999' }}>hoặc</div>
         

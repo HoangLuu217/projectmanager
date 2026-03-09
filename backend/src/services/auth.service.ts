@@ -28,7 +28,6 @@ type LoginResult = {
 class AuthService {
 	private readonly userRepository = AppDataSource.getRepository(User);
 	private readonly providerRepository = AppDataSource.getRepository(UserProvider);
-	private readonly googleClient = new OAuth2Client();
 
 	private signAccessToken(user: User): string {
 		const jwtSecret = process.env.JWT_SECRET;
@@ -81,15 +80,47 @@ class AuthService {
 		return { token, expiresAt };
 	}
 
-	async loginWithGoogleIdToken(idToken: string): Promise<LoginResult> {
+	private getGoogleOAuthClient(): OAuth2Client {
 		const googleClientId = process.env.GOOGLE_CLIENT_ID;
+		const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET;
+		const googleRedirectUri = process.env.GOOGLE_REDIRECT_URI;
+
 		if (!googleClientId) {
 			throw new Error('GOOGLE_CLIENT_ID is not configured');
 		}
 
-		const ticket = await this.googleClient.verifyIdToken({
-			idToken,
-			audience: googleClientId,
+		if (!googleClientSecret) {
+			throw new Error('GOOGLE_CLIENT_SECRET is not configured');
+		}
+
+		if (!googleRedirectUri) {
+			throw new Error('GOOGLE_REDIRECT_URI is not configured');
+		}
+
+		return new OAuth2Client(googleClientId, googleClientSecret, googleRedirectUri);
+	}
+
+	getGoogleAuthorizationUrl(state?: string): string {
+		const googleClient = this.getGoogleOAuthClient();
+		return googleClient.generateAuthUrl({
+			access_type: 'offline',
+			prompt: 'consent',
+			scope: ['openid', 'email', 'profile'],
+			state,
+		});
+	}
+
+	async loginWithGoogleCode(code: string): Promise<LoginResult> {
+		const googleClient = this.getGoogleOAuthClient();
+		const { tokens } = await googleClient.getToken(code);
+
+		if (!tokens.id_token || !tokens.access_token) {
+			throw new Error('Missing Google access token');
+		}
+
+		const ticket = await googleClient.verifyIdToken({
+			idToken: tokens.id_token,
+			audience: process.env.GOOGLE_CLIENT_ID,
 		});
 
 		const payload = ticket.getPayload();
@@ -101,6 +132,10 @@ class AuthService {
 		const providerEmail = payload.email;
 		const fullName = payload.name ?? providerEmail;
 		const avatarUrl = payload.picture ?? null;
+		const accessToken = tokens.access_token;
+		const accessTokenExpiresAt = tokens.expiry_date
+			? new Date(tokens.expiry_date)
+			: undefined;
 
 		// Tìm provider Google hiện tại
 		let provider = await this.providerRepository.findOne({
@@ -133,6 +168,8 @@ class AuthService {
 				provider: AuthProvider.GOOGLE,
 				provider_id: providerId,
 				provider_email: providerEmail,
+				access_token: accessToken,
+				access_token_expires_at: accessTokenExpiresAt,
 				refresh_token: refreshToken.token,
 				token_expires_at: refreshToken.expiresAt,
 			});
@@ -160,6 +197,8 @@ class AuthService {
 
 		// Update provider info
 		provider.provider_email = providerEmail;
+		provider.access_token = accessToken;
+		provider.access_token_expires_at = accessTokenExpiresAt;
 		provider.refresh_token = refreshToken.token;
 		provider.token_expires_at = refreshToken.expiresAt;
 		await this.providerRepository.save(provider);
