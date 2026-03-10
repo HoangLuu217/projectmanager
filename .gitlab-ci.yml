@@ -6,6 +6,8 @@ stages:
 build_app:
   stage: build
   image: node:20
+  tags:
+    - docker
   cache:
     key: "$CI_COMMIT_REF_SLUG"
     paths:
@@ -23,6 +25,8 @@ build_app:
 unit_tests:
   stage: test
   image: node:20
+  tags:
+    - docker
   cache:
     key: "$CI_COMMIT_REF_SLUG"
     paths:
@@ -34,6 +38,8 @@ unit_tests:
 sast:
   stage: security
   image: registry.gitlab.com/gitlab-org/security-products/analyzers/sast:latest
+  tags:
+    - docker
   variables:
     SAST_DISABLE_DIND: "true"
   script:
@@ -43,6 +49,8 @@ sast:
 semgrep_scan:
   stage: security
   image: returntocorp/semgrep:latest
+  tags:
+    - docker
   script:
     - cd backend
     - semgrep --config=auto .
@@ -50,6 +58,7 @@ semgrep_scan:
     reports:
       sast: gl-sast-report.json
   allow_failure: true
+
 
 
 
