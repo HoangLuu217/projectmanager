@@ -1,64 +1,48 @@
 stages:
-  - install
   - build
   - test
   - security
 
-# cài dependencies để có thể chạy script
-install_dependencies:
-  stage: install
-  image: node:18
-  tags:
-    - docker
-  script:
-    - cd backend && npm ci
-    - cd ../frontend && npm ci
-  artifacts:
+build_app:
+  stage: build
+  image: node:20
+  cache:
+    key: "$CI_COMMIT_REF_SLUG"
     paths:
       - backend/node_modules/
       - frontend/node_modules/
-
-# build backend & frontend (nếu cần)
-build_app:
-  stage: build
-  image: node:18
-  tags:
-    - docker
   script:
-    - cd backend && npm run build
-    - cd ../frontend && npm run build
+    - cd backend && npm ci && npm run build
+    - cd ../frontend && npm ci && npm run build
   artifacts:
     paths:
       - backend/dist/
       - frontend/dist/
+    expire_in: 1 hour
 
-# chạy test nếu có
 unit_tests:
   stage: test
-  image: node:18
-  tags:
-    - docker
+  image: node:20
+  cache:
+    key: "$CI_COMMIT_REF_SLUG"
+    paths:
+      - backend/node_modules/
+    policy: pull
   script:
-    - cd backend && npm run test
+    - cd backend && npm ci && npm run test
 
-# SAST scan sử dụng GitLab built‑in scanner
 sast:
   stage: security
   image: registry.gitlab.com/gitlab-org/security-products/analyzers/sast:latest
-  tags:
-    - docker
   variables:
     SAST_DISABLE_DIND: "true"
   script:
     - /analyzer run
   allow_failure: true
 
-# thêm job demo phát hiện lỗ hổng bằng semgrep (ví dụ custom)
 semgrep_scan:
   stage: security
   image: returntocorp/semgrep:latest
-  tags:
-    - docker
   script:
     - cd backend
     - semgrep --config=auto .
@@ -66,6 +50,8 @@ semgrep_scan:
     reports:
       sast: gl-sast-report.json
   allow_failure: true
+
+
 
 
 
