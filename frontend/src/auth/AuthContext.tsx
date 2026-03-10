@@ -105,7 +105,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     try {
       await authService.logout(accessToken);
     } finally {
-      const provider = authProvider ?? localStorage.getItem(PROVIDER_KEY);
       // Clear tokens from state
       setAccessToken(null);
       setRefreshToken(null);
