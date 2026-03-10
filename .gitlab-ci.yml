@@ -40,6 +40,8 @@ sast:
   image: registry.gitlab.com/gitlab-org/security-products/analyzers/sast:latest
   tags:
     - docker
+  rules:
+    - when: never
   variables:
     SAST_DISABLE_DIND: "true"
   script:
@@ -53,10 +55,13 @@ semgrep_scan:
     - docker
   script:
     - cd backend
-    - semgrep --config=auto .
+    - semgrep scan --config=auto --gitlab-sast --output gl-sast-report.json .
   artifacts:
     reports:
-      sast: gl-sast-report.json
+      sast: backend/gl-sast-report.json
+    paths:
+      - backend/gl-sast-report.json
+    when: always
   allow_failure: true
 
 
