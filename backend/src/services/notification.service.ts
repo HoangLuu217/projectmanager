@@ -16,9 +16,147 @@ type CreateNotificationInput = {
   refTable?: NotificationRefTable | null;
 };
 
+type CreateNotificationDbInput = {
+  userId: number;
+  type: NotificationType;
+  title: string;
+  content: string;
+  isRead?: boolean;
+  refId?: string | null;
+  refTable?: NotificationRefTable | null;
+};
+
+type SendAndSaveByUserIdInput = {
+  userId: number;
+  type: NotificationType;
+  title: string;
+  content: string;
+  isRead?: boolean;
+  refId?: string | null;
+  refTable?: NotificationRefTable | null;
+};
+
 class NotificationService {
   private notificationRepo = AppDataSource.getRepository(Notification);
   private userRepo = AppDataSource.getRepository(User);
+
+  async getByUserId(userId: number, options?: { isRead?: boolean; limit?: number }) {
+    const qb = this.notificationRepo
+      .createQueryBuilder("n")
+      .where("n.user_id = :userId", { userId })
+      .orderBy("n.created_at", "DESC");
+
+    if (typeof options?.isRead === "boolean") {
+      qb.andWhere("n.is_read = :isRead", { isRead: options.isRead });
+    }
+
+    if (options?.limit && options.limit > 0) {
+      qb.take(options.limit);
+    }
+
+    return qb.getMany();
+  }
+
+  async updateIsRead(id: number, isRead: boolean) {
+    const notification = await this.notificationRepo.findOne({
+      where: { id },
+    });
+
+    if (!notification) {
+      throw new Error("Notification not found");
+    }
+
+    notification.is_read = isRead;
+    return this.notificationRepo.save(notification);
+  }
+
+  async markAllAsReadByUserId(userId: number) {
+    const result = await this.notificationRepo
+      .createQueryBuilder()
+      .update(Notification)
+      .set({ is_read: true })
+      .where("user_id = :userId", { userId })
+      .andWhere("is_read = :isRead", { isRead: false })
+      .execute();
+
+    return {
+      affected: result.affected ?? 0,
+    };
+  }
+
+  async createNotification(input: CreateNotificationDbInput) {
+    const notification = this.notificationRepo.create({
+      user_id: input.userId,
+      type: input.type,
+      title: input.title,
+      content: input.content,
+      is_read: typeof input.isRead === "boolean" ? input.isRead : false,
+      ref_id: input.refId ?? null,
+      ref_table: input.refTable ?? null,
+    });
+
+    return this.notificationRepo.save(notification);
+  }
+
+  async sendAndSaveByUserId(input: SendAndSaveByUserIdInput) {
+    const user = await this.userRepo.findOne({
+      where: { id: input.userId },
+    });
+
+    if (!user) {
+      throw new Error("User not found for given id");
+    }
+
+    const notification = this.notificationRepo.create({
+      user_id: user.id,
+      type: input.type,
+      title: input.title,
+      content: input.content,
+      is_read: typeof input.isRead === "boolean" ? input.isRead : false,
+      ref_id: input.refId ?? null,
+      ref_table: input.refTable ?? null,
+    });
+
+    const saved = await this.notificationRepo.save(notification);
+
+    const from =
+      process.env.MAIL_FROM || process.env.SMTP_USER || "no-reply@example.com";
+
+    if (mailerTransporter.options && (mailerTransporter as any).transporter) {
+      // noop: keep type checker calm in case implementation changes
+    }
+
+    if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
+      try {
+        const { subject, text, html } = this.buildEmailContent(
+          {
+            userEmail: user.email,
+            type: input.type,
+            title: input.title,
+            content: input.content,
+            refId: input.refId,
+            refTable: input.refTable,
+          },
+          user
+        );
+
+        await mailerTransporter.sendMail({
+          from,
+          to: user.email,
+          subject,
+          text,
+          html,
+        });
+      } catch (error) {
+        console.error(
+          "[notification] Failed to send email notification by user id",
+          error
+        );
+      }
+    }
+
+    return saved;
+  }
 
   private buildEmailContent(input: CreateNotificationInput, user: User) {
     const appName = process.env.APP_NAME || "Project Management Platform";
