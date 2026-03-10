@@ -32,4 +32,26 @@ export const authService = {
       },
     );
   },
+  async requestOtp(email: string, captchaToken: string): Promise<{ expires_at: string }> {
+    const response = await authClient.post<{ expires_at: string }>(
+      '/auth/otp/request',
+      {
+        email,
+        captcha_token: captchaToken,
+      },
+    );
+
+    return response.data;
+  },
+  async verifyOtp(email: string, otp: string): Promise<{ access_token: string; refresh_token: string }> {
+    const response = await authClient.post<{ access_token: string; refresh_token: string }>(
+      '/auth/otp/verify',
+      {
+        email,
+        otp,
+      },
+    );
+
+    return response.data;
+  },
 };

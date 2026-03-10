@@ -80,6 +80,33 @@ class AuthService {
 		return { token, expiresAt };
 	}
 
+	private async ensureLocalProvider(user: User): Promise<UserProvider> {
+		let provider = await this.providerRepository.findOne({
+			where: {
+				user_id: user.id,
+				provider: AuthProvider.LOCAL,
+			},
+		});
+
+		const refreshToken = this.generateRefreshToken();
+
+		if (!provider) {
+			provider = this.providerRepository.create({
+				user_id: user.id,
+				provider: AuthProvider.LOCAL,
+				provider_email: user.email,
+				refresh_token: refreshToken.token,
+				token_expires_at: refreshToken.expiresAt,
+			});
+			return await this.providerRepository.save(provider);
+		}
+
+		provider.provider_email = user.email;
+		provider.refresh_token = refreshToken.token;
+		provider.token_expires_at = refreshToken.expiresAt;
+		return await this.providerRepository.save(provider);
+	}
+
 	private getGoogleOAuthClient(): OAuth2Client {
 		const googleClientId = process.env.GOOGLE_CLIENT_ID;
 		const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET;
@@ -312,6 +339,36 @@ class AuthService {
 		await this.providerRepository.save(provider);
 
 		// Load lại user với providers
+		user = await this.userRepository.findOne({
+			where: { id: user.id },
+			relations: ['providers'],
+		}) as User;
+
+		return this.toLoginResult(user, provider);
+	}
+
+	async loginWithEmailOtp(email: string): Promise<LoginResult> {
+		let user = await this.userRepository.findOne({
+			where: { email },
+			relations: ['providers'],
+		});
+
+		if (!user) {
+			user = this.userRepository.create({
+				email,
+				full_name: email,
+				avatar_url: null,
+				role: UserRole.MEMBER,
+				is_active: true,
+			});
+			user = await this.userRepository.save(user);
+		}
+
+		user.is_active = true;
+		await this.userRepository.save(user);
+
+		const provider = await this.ensureLocalProvider(user);
+
 		user = await this.userRepository.findOne({
 			where: { id: user.id },
 			relations: ['providers'],
