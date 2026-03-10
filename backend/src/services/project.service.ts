@@ -26,7 +26,18 @@ export class ProjectService {
       created_by: userId,
     });
 
-    return this.projectRepo.save(project);
+    const savedProject = await this.projectRepo.save(project);
+
+    // Khi tạo project, tự động thêm creator làm member với quyền OWNER
+    await this.projectMemberRepo.save(
+      this.projectMemberRepo.create({
+        projectId: savedProject.id,
+        userId,
+        role: ProjectRole.OWNER,
+      }),
+    );
+
+    return savedProject;
   }
 
   async getAllProjects() {
