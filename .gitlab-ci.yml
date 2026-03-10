@@ -8,6 +8,8 @@ stages:
 install_dependencies:
   stage: install
   image: node:18
+  tags:
+    - docker
   script:
     - cd backend && npm ci
     - cd ../frontend && npm ci
@@ -20,6 +22,8 @@ install_dependencies:
 build_app:
   stage: build
   image: node:18
+  tags:
+    - docker
   script:
     - cd backend && npm run build
     - cd ../frontend && npm run build
@@ -32,6 +36,8 @@ build_app:
 unit_tests:
   stage: test
   image: node:18
+  tags:
+    - docker
   script:
     - cd backend && npm run test
 
@@ -39,8 +45,10 @@ unit_tests:
 sast:
   stage: security
   image: registry.gitlab.com/gitlab-org/security-products/analyzers/sast:latest
+  tags:
+    - docker
   variables:
-    SAST_DISABLE_DIND: "true"  # nếu không dùng docker-in-docker
+    SAST_DISABLE_DIND: "true"
   script:
     - /analyzer run
   allow_failure: true
@@ -49,6 +57,8 @@ sast:
 semgrep_scan:
   stage: security
   image: returntocorp/semgrep:latest
+  tags:
+    - docker
   script:
     - cd backend
     - semgrep --config=auto .
@@ -56,5 +66,6 @@ semgrep_scan:
     reports:
       sast: gl-sast-report.json
   allow_failure: true
+
 
 
