@@ -1,12 +1,60 @@
 stages:
+  - install
+  - build
   - test
+  - security
 
-# Job test đơn giản để kiểm tra runner có hoạt động không
-test_ping:
+# cài dependencies để có thể chạy script
+install_dependencies:
+  stage: install
+  image: node:18
+  script:
+    - cd backend && npm ci
+    - cd ../frontend && npm ci
+  artifacts:
+    paths:
+      - backend/node_modules/
+      - frontend/node_modules/
+
+# build backend & frontend (nếu cần)
+build_app:
+  stage: build
+  image: node:18
+  script:
+    - cd backend && npm run build
+    - cd ../frontend && npm run build
+  artifacts:
+    paths:
+      - backend/dist/
+      - frontend/dist/
+
+# chạy test nếu có
+unit_tests:
   stage: test
   image: node:18
   script:
-    - echo "✅ Pipeline is running! Runner is online."
-    - node --version
-    - npm --version
+    - cd backend && npm run test
+
+# SAST scan sử dụng GitLab built‑in scanner
+sast:
+  stage: security
+  image: registry.gitlab.com/gitlab-org/security-products/analyzers/sast:latest
+  variables:
+    SAST_DISABLE_DIND: "true"  # nếu không dùng docker-in-docker
+  script:
+    - /analyzer run
+  allow_failure: true
+
+# thêm job demo phát hiện lỗ hổng bằng semgrep (ví dụ custom)
+semgrep_scan:
+  stage: security
+  image: returntocorp/semgrep:latest
+  script:
+    - cd backend
+    - semgrep --config=auto .
+  artifacts:
+    reports:
+      sast: gl-sast-report.json
+  allow_failure: true
+
 
