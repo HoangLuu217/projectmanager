@@ -2,6 +2,8 @@ import { type Request, type Response } from 'express';
 import crypto from 'crypto';
 import { type AuthenticatedRequest } from '../middlewares/auth.middleware';
 import { authService } from '../services/auth.service';
+import { otpAuthService } from '../services/otpAuth.service';
+import { otpRequestSchema, otpVerifySchema } from '../dtos/auth.dto';
 
 class AuthController {
 	private getCookieValue(req: Request, name: string): string | undefined {
@@ -151,6 +153,55 @@ class AuthController {
 			}
 
 			return res.status(500).json({ message: 'Refresh token failed' });
+		}
+	}
+
+	async requestOtp(req: Request, res: Response): Promise<Response> {
+		const parsed = otpRequestSchema.safeParse(req.body);
+		if (!parsed.success) {
+			return res.status(400).json({
+				message: 'Invalid request body',
+				errors: parsed.error.flatten(),
+			});
+		}
+
+		try {
+			const result = await otpAuthService.requestOtp(
+				parsed.data.email,
+				parsed.data.captcha_token,
+				req.ip,
+			);
+			return res.status(200).json({
+				message: 'OTP sent',
+				expires_at: result.expires_at,
+			});
+		} catch (error) {
+			const message = error instanceof Error ? error.message : 'OTP request failed';
+			if (message === 'CAPTCHA_INVALID') {
+				return res.status(401).json({ message });
+			}
+			return res.status(400).json({ message });
+		}
+	}
+
+	async verifyOtp(req: Request, res: Response): Promise<Response> {
+		const parsed = otpVerifySchema.safeParse(req.body);
+		if (!parsed.success) {
+			return res.status(400).json({
+				message: 'Invalid request body',
+				errors: parsed.error.flatten(),
+			});
+		}
+
+		try {
+			const result = await otpAuthService.verifyOtp(parsed.data.email, parsed.data.otp);
+			return res.status(200).json(result);
+		} catch (error) {
+			const message = error instanceof Error ? error.message : 'OTP verification failed';
+			if (message === 'OTP_EXPIRED' || message === 'OTP_INVALID' || message === 'OTP_MAX_ATTEMPTS') {
+				return res.status(401).json({ message });
+			}
+			return res.status(400).json({ message });
 		}
 	}
 
