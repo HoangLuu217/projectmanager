@@ -59,7 +59,7 @@ export class SprintService {
 
     const doneTasks = await this.taskRepo.count({
       where: {
-        sprint_id: id,
+        sprint_id: String(id),
         status: TaskStatus.DONE,
       },
     });

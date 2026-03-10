@@ -154,7 +154,7 @@ class AuthService {
 		
 		user.email = providerEmail;
 		user.full_name = fullName;
-		user.avatar_url = avatarUrl ?? undefined;
+		user.avatar_url = avatarUrl ?? null;
 		user.is_active = true;
 		user.refresh_token = refreshToken.token;
 		user.token_expires_at = refreshToken.expiresAt;
@@ -263,7 +263,7 @@ class AuthService {
 
 		user.email = profile.email;
 		user.full_name = fullName;
-		user.avatar_url = profile.avatar_url ?? undefined;
+		user.avatar_url = profile.avatar_url ?? null;
 		user.is_active = true;
 		user.refresh_token = refreshToken.token;
 		user.token_expires_at = refreshToken.expiresAt;

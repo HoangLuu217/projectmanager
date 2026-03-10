@@ -13,9 +13,10 @@ export class TaskService {
 
     const task = this.repo.create({
       ...data,
+      project_id: String(data.project_id),
       created_by: userId,
       status: TaskStatus.NOT_STARTED,
-    });
+    } as any);
 
     return await this.repo.save(task);
   }
@@ -39,7 +40,7 @@ export class TaskService {
     if (!task)
       throw new Error("Task not found");
 
-    task.sprint_id = sprintId;
+    task.sprint_id = sprintId !== null ? String(sprintId) : null;
 
     if (sprintId)
       task.status = TaskStatus.IN_PROGRESS;
