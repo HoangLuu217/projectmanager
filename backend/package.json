@@ -8,10 +8,10 @@
     "build": "tsc",
     "test": "node -e \"console.log('No backend unit tests configured yet.');\"",
     "start": "node dist/index.js",
-    "migration:generate": "ts-node -r tsconfig-paths/register ./node_modules/typeorm/cli.js migration:generate -d src/config/database.ts",
-    "migration:run": "ts-node -r tsconfig-paths/register ./node_modules/typeorm/cli.js migration:run -d src/config/database.ts",
-    "migration:revert": "ts-node -r tsconfig-paths/register ./node_modules/typeorm/cli.js migration:revert -d src/config/database.ts",
-    "migration:show": "ts-node -r tsconfig-paths/register ./node_modules/typeorm/cli.js migration:show -d src/config/database.ts"
+    "migration:generate": "ts-node -r tsconfig-paths/register ../node_modules/typeorm/cli.js migration:generate -d src/config/database.ts",
+    "migration:run": "ts-node -r tsconfig-paths/register ../node_modules/typeorm/cli.js migration:run -d src/config/database.ts",
+    "migration:revert": "ts-node -r tsconfig-paths/register ../node_modules/typeorm/cli.js migration:revert -d src/config/database.ts",
+    "migration:show": "ts-node -r tsconfig-paths/register ../node_modules/typeorm/cli.js migration:show -d src/config/database.ts"
   },
   "keywords": [],
   "author": "",

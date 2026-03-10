@@ -4,21 +4,20 @@ import {
   PrimaryGeneratedColumn,
   Column,
   CreateDateColumn,
-  Unique,
   ManyToOne,
   JoinColumn,
 } from 'typeorm';
 import { Team } from './team.model';
 import { User } from './user.model';
 
-export enum TeamMemberRole {
-  MENTOR   = 'MENTOR',
-  EMPLOYEE = 'EMPLOYEE',
-  INTERN   = 'INTERN',
+export enum TeamMemberStatus {
+  PENDING = 'Pending',
+  ACTIVE = 'Active',
+  INACTIVE = 'Inactive',
+  REMOVED = 'Removed',
 }
 
 @Entity('team_members')
-@Unique(['team_id', 'user_id'])
 export class TeamMember {
 
   @PrimaryGeneratedColumn()
@@ -32,13 +31,16 @@ export class TeamMember {
   @Column({ type: 'int' })
   user_id: number;
 
-  @Column({ type: 'enum', enum: TeamMemberRole })
-  role: TeamMemberRole;
+  @Column({
+    type: 'enum',
+    enum: TeamMemberStatus,
+    default: TeamMemberStatus.ACTIVE,
+  })
+  status: TeamMemberStatus;
 
   @CreateDateColumn({ type: 'timestamp', name: 'joined_at' })
   joined_at: Date;
 
-  // NULL = đang trong team, có giá trị = đã rời
   @Column({ type: 'timestamp', nullable: true })
   left_at: Date | null;
 

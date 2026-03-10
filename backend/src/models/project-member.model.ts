@@ -4,7 +4,7 @@ import { User } from './user.model';
 
 export enum ProjectRole {
   OWNER = 'owner',
-  ADMIN = 'admin',
+  MENTOR = 'mentor',
   DEVELOPER = 'developer',
   VIEWER = 'viewer'
 }

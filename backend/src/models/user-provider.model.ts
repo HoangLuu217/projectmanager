@@ -35,6 +35,12 @@ export class UserProvider {
   @Column({ type: 'timestamp', nullable: true })
   access_token_expires_at?: Date;
 
+  @Column({ type: 'varchar', nullable: true })
+  refresh_token!: string | null;
+
+  @Column({ type: 'timestamp', nullable: true })
+  token_expires_at!: Date | null;
+
   @CreateDateColumn()
   created_at!: Date;
 

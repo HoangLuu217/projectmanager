@@ -18,6 +18,7 @@ export enum NotificationType {
   BUILD_FAILED         = 'BUILD_FAILED',
   VULNERABILITY_OVERDUE = 'VULNERABILITY_OVERDUE',
   TASK_COMMENTED       = 'TASK_COMMENTED',
+  OTP_LOGIN            = 'OTP_LOGIN',
 }
 
 export enum NotificationRefTable {

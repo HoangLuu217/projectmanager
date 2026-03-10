@@ -28,12 +28,6 @@ export class User {
   @Column({ default: true })
   is_active!: boolean;
 
-  @Column({ type: 'varchar', nullable: true })
-  refresh_token!: string | null;
-
-  @Column({ type: 'timestamp', nullable: true })
-  token_expires_at!: Date | null;
-
   @CreateDateColumn()
   created_at!: Date;
 

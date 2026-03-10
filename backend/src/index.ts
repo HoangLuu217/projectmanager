@@ -14,7 +14,7 @@ import taskRoutes from './routes/task.routes';
 import teamRoutes from './routes/team.routes';
 import gitlabRoutes from './routes/gitlab.routes';
 import notificationRoutes from './routes/notification.routes';
-
+import projectRoutes from './routes/project.routes';
 dotenv.config();
 
 const app = express();
@@ -40,6 +40,7 @@ app.use('/api/tasks', taskRoutes);
 app.use('/api', teamRoutes);  // Mount at /api to support /api/projects/:id/teams and /api/teams/:id/...
 app.use('/api/gitlab', gitlabRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/projects', projectRoutes);
 
 /* ================= HEALTH CHECK ================= */
 
