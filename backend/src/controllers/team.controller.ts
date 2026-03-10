@@ -4,7 +4,6 @@ import {
   CreateTeamDto, 
   UpdateTeamDto, 
   AddTeamMemberDto, 
-  UpdateTeamMemberRoleDto,
   AddTeamMemberPermissionDto,
   RemoveTeamMemberPermissionDto
 } from '../dtos/team.dto';
@@ -36,15 +35,14 @@ export class TeamController {
   }
 
   /**
-   * PUT /teams/:id
-   * Cập nhật team
-   * Optional: Truyền project_id trong body để verify
+   * PUT /projects/:projectId/teams/:id
+   * Cập nhật team (bắt buộc phải chỉ định project)
    */
   async updateTeam(req: Request, res: Response): Promise<void> {
     try {
       const teamId = parseInt(req.params.id as string);
+      const projectId = parseInt(req.params.projectId as string);
       const data: UpdateTeamDto = req.body;
-      const projectId = req.body.project_id ? parseInt(req.body.project_id) : undefined;
 
       const team = await teamService.updateTeam(teamId, data, projectId);
       res.json(team);
@@ -62,14 +60,13 @@ export class TeamController {
   }
 
   /**
-   * DELETE /teams/:id
-   * Xóa team
-   * Optional: Truyền project_id trong query để verify (?project_id=1)
+   * DELETE /projects/:projectId/teams/:id
+   * Xóa team (bắt buộc phải chỉ định project)
    */
   async deleteTeam(req: Request, res: Response): Promise<void> {
     try {
       const teamId = parseInt(req.params.id as string);
-      const projectId = req.query.project_id ? parseInt(req.query.project_id as string) : undefined;
+      const projectId = parseInt(req.params.projectId as string);
       
       await teamService.deleteTeam(teamId, projectId);
       res.status(204).send();
@@ -103,20 +100,21 @@ export class TeamController {
   // ==================== TEAM MEMBERS ====================
 
   /**
-   * POST /teams/:id/members
+   * POST /projects/:projectId/teams/:teamId/members
    * Thêm member vào team
    */
   async addTeamMember(req: Request, res: Response): Promise<void> {
     try {
-      const teamId = parseInt(req.params.id as string);
+      const projectId = parseInt(req.params.projectId as string);
+      const teamId = parseInt(req.params.teamId as string);
       const data: AddTeamMemberDto = req.body;
 
-      if (!data.user_id || !data.role) {
-        res.status(400).json({ error: 'user_id and role are required' });
+      if (!data.user_id) {
+        res.status(400).json({ error: 'user_id is required' });
         return;
       }
 
-      const teamMember = await teamService.addTeamMember(teamId, data);
+      const teamMember = await teamService.addTeamMember(projectId, teamId, data);
       res.status(201).json(teamMember);
     } catch (error: any) {
       if (error.message.includes('not found') || error.message.includes('must be')) {
@@ -127,30 +125,8 @@ export class TeamController {
         res.status(409).json({ error: error.message });
         return;
       }
-      res.status(500).json({ error: error.message });
-    }
-  }
-
-  /**
-   * PUT /teams/:id/members/:userId
-   * Cập nhật role của member
-   */
-  async updateTeamMemberRole(req: Request, res: Response): Promise<void> {
-    try {
-      const teamId = parseInt(req.params.id as string);
-      const userId = parseInt(req.params.userId as string);
-      const data: UpdateTeamMemberRoleDto = req.body;
-
-      if (!data.role) {
-        res.status(400).json({ error: 'role is required' });
-        return;
-      }
-
-      const teamMember = await teamService.updateTeamMemberRole(teamId, userId, data);
-      res.json(teamMember);
-    } catch (error: any) {
-      if (error.message === 'Team member not found') {
-        res.status(404).json({ error: error.message });
+      if (error.message === 'Team does not belong to this project') {
+        res.status(403).json({ error: error.message });
         return;
       }
       res.status(500).json({ error: error.message });
@@ -158,19 +134,24 @@ export class TeamController {
   }
 
   /**
-   * DELETE /teams/:id/members/:userId
-   * Remove member khỏi team (set left_at)
+   * DELETE /projects/:projectId/teams/:teamId/members/:userId
+   * Remove member khỏi team (set status to Removed)
    */
   async removeTeamMember(req: Request, res: Response): Promise<void> {
     try {
-      const teamId = parseInt(req.params.id as string);
+      const projectId = parseInt(req.params.projectId as string);
+      const teamId = parseInt(req.params.teamId as string);
       const userId = parseInt(req.params.userId as string);
 
-      const teamMember = await teamService.removeTeamMember(teamId, userId);
+      const teamMember = await teamService.removeTeamMember(projectId, teamId, userId);
       res.json(teamMember);
     } catch (error: any) {
       if (error.message === 'Team member not found') {
         res.status(404).json({ error: error.message });
+        return;
+      }
+      if (error.message === 'Team does not belong to this project') {
+        res.status(403).json({ error: error.message });
         return;
       }
       res.status(500).json({ error: error.message });
@@ -178,15 +159,20 @@ export class TeamController {
   }
 
   /**
-   * GET /teams/:id/members
+   * GET /projects/:projectId/teams/:teamId/members
    * Lấy danh sách members của team
    */
   async getTeamMembers(req: Request, res: Response): Promise<void> {
     try {
-      const teamId = parseInt(req.params.id as string);
-      const members = await teamService.getTeamMembers(teamId);
+      const projectId = parseInt(req.params.projectId as string);
+      const teamId = parseInt(req.params.teamId as string);
+      const members = await teamService.getTeamMembers(projectId, teamId);
       res.json(members);
     } catch (error: any) {
+      if (error.message === 'Team does not belong to this project') {
+        res.status(403).json({ error: error.message });
+        return;
+      }
       res.status(500).json({ error: error.message });
     }
   }
@@ -194,12 +180,13 @@ export class TeamController {
   // ==================== TEAM MEMBER PERMISSIONS ====================
 
   /**
-   * POST /teams/:id/permissions
+   * POST /projects/:projectId/teams/:teamId/permissions
    * Thêm permission cho member
    */
   async addPermission(req: Request, res: Response): Promise<void> {
     try {
-      const teamId = parseInt(req.params.id as string);
+      const projectId = parseInt(req.params.projectId as string);
+      const teamId = parseInt(req.params.teamId as string);
       const data: AddTeamMemberPermissionDto = req.body;
 
       if (!data.user_id || !data.permission) {
@@ -207,19 +194,19 @@ export class TeamController {
         return;
       }
 
-      const permission = await teamService.addPermission(teamId, data);
+      const permission = await teamService.addPermission(projectId, teamId, data);
       res.status(201).json(permission);
     } catch (error: any) {
       if (error.message.includes('not found')) {
         res.status(404).json({ error: error.message });
         return;
       }
-      if (error.message.includes('Only MENTOR') || error.message.includes('cannot have')) {
-        res.status(403).json({ error: error.message });
-        return;
-      }
       if (error.message.includes('already exists')) {
         res.status(409).json({ error: error.message });
+        return;
+      }
+      if (error.message === 'Team does not belong to this project') {
+        res.status(403).json({ error: error.message });
         return;
       }
       res.status(500).json({ error: error.message });
@@ -227,12 +214,13 @@ export class TeamController {
   }
 
   /**
-   * DELETE /teams/:id/permissions
+   * DELETE /projects/:projectId/teams/:teamId/permissions
    * Xóa permission của member
    */
   async removePermission(req: Request, res: Response): Promise<void> {
     try {
-      const teamId = parseInt(req.params.id as string);
+      const projectId = parseInt(req.params.projectId as string);
+      const teamId = parseInt(req.params.teamId as string);
       const data: RemoveTeamMemberPermissionDto = req.body;
 
       if (!data.user_id || !data.permission) {
@@ -240,11 +228,15 @@ export class TeamController {
         return;
       }
 
-      await teamService.removePermission(teamId, data);
+      await teamService.removePermission(projectId, teamId, data);
       res.status(204).send();
     } catch (error: any) {
       if (error.message.includes('not found')) {
         res.status(404).json({ error: error.message });
+        return;
+      }
+      if (error.message === 'Team does not belong to this project') {
+        res.status(403).json({ error: error.message });
         return;
       }
       res.status(500).json({ error: error.message });
@@ -252,16 +244,19 @@ export class TeamController {
   }
 
   /**
-   * GET /teams/:id/permissions
+   * GET /projects/:projectId/teams/:teamId/permissions
    * Lấy danh sách permissions của team
    */
   async getPermissions(req: Request, res: Response): Promise<void> {
     try {
-      const teamId = parseInt(req.params.id as string);
-      const permissions = await teamService.getPermissions(teamId);
+      const projectId = parseInt(req.params.projectId as string);
+      const teamId = parseInt(req.params.teamId as string);
+      const permissions = await teamService.getPermissions(projectId, teamId);
       res.json(permissions);
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
+    } catch (error: any) {      if (error.message === 'Team does not belong to this project') {
+        res.status(403).json({ error: error.message });
+        return;
+      }      res.status(500).json({ error: error.message });
     }
   }
 }
