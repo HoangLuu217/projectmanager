@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 
@@ -8,11 +8,19 @@ export const OAuthCallback = () => {
   const navigate = useNavigate();
   const [status, setStatus] = useState<'processing' | 'success' | 'error'>('processing');
   const [message, setMessage] = useState('Đang xử lý đăng nhập...');
+  const hasHandledRef = useRef(false);
 
   useEffect(() => {
-    const token = searchParams.get('token');
-    const refreshToken = searchParams.get('refresh_token');
-    const error = searchParams.get('error');
+    if (hasHandledRef.current) {
+      return;
+    }
+    hasHandledRef.current = true;
+
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const token = hashParams.get('token') || searchParams.get('token');
+    const refreshToken = hashParams.get('refresh_token') || searchParams.get('refresh_token');
+    const error = hashParams.get('error') || searchParams.get('error');
+    const provider = hashParams.get('provider') || searchParams.get('provider') || 'gitlab';
 
     if (error) {
       setStatus('error');
@@ -33,8 +41,11 @@ export const OAuthCallback = () => {
     }
 
     try {
-      // GitLab login: lưu token vào localStorage (shouldPersist = true)
-      login(token, refreshToken, true, 'gitlab');
+      if (window.location.hash) {
+        window.history.replaceState({}, '', window.location.pathname + window.location.search);
+      }
+      // Persist tokens for OAuth logins
+      login(token, refreshToken, true, provider);
       
       setStatus('success');
       setMessage('Đăng nhập thành công! Đang chuyển hướng...');

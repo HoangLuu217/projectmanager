@@ -17,10 +17,6 @@ router.put('/teams/:id', (req, res) => teamController.updateTeam(req, res));
 
 router.delete('/teams/:id', (req, res) => teamController.deleteTeam(req, res));
 
-
-
-
-
 // ==================== TEAM MEMBERS ====================
 
 router.post('/teams/:id/members', (req, res) => teamController.addTeamMember(req, res));

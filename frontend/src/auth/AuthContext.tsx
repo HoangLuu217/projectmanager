@@ -11,20 +11,6 @@ import { useNavigate } from 'react-router-dom';
 import { setAuthHandlers } from '../api/axiosInstance';
 import { authService } from './authService';
 
-declare global {
-  interface Window {
-    google?: {
-      accounts: {
-        id: {
-          initialize: (config: any) => void;
-          renderButton: (element: HTMLElement, config: any) => void;
-          prompt: () => void;
-          disableAutoSelect: () => void;
-        };
-      };
-    };
-  }
-}
 
 type AuthContextValue = {
   isAuthenticated: boolean;
@@ -105,7 +91,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     try {
       await authService.logout(accessToken);
     } finally {
-      const provider = authProvider ?? localStorage.getItem(PROVIDER_KEY);
       // Clear tokens from state
       setAccessToken(null);
       setRefreshToken(null);
@@ -117,11 +102,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       localStorage.removeItem(REFRESH_TOKEN_KEY);
       localStorage.removeItem(PROVIDER_KEY);
       
-      // Google sessions are not persisted, just disable auto-select
-      if (window.google?.accounts?.id) {
-        window.google.accounts.id.disableAutoSelect();
-      }
-
       navigate('/login');
     }
   }, [accessToken, authProvider, navigate]);
