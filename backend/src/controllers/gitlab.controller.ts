@@ -190,8 +190,22 @@ async handleWebhook(req: Request, res: Response): Promise<Response> {
       const saved = await gitlabService.syncMergeRequests(projectId);
       result.merge_requests_synced = saved;
     } else if (eventType === 'Pipeline Hook') {
+      // GitLab hiện không có "Vulnerability Hook" riêng, vì vậy pipeline
+      // hoàn thành (đặc biệt khi có security scan job) là tín hiệu để tải
+      // về các vulnerability mới. Đây là bước bổ sung so với trước.
       const saved = await gitlabService.syncPipelines(projectId);
       result.pipelines_synced = saved;
+
+      // Đồng bộ vulnerability ngay khi pipeline chạy (scan) xong,
+      // để GUI có dữ liệu mà không cần gọi tay.
+      try {
+        const vulnSaved = await gitlabService.syncVulnerabilities(projectId);
+        result.vulnerabilities_synced = vulnSaved;
+      } catch (err) {
+        // không crash webhook nếu sync vuln có lỗi, chỉ log thôi
+        console.error('Error syncing vulnerabilities in webhook:', err);
+        result.vuln_error = err instanceof Error ? err.message : String(err);
+      }
     } else {
       // Event không xử lý - trả 200 để GitLab không retry
       result.message = `Event "${eventType}" received but not handled`;
