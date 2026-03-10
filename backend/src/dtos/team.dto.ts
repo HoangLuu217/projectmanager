@@ -1,4 +1,3 @@
-import { TeamMemberRole } from '../models/team-member.model';
 import { TeamPermission } from '../models/team-member-permission.model';
 
 // Team DTOs
@@ -14,11 +13,6 @@ export interface UpdateTeamDto {
 // Team Member DTOs
 export interface AddTeamMemberDto {
   user_id: number;
-  role: TeamMemberRole;
-}
-
-export interface UpdateTeamMemberRoleDto {
-  role: TeamMemberRole;
 }
 
 // Team Member Permission DTOs
