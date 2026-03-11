@@ -1,20 +1,16 @@
 import { AppDataSource } from '../config/database';
 import { Team } from '../models/team.model';
 import { TeamMember, TeamMemberStatus } from '../models/team-member.model';
-import { TeamMemberPermission, TeamPermission } from '../models/team-member-permission.model';
 import { ProjectMember } from '../models/project-member.model';
 import { 
   CreateTeamDto, 
   UpdateTeamDto, 
-  AddTeamMemberDto, 
-  AddTeamMemberPermissionDto,
-  RemoveTeamMemberPermissionDto
+  AddTeamMemberDto
 } from '../dtos/team.dto';
 
 export class TeamService {
   private teamRepository = AppDataSource.getRepository(Team);
   private teamMemberRepository = AppDataSource.getRepository(TeamMember);
-  private teamMemberPermissionRepository = AppDataSource.getRepository(TeamMemberPermission);
   private projectMemberRepository = AppDataSource.getRepository(ProjectMember);
 
   // ==================== TEAMS ====================
@@ -56,21 +52,10 @@ export class TeamService {
       throw new Error('Team does not belong to this project');
     }
 
-    // 1. Xóa tất cả team_member_permissions trước
-    const teamMembers = await this.teamMemberRepository.find({
-      where: { team_id: teamId }
-    });
-    
-    for (const member of teamMembers) {
-      await this.teamMemberPermissionRepository.delete({
-        team_member_id: member.id
-      });
-    }
-
-    // 2. Xóa tất cả team_members
+    // 1. Xóa tất cả team_members
     await this.teamMemberRepository.delete({ team_id: teamId });
 
-    // 3. Cuối cùng mới xóa team
+    // 2. Xóa team
     await this.teamRepository.remove(team);
   }
 
@@ -177,12 +162,13 @@ export class TeamService {
       throw new Error('Team does not belong to this project');
     }
 
-    // 3. Lấy danh sách members active
+    // 3. Lấy danh sách members active với thông tin user
     return await this.teamMemberRepository.find({
       where: {
         team_id: teamId,
         status: TeamMemberStatus.ACTIVE,
       },
+      relations: ['user'],
       order: { joined_at: 'ASC' },
     });
   }
@@ -191,131 +177,5 @@ export class TeamService {
     return await this.teamMemberRepository.findOne({
       where: { id: teamMemberId, status: TeamMemberStatus.ACTIVE },
     });
-  }
-
-  // ==================== TEAM MEMBER PERMISSIONS ====================
-
-  async addPermission(projectId: number, teamId: number, data: AddTeamMemberPermissionDto): Promise<TeamMemberPermission> {
-    // 1. Kiểm tra team có tồn tại không
-    const team = await this.teamRepository.findOne({ where: { id: teamId } });
-    if (!team) {
-      throw new Error('Team not found');
-    }
-
-    // 2. Verify team thuộc đúng project
-    if (team.project_id !== projectId) {
-      throw new Error('Team does not belong to this project');
-    }
-
-    // 3. Tìm team member active
-    const teamMember = await this.teamMemberRepository.findOne({
-      where: {
-        team_id: teamId,
-        user_id: data.user_id,
-        status: TeamMemberStatus.ACTIVE,
-      },
-    });
-
-    if (!teamMember) {
-      throw new Error('Active team member not found');
-    }
-
-    // 4. Kiểm tra permission đã tồn tại chưa
-    const existingPermission = await this.teamMemberPermissionRepository.findOne({
-      where: {
-        team_member_id: teamMember.id,
-        permission: data.permission,
-      },
-    });
-
-    if (existingPermission) {
-      throw new Error('Permission already exists');
-    }
-
-    // 5. Tạo permission mới
-    const permission = this.teamMemberPermissionRepository.create({
-      team_member_id: teamMember.id,
-      permission: data.permission,
-    });
-
-    return await this.teamMemberPermissionRepository.save(permission);
-  }
-
-  async removePermission(projectId: number, teamId: number, data: RemoveTeamMemberPermissionDto): Promise<void> {
-    // 1. Kiểm tra team có tồn tại không
-    const team = await this.teamRepository.findOne({ where: { id: teamId } });
-    if (!team) {
-      throw new Error('Team not found');
-    }
-
-    // 2. Verify team thuộc đúng project
-    if (team.project_id !== projectId) {
-      throw new Error('Team does not belong to this project');
-    }
-
-    // 3. Tìm team member active
-    const teamMember = await this.teamMemberRepository.findOne({
-      where: {
-        team_id: teamId,
-        user_id: data.user_id,
-        status: TeamMemberStatus.ACTIVE,
-      },
-    });
-
-    if (!teamMember) {
-      throw new Error('Active team member not found');
-    }
-
-    // 4. Tìm và xóa permission
-    const permission = await this.teamMemberPermissionRepository.findOne({
-      where: {
-        team_member_id: teamMember.id,
-        permission: data.permission,
-      },
-    });
-
-    if (!permission) {
-      throw new Error('Permission not found');
-    }
-
-    await this.teamMemberPermissionRepository.remove(permission);
-  }
-
-  async getPermissions(projectId: number, teamId: number): Promise<any[]> {
-    // 1. Kiểm tra team có tồn tại không
-    const team = await this.teamRepository.findOne({ where: { id: teamId } });
-    if (!team) {
-      throw new Error('Team not found');
-    }
-
-    // 2. Verify team thuộc đúng project
-    if (team.project_id !== projectId) {
-      throw new Error('Team does not belong to this project');
-    }
-
-    // 3. Lấy tất cả team members active và permissions của họ
-    const teamMembers = await this.teamMemberRepository.find({
-      where: {
-        team_id: teamId,
-        status: TeamMemberStatus.ACTIVE,
-      },
-    });
-
-    const result = [];
-    for (const member of teamMembers) {
-      const permissions = await this.teamMemberPermissionRepository.find({
-        where: {
-          team_member_id: member.id,
-        },
-      });
-
-      result.push({
-        team_member_id: member.id,
-        user_id: member.user_id,
-        permissions: permissions.map(p => p.permission),
-      });
-    }
-
-    return result;
   }
 }

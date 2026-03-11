@@ -24,12 +24,4 @@ router.get('/projects/:projectId/teams/:teamId/members', (req, res) => teamContr
 
 router.delete('/projects/:projectId/teams/:teamId/members/:userId', (req, res) => teamController.removeTeamMember(req, res));
 
-// ==================== TEAM MEMBER PERMISSIONS ====================
-
-router.post('/projects/:projectId/teams/:teamId/permissions', (req, res) => teamController.addPermission(req, res));
-
-router.get('/projects/:projectId/teams/:teamId/permissions', (req, res) => teamController.getPermissions(req, res));
-
-router.delete('/projects/:projectId/teams/:teamId/permissions', (req, res) => teamController.removePermission(req, res));
-
 export default router;
