@@ -1,15 +1,16 @@
-import { Request, Response } from "express";
+import { Response } from "express";
 import { TaskService } from "../services/task.service";
+import { AuthenticatedRequest } from "../middlewares/auth.middleware";
 
 const service = new TaskService();
 
 export class TaskController {
 
-  async create(req: Request, res: Response) {
+  async create(req: AuthenticatedRequest, res: Response) {
     try {
 
       const task = await service.create(
-        req.body.created_by,
+        req.user.sub,
         req.body
       );
 
@@ -20,12 +21,13 @@ export class TaskController {
     }
   }
 
-  async changeStatus(req: Request, res: Response) {
+  async changeStatus(req: AuthenticatedRequest, res: Response) {
     try {
 
       const task = await service.changeStatus(
         Number(req.params.id),
-        req.body.status
+        req.body.status,
+        req.user.sub
       );
 
       res.json(task);
@@ -35,12 +37,13 @@ export class TaskController {
     }
   }
 
-  async moveSprint(req: Request, res: Response) {
+  async moveSprint(req: AuthenticatedRequest, res: Response) {
     try {
 
       const task = await service.moveToSprint(
         Number(req.params.id),
-        req.body.sprint_id ?? null
+        req.body.sprint_id ?? null,
+        req.user.sub
       );
 
       res.json(task);
