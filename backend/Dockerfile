@@ -12,6 +12,10 @@ RUN npm install
 # Copy toàn bộ source
 COPY . .
 
+# Drop root privileges for runtime container processes
+RUN chown -R node:node /app
+USER node
+
 EXPOSE 3000
 
 # Dùng ts-node-dev để hot-reload khi dev

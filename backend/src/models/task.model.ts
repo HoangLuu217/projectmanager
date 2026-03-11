@@ -44,11 +44,11 @@ export class Task {
 
   /* ---------- FK ---------- */
 
-  @Column("uuid")
-  project_id: string;
+  @Column({ type: "int" })
+  project_id: number;
 
-  @Column("uuid", { nullable: true })
-  sprint_id: string | null;
+  @Column({ type: "int", nullable: true })
+  sprint_id: number | null;
 
   @Column({ nullable: true })
   assigned_to: number | null;
