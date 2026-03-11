@@ -29,13 +29,15 @@ export class ProjectService {
     const savedProject = await this.projectRepo.save(project);
 
     // Khi tạo project, tự động thêm creator làm member với quyền OWNER
-    await this.projectMemberRepo.save(
+    const ownerMember = await this.projectMemberRepo.save(
       this.projectMemberRepo.create({
         projectId: savedProject.id,
         userId,
         role: ProjectRole.OWNER,
       }),
     );
+
+    await this.assignDefaultPermissions(ownerMember);
 
     return savedProject;
   }
@@ -87,7 +89,9 @@ export class ProjectService {
       role: data.role,
     });
 
-    return this.projectMemberRepo.save(member);
+    const savedMember = await this.projectMemberRepo.save(member);
+    await this.assignDefaultPermissions(savedMember);
+    return savedMember;
   }
 
   async updateMemberRole(projectId: number, userId: number, data: UpdateProjectMemberRoleDto) {
@@ -97,7 +101,9 @@ export class ProjectService {
     if (!member) throw new Error("Project member not found");
 
     member.role = data.role;
-    return this.projectMemberRepo.save(member);
+    const updated = await this.projectMemberRepo.save(member);
+    await this.assignDefaultPermissions(updated);
+    return updated;
   }
 
   async removeMember(projectId: number, userId: number) {
@@ -172,5 +178,77 @@ export class ProjectService {
       });
     }
     return result;
+  }
+
+  private getDefaultPermissionsForRole(role: ProjectRole): ProjectPermission[] {
+    switch (role) {
+      case ProjectRole.OWNER:
+        return [
+          ProjectPermission.VIEW_PROJECT,
+          ProjectPermission.VIEW_MEMBERS,
+          ProjectPermission.MANAGE_PERMISSIONS,
+          ProjectPermission.VIEW_TASK,
+          ProjectPermission.CREATE_TASK,
+          ProjectPermission.UPDATE_TASK,
+          ProjectPermission.DELETE_TASK,
+          ProjectPermission.CREATE_SPRINT,
+          ProjectPermission.UPDATE_SPRINT,
+          ProjectPermission.DELETE_SPRINT,
+          ProjectPermission.REVIEW_MR,
+          ProjectPermission.MERGE_MR,
+          ProjectPermission.VIEW_QUALITY_SCORE,
+          ProjectPermission.VIEW_SECURITY,
+        ];
+      case ProjectRole.MENTOR:
+        return [
+          ProjectPermission.VIEW_PROJECT,
+          ProjectPermission.VIEW_MEMBERS,
+          ProjectPermission.CREATE_TASK,
+          ProjectPermission.UPDATE_TASK,
+          ProjectPermission.DELETE_TASK,
+          ProjectPermission.VIEW_TASK,
+          ProjectPermission.REVIEW_MR,
+          ProjectPermission.MERGE_MR,
+          ProjectPermission.VIEW_QUALITY_SCORE,
+          ProjectPermission.VIEW_SECURITY,
+        ];
+      case ProjectRole.DEVELOPER:
+        return [
+          ProjectPermission.VIEW_PROJECT,
+          ProjectPermission.VIEW_MEMBERS,
+          ProjectPermission.VIEW_TASK,
+          ProjectPermission.UPDATE_TASK,              
+          ProjectPermission.VIEW_QUALITY_SCORE,
+        ];
+      case ProjectRole.VIEWER:
+        return [
+          ProjectPermission.VIEW_PROJECT,
+          ProjectPermission.VIEW_TASK,
+          ProjectPermission.VIEW_QUALITY_SCORE,
+        ];
+      default:
+        return [ProjectPermission.VIEW_PROJECT];
+    }
+  }
+
+  private async assignDefaultPermissions(member: ProjectMember) {
+    const desired = this.getDefaultPermissionsForRole(member.role);
+    const existing = await this.projectMemberPermissionRepo.find({
+      where: { project_member_id: member.id },
+    });
+
+    const existingSet = new Set(existing.map((p) => p.permission));
+    const missing = desired.filter((p) => !existingSet.has(p));
+
+    if (missing.length === 0) return;
+
+    const toSave = missing.map((permission) =>
+      this.projectMemberPermissionRepo.create({
+        project_member_id: member.id,
+        permission,
+      }),
+    );
+
+    await this.projectMemberPermissionRepo.save(toSave);
   }
 }

@@ -52,7 +52,7 @@ router.post(
 router.get(
   "/:id/members",
   authenticateAccessToken,
-  requireProjectPermission(ProjectPermission.VIEW_PROJECT),
+  requireProjectPermission(ProjectPermission.VIEW_MEMBERS),
   controller.getMembers.bind(controller)
 );
 
@@ -74,21 +74,21 @@ router.delete(
 router.post(
   "/:id/permissions",
   authenticateAccessToken,
-  requireProjectPermission(ProjectPermission.MANAGE_MEMBER),
+  requireProjectPermission(ProjectPermission.MANAGE_PERMISSIONS),
   controller.grantPermission.bind(controller)
 );
 
 router.get(
   "/:id/permissions",
   authenticateAccessToken,
-  requireProjectPermission(ProjectPermission.MANAGE_MEMBER),
+  requireProjectPermission(ProjectPermission.MANAGE_PERMISSIONS),
   controller.getPermissions.bind(controller)
 );
 
 router.delete(
   "/:id/permissions",
   authenticateAccessToken,
-  requireProjectPermission(ProjectPermission.MANAGE_MEMBER),
+  requireProjectPermission(ProjectPermission.MANAGE_PERMISSIONS),
   controller.revokePermission.bind(controller)
 );
 
