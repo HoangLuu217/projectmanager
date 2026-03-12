@@ -3,6 +3,7 @@ import {
   PrimaryGeneratedColumn,
   Column,
   CreateDateColumn,
+  Index,
   ManyToOne,
   JoinColumn,
 } from 'typeorm';
@@ -10,6 +11,7 @@ import { Project } from './project.model';
 import { User } from './user.model';
 
 @Entity('project_activity')
+@Index(["project_id", "source", "gitlab_event_id"], { unique: true })
 export class ProjectActivity {
   @PrimaryGeneratedColumn()
   id: number;
@@ -17,8 +19,37 @@ export class ProjectActivity {
   @Column({ type: 'int' })
   project_id: number;
 
-  @Column({ type: 'int' })
-  user_id: number;
+  // For INTERNAL activities: required
+  // For GITLAB events: may be null (not mapped to a platform user)
+  @Column({ type: "int", nullable: true })
+  user_id: number | null;
+
+  // INTERNAL | GITLAB
+  @Column({ type: "varchar", length: 20, default: "INTERNAL" })
+  source: "INTERNAL" | "GITLAB";
+
+  // --- GitLab event fields (nullable) ---
+  @Column({ type: "bigint", nullable: true })
+  gitlab_event_id: string | null;
+
+  @Column({ type: "text", nullable: true })
+  gitlab_action_name: string | null;
+
+  @Column({ type: "text", nullable: true })
+  gitlab_target_type: string | null;
+
+  @Column({ type: "bigint", nullable: true })
+  gitlab_target_id: string | null;
+
+  @Column({ type: "bigint", nullable: true })
+  gitlab_author_id: string | null;
+
+  @Column({ type: "timestamp", nullable: true })
+  gitlab_created_at: Date | null;
+
+  // Store full GitLab event payload
+  @Column({ type: "jsonb", nullable: true })
+  gitlab_payload: any | null;
 
   @Column({ type: 'varchar', length: 100 })
   type: string;
@@ -39,7 +70,7 @@ export class ProjectActivity {
   @JoinColumn({ name: 'project_id' })
   project: Project;
 
-  @ManyToOne(() => User)
+  @ManyToOne(() => User, { nullable: true })
   @JoinColumn({ name: 'user_id' })
-  user: User;
+  user: User | null;
 }

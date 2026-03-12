@@ -2,6 +2,7 @@ import { AppDataSource } from "../config/database";
 import { Project, ProjectStatus } from "../models/project.model";
 import { ProjectMember, ProjectRole } from "../models/project-member.model";
 import { ProjectMemberPermission, ProjectPermission } from "../models/project-member-permission.model";
+import { ProjectActivity } from "../models/project-activity.model";
 import { User } from "../models/user.model";
 import {
   CreateProjectDto,
@@ -16,6 +17,7 @@ export class ProjectService {
   private projectRepo = AppDataSource.getRepository(Project);
   private projectMemberRepo = AppDataSource.getRepository(ProjectMember);
   private projectMemberPermissionRepo = AppDataSource.getRepository(ProjectMemberPermission);
+  private projectActivityRepo = AppDataSource.getRepository(ProjectActivity);
   private userRepo = AppDataSource.getRepository(User);
 
   // ------------------- PROJECTS -------------------
@@ -59,6 +61,10 @@ export class ProjectService {
   async deleteProject(id: number) {
     const project = await this.projectRepo.findOneBy({ id });
     if (!project) throw new Error("Project not found");
+
+    // Clean up dependent rows first to satisfy FK constraints.
+    // Note: this will also remove any activities logged for this project.
+    await this.projectActivityRepo.delete({ project_id: id });
     await this.projectRepo.remove(project);
   }
 
@@ -155,6 +161,7 @@ export class ProjectService {
     }
 
     await this.projectMemberPermissionRepo.remove(perm);
+    return perm;
   }
 
   async listPermissions(projectId: number) {
