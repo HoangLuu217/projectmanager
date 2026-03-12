@@ -162,13 +162,12 @@ export class TeamService {
       throw new Error('Team does not belong to this project');
     }
 
-    // 3. Lấy danh sách members active với thông tin user
+    // 3. Lấy danh sách members active (không load thông tin user)
     return await this.teamMemberRepository.find({
       where: {
         team_id: teamId,
         status: TeamMemberStatus.ACTIVE,
       },
-      relations: ['user'],
       order: { joined_at: 'ASC' },
     });
   }
