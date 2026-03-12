@@ -3,9 +3,7 @@ import { TeamService } from '../services/team.service';
 import { 
   CreateTeamDto, 
   UpdateTeamDto, 
-  AddTeamMemberDto, 
-  AddTeamMemberPermissionDto,
-  RemoveTeamMemberPermissionDto
+  AddTeamMemberDto
 } from '../dtos/team.dto';
 
 const teamService = new TeamService();
@@ -174,89 +172,6 @@ export class TeamController {
         return;
       }
       res.status(500).json({ error: error.message });
-    }
-  }
-
-  // ==================== TEAM MEMBER PERMISSIONS ====================
-
-  /**
-   * POST /projects/:projectId/teams/:teamId/permissions
-   * Thêm permission cho member
-   */
-  async addPermission(req: Request, res: Response): Promise<void> {
-    try {
-      const projectId = parseInt(req.params.projectId as string);
-      const teamId = parseInt(req.params.teamId as string);
-      const data: AddTeamMemberPermissionDto = req.body;
-
-      if (!data.user_id || !data.permission) {
-        res.status(400).json({ error: 'user_id and permission are required' });
-        return;
-      }
-
-      const permission = await teamService.addPermission(projectId, teamId, data);
-      res.status(201).json(permission);
-    } catch (error: any) {
-      if (error.message.includes('not found')) {
-        res.status(404).json({ error: error.message });
-        return;
-      }
-      if (error.message.includes('already exists')) {
-        res.status(409).json({ error: error.message });
-        return;
-      }
-      if (error.message === 'Team does not belong to this project') {
-        res.status(403).json({ error: error.message });
-        return;
-      }
-      res.status(500).json({ error: error.message });
-    }
-  }
-
-  /**
-   * DELETE /projects/:projectId/teams/:teamId/permissions
-   * Xóa permission của member
-   */
-  async removePermission(req: Request, res: Response): Promise<void> {
-    try {
-      const projectId = parseInt(req.params.projectId as string);
-      const teamId = parseInt(req.params.teamId as string);
-      const data: RemoveTeamMemberPermissionDto = req.body;
-
-      if (!data.user_id || !data.permission) {
-        res.status(400).json({ error: 'user_id and permission are required' });
-        return;
-      }
-
-      await teamService.removePermission(projectId, teamId, data);
-      res.status(204).send();
-    } catch (error: any) {
-      if (error.message.includes('not found')) {
-        res.status(404).json({ error: error.message });
-        return;
-      }
-      if (error.message === 'Team does not belong to this project') {
-        res.status(403).json({ error: error.message });
-        return;
-      }
-      res.status(500).json({ error: error.message });
-    }
-  }
-
-  /**
-   * GET /projects/:projectId/teams/:teamId/permissions
-   * Lấy danh sách permissions của team
-   */
-  async getPermissions(req: Request, res: Response): Promise<void> {
-    try {
-      const projectId = parseInt(req.params.projectId as string);
-      const teamId = parseInt(req.params.teamId as string);
-      const permissions = await teamService.getPermissions(projectId, teamId);
-      res.json(permissions);
-    } catch (error: any) {      if (error.message === 'Team does not belong to this project') {
-        res.status(403).json({ error: error.message });
-        return;
-      }      res.status(500).json({ error: error.message });
     }
   }
 }
