@@ -7,7 +7,6 @@ import * as dotenv from 'dotenv';
 import { AppDataSource } from './config/database';
 import authRoutes from './routes/auth.routes';
 import userRoutes from './routes/user.routes';
-import projectRoutes from './routes/project.routes';
 import sprintRoutes from './routes/sprint.routes';
 import commentRoutes from './routes/task-comment.routes';
 import taskRoutes from './routes/task.routes';
