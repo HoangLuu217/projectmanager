@@ -1,15 +1,33 @@
 import { AppDataSource } from "../config/database";
 import { TaskComment } from "../models/task-comment.model";
 import { CreateCommentDto } from "../dtos/task-comment.dto";
+import { Task } from "../models/task.model";
+import { ProjectMember } from "../models/project-member.model";
 
 export class TaskCommentService {
 
   private repo = AppDataSource.getRepository(TaskComment);
+  private taskRepo = AppDataSource.getRepository(Task);
+  private memberRepo = AppDataSource.getRepository(ProjectMember);
+
+  async checkProjectMember(projectId: number, userId: number) {
+
+    const member = await this.memberRepo.findOne({
+      where: { projectId, userId }
+    });
+
+    if (!member)
+      throw new Error("User is not a member of this project");
+  }
 
   async create(userId: number, data: CreateCommentDto) {
 
-    if (!userId)
-      throw new Error("user_id is required");
+    const task = await this.taskRepo.findOneBy({ id: data.task_id });
+
+    if (!task)
+      throw new Error("Task not found");
+
+    await this.checkProjectMember(task.project_id, userId);
 
     const comment = this.repo.create({
       ...data,

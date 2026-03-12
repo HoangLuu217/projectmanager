@@ -1,7 +1,8 @@
 import { AppDataSource } from "../config/database";
 import { Sprint, SprintStatus } from "../models/sprint.model";
 import { Task, TaskStatus } from "../models/task.model";
-import { ProjectMember, ProjectRole } from "../models/project-member.model";
+import { ProjectMember } from "../models/project-member.model";
+import { ProjectMemberPermission, ProjectPermission } from "../models/project-member-permission.model";
 import { CreateSprintDto, UpdateSprintDto } from "../dtos/sprint.dto";
 
 export class SprintService {
@@ -9,33 +10,38 @@ export class SprintService {
   private sprintRepo = AppDataSource.getRepository(Sprint);
   private taskRepo = AppDataSource.getRepository(Task);
   private memberRepo = AppDataSource.getRepository(ProjectMember);
+  private permissionRepo = AppDataSource.getRepository(ProjectMemberPermission);
 
   async checkProjectMember(projectId: number, userId: number) {
 
     const member = await this.memberRepo.findOne({
+      where: { projectId, userId }
+    });
+
+    if (!member)
+      throw new Error("User is not a member of this project");
+
+    return member;
+  }
+
+  async checkPermission(memberId: number, permission: ProjectPermission) {
+
+    const perm = await this.permissionRepo.findOne({
       where: {
-        projectId: projectId,
-        userId: userId
+        project_member_id: memberId,
+        permission
       }
     });
 
-    if (!member) {
-      throw new Error("User is not a member of this project");
-    }
-
-    return member;
+    if (!perm)
+      throw new Error("No permission");
   }
 
   async create(data: CreateSprintDto, userId: number) {
 
     const member = await this.checkProjectMember(data.project_id, userId);
 
-    if (
-      member.role !== ProjectRole.OWNER &&
-      member.role !== ProjectRole.MENTOR
-    ) {
-      throw new Error("No permission to create sprint");
-    }
+    await this.checkPermission(member.id, ProjectPermission.CREATE_SPRINT);
 
     const sprint = this.sprintRepo.create({
       ...data,
@@ -59,18 +65,12 @@ export class SprintService {
 
     const sprint = await this.sprintRepo.findOneBy({ id });
 
-    if (!sprint) {
+    if (!sprint)
       throw new Error("Sprint not found");
-    }
 
     const member = await this.checkProjectMember(sprint.project_id, userId);
 
-    if (
-      member.role !== ProjectRole.OWNER &&
-      member.role !== ProjectRole.MENTOR
-    ) {
-      throw new Error("No permission to update sprint");
-    }
+    await this.checkPermission(member.id, ProjectPermission.UPDATE_SPRINT);
 
     Object.assign(sprint, data);
 
@@ -81,18 +81,12 @@ export class SprintService {
 
     const sprint = await this.sprintRepo.findOneBy({ id });
 
-    if (!sprint) {
+    if (!sprint)
       throw new Error("Sprint not found");
-    }
 
     const member = await this.checkProjectMember(sprint.project_id, userId);
 
-    if (
-      member.role !== ProjectRole.OWNER &&
-      member.role !== ProjectRole.MENTOR
-    ) {
-      throw new Error("No permission to start sprint");
-    }
+    await this.checkPermission(member.id, ProjectPermission.UPDATE_SPRINT);
 
     sprint.status = SprintStatus.ACTIVE;
 
@@ -103,18 +97,12 @@ export class SprintService {
 
     const sprint = await this.sprintRepo.findOneBy({ id });
 
-    if (!sprint) {
+    if (!sprint)
       throw new Error("Sprint not found");
-    }
 
     const member = await this.checkProjectMember(sprint.project_id, userId);
 
-    if (
-      member.role !== ProjectRole.OWNER &&
-      member.role !== ProjectRole.MENTOR
-    ) {
-      throw new Error("No permission to complete sprint");
-    }
+    await this.checkPermission(member.id, ProjectPermission.UPDATE_SPRINT);
 
     const doneTasks = await this.taskRepo.count({
       where: {
@@ -124,9 +112,7 @@ export class SprintService {
     });
 
     const totalTasks = await this.taskRepo.count({
-      where: {
-        sprint: { id }
-      }
+      where: { sprint: { id } }
     });
 
     sprint.status = SprintStatus.COMPLETED;
