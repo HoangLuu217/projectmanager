@@ -19,4 +19,6 @@ router.patch("/:id/move", authenticateAccessToken, (req, res) =>
   controller.moveSprint(req as AuthenticatedRequest, res as Response)
 );
 
+router.get("/:id/history", controller.getHistory.bind(controller));
+
 export default router;
