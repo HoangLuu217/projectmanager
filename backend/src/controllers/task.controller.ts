@@ -1,7 +1,9 @@
 import { Request, Response } from "express";
 import { TaskService } from "../services/task.service";
+import { TaskHistoryService } from "../services/taskHistory.service";
 
 const service = new TaskService();
+const historyService = new TaskHistoryService();
 
 export class TaskController {
 
@@ -44,6 +46,24 @@ export class TaskController {
       );
 
       res.json(task);
+
+    } catch (err: any) {
+      res.status(400).json({ message: err.message });
+    }
+  }
+
+  async getHistory(req: Request, res: Response) {
+    try {
+      const taskId = Number(req.params.id);
+      
+      if (isNaN(taskId)) {
+        res.status(400).json({ message: "Invalid task ID" });
+        return;
+      }
+
+      const history = await historyService.getTaskHistory(taskId);
+      
+      res.json(history);
 
     } catch (err: any) {
       res.status(400).json({ message: err.message });

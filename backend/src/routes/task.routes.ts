@@ -10,4 +10,6 @@ router.patch("/:id/status", controller.changeStatus.bind(controller));
 
 router.patch("/:id/move", controller.moveSprint.bind(controller));
 
+router.get("/:id/history", controller.getHistory.bind(controller));
+
 export default router;
