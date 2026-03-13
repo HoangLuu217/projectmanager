@@ -68,6 +68,14 @@ router.delete(
   controller.deleteProject.bind(controller)
 );
 
+// activities
+router.get(
+  "/:id/activities",
+  authenticateAccessToken,
+  requireProjectPermission(ProjectPermission.VIEW_PROJECT),
+  controller.getActivities.bind(controller)
+);
+
 // members
 router.post(
   "/:id/members",
