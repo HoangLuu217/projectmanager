@@ -103,4 +103,19 @@ async delete(req: AuthenticatedRequest, res: Response) {
     res.status(400).json({ message: err.message });
   }
 }
+
+async getBySprint(req: AuthenticatedRequest, res: Response) {
+  try {
+
+    const tasks = await service.getBySprint(
+      Number(req.params.sprintId),
+      req.user.sub
+    );
+
+    res.json(tasks);
+
+  } catch (err: any) {
+    res.status(400).json({ message: err.message });
+  }
+}
 }

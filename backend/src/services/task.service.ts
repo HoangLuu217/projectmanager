@@ -110,4 +110,18 @@ async delete(id: number, userId: number) {
 
   await this.repo.delete(id);
 }
+
+async getBySprint(sprintId: number, userId: number) {
+
+  const tasks = await this.repo.find({
+    where: { sprint_id: sprintId }
+  });
+
+  if (tasks.length === 0)
+    return [];
+
+  await this.checkProjectMember(tasks[0].project_id, userId);
+
+  return tasks;
+}
 }

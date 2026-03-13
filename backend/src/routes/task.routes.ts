@@ -27,6 +27,10 @@ router.delete("/:id", authenticateAccessToken, (req, res) =>
   controller.delete(req as AuthenticatedRequest, res as Response)
 );
 
+router.get("/sprint/:sprintId", authenticateAccessToken, (req, res) =>
+  controller.getBySprint(req as AuthenticatedRequest, res as Response)
+);
+
 router.get("/:id/history", controller.getHistory.bind(controller));
 
 export default router;
