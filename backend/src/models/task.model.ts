@@ -44,24 +44,24 @@ export class Task {
 
   /* ---------- FK ---------- */
 
-  @Column("uuid")
-  project_id: string;
+  @Column({ type: "int" })
+  project_id: number;
 
-  @Column("uuid", { nullable: true })
-  sprint_id: string | null;
+  @Column({ type: "int", nullable: true })
+  sprint_id: number | null;
 
-  @Column({ nullable: true })
+  @Column({ type: "int", nullable: true })
   assigned_to: number | null;
 
-  @Column()
+  @Column({ type: "int" })
   created_by: number;
 
   /* ---------- BASIC ---------- */
 
-  @Column({ length: 500 })
+  @Column({ type: "varchar", length: 500 })
   title: string;
 
-  @Column("text", { nullable: true })
+  @Column({ type: "text", nullable: true })
   description: string | null;
 
   /* ---------- STATUS ---------- */
@@ -84,7 +84,6 @@ export class Task {
   due_date: string | null;
 
   @Column({ type: "varchar", length: 500, nullable: true })
-
   gitlab_mr_url: string | null;
 
   /* ---------- RELATIONS ---------- */

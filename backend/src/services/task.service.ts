@@ -3,21 +3,63 @@ import { Task, TaskStatus } from "../models/task.model";
 import { CreateTaskDto, UpdateTaskDto } from "../dtos/task.dto";
 import { TaskHistoryService } from "./taskHistory.service";
 import { TaskHistoryField } from "../models/task-history.model";
+import { ProjectMember } from "../models/project-member.model";
+import { ProjectMemberPermission, ProjectPermission } from "../models/project-member-permission.model";
 
 export class TaskService {
 
   private repo = AppDataSource.getRepository(Task);
   private historyService = new TaskHistoryService();
+  private memberRepo = AppDataSource.getRepository(ProjectMember);
+  private permissionRepo = AppDataSource.getRepository(ProjectMemberPermission);
+
+  async checkProjectMember(projectId: number, userId: number) {
+
+    const member = await this.memberRepo.findOne({
+      where: { projectId, userId }
+    });
+
+    if (!member)
+      throw new Error("User is not a member of this project");
+
+    return member;
+  }
+
+  async checkPermission(memberId: number, permission: ProjectPermission) {
+
+    const perm = await this.permissionRepo.findOne({
+      where: {
+        project_member_id: memberId,
+        permission
+      }
+    });
+
+    if (!perm)
+      throw new Error("No permission");
+  }
 
   async create(userId: number, data: CreateTaskDto) {
+    const projectId = Number(data.project_id);
+    const sprintId = data.sprint_id != null ? Number(data.sprint_id) : null;
 
-    if (!userId)
-      throw new Error("created_by is required");
+    if (Number.isNaN(projectId))
+      throw new Error("Invalid project_id");
+
+    if (data.sprint_id != null && Number.isNaN(sprintId))
+      throw new Error("Invalid sprint_id");
+
+    const member = await this.checkProjectMember(projectId, userId);
+
+    await this.checkPermission(member.id, ProjectPermission.CREATE_TASK);
 
     const task = this.repo.create({
-      ...data,
+      project_id: projectId,
+      sprint_id: sprintId,
+      title: data.title,
+      description: data.description ?? null,
+      priority: data.priority,
       created_by: userId,
-      status: TaskStatus.NOT_STARTED,
+      status: TaskStatus.NOT_STARTED
     });
 
     return await this.repo.save(task);
@@ -31,6 +73,9 @@ export class TaskService {
       throw new Error("Task not found");
 
     const oldStatus = task.status;
+    const member = await this.checkProjectMember(task.project_id, userId);
+
+    await this.checkPermission(member.id, ProjectPermission.UPDATE_TASK);
 
     // Only update and log if status actually changed
     if (oldStatus !== status) {
@@ -52,7 +97,7 @@ export class TaskService {
     return task;
   }
 
-  async moveToSprint(taskId: number, sprintId: string | null, userId: number) {
+  async moveToSprint(taskId: number, sprintId: number | null, userId: number) {
 
     const task = await this.repo.findOneBy({ id: taskId });
 
@@ -61,6 +106,9 @@ export class TaskService {
 
     const oldSprintId = task.sprint_id;
     const oldStatus = task.status;
+    const member = await this.checkProjectMember(task.project_id, userId);
+
+    await this.checkPermission(member.id, ProjectPermission.UPDATE_TASK);
 
     task.sprint_id = sprintId;
 
@@ -75,8 +123,8 @@ export class TaskService {
         taskId,
         userId,
         TaskHistoryField.SPRINT,
-        oldSprintId,
-        sprintId
+        oldSprintId !== null ? String(oldSprintId) : null,
+        sprintId !== null ? String(sprintId) : null
       );
     }
 
@@ -99,6 +147,10 @@ export class TaskService {
 
     if (!task)
       throw new Error("Task not found");
+
+    const member = await this.checkProjectMember(task.project_id, userId);
+
+    await this.checkPermission(member.id, ProjectPermission.UPDATE_TASK);
 
     // Track changes and log history
     const changes: Array<{field: TaskHistoryField, oldValue: string | null, newValue: string | null}> = [];
@@ -177,4 +229,44 @@ export class TaskService {
 
     return task;
   }
+
+  async getById(id: number, userId: number) {
+
+  const task = await this.repo.findOneBy({ id });
+
+  if (!task)
+    throw new Error("Task not found");
+
+  await this.checkProjectMember(task.project_id, userId);
+
+  return task;
+}
+
+async delete(id: number, userId: number) {
+
+  const task = await this.repo.findOneBy({ id });
+
+  if (!task)
+    throw new Error("Task not found");
+
+  const member = await this.checkProjectMember(task.project_id, userId);
+
+  await this.checkPermission(member.id, ProjectPermission.UPDATE_TASK);
+
+  await this.repo.delete(id);
+}
+
+async getBySprint(sprintId: number, userId: number) {
+
+  const tasks = await this.repo.find({
+    where: { sprint_id: sprintId }
+  });
+
+  if (tasks.length === 0)
+    return [];
+
+  await this.checkProjectMember(tasks[0].project_id, userId);
+
+  return tasks;
+}
 }

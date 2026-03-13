@@ -7,13 +7,13 @@ import * as dotenv from 'dotenv';
 import { AppDataSource } from './config/database';
 import authRoutes from './routes/auth.routes';
 import userRoutes from './routes/user.routes';
+import projectRoutes from './routes/project.routes';
 import sprintRoutes from './routes/sprint.routes';
 import commentRoutes from './routes/task-comment.routes';
 import taskRoutes from './routes/task.routes';
 import teamRoutes from './routes/team.routes';
 import gitlabRoutes from './routes/gitlab.routes';
 import notificationRoutes from './routes/notification.routes';
-import projectRoutes from './routes/project.routes';
 dotenv.config();
 
 const app = express();
@@ -39,7 +39,6 @@ app.use('/api/tasks', taskRoutes);
 app.use('/api', teamRoutes);  // Mount at /api to support /api/projects/:id/teams and /api/teams/:id/...
 app.use('/api/gitlab', gitlabRoutes);
 app.use('/api/notifications', notificationRoutes);
-app.use('/api/projects', projectRoutes);
 
 /* ================= HEALTH CHECK ================= */
 

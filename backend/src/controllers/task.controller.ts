@@ -1,17 +1,19 @@
 import { Request, Response } from "express";
 import { TaskService } from "../services/task.service";
+import { AuthenticatedRequest } from "../middlewares/auth.middleware";
 import { TaskHistoryService } from "../services/taskHistory.service";
+
 
 const service = new TaskService();
 const historyService = new TaskHistoryService();
 
 export class TaskController {
 
-  async create(req: Request, res: Response) {
+  async create(req: AuthenticatedRequest, res: Response) {
     try {
 
       const task = await service.create(
-        req.body.created_by,
+        req.user.sub,
         req.body
       );
 
@@ -22,20 +24,12 @@ export class TaskController {
     }
   }
 
-  async changeStatus(req: Request, res: Response) {
+  async changeStatus(req: AuthenticatedRequest, res: Response) {
     try {
-      // Get userId from auth middleware or body
-      const userId = (req as any).user?.id || req.body.changed_by;
-      
-      if (!userId) {
-        res.status(400).json({ message: "User ID is required" });
-        return;
-      }
-
       const task = await service.changeStatus(
         Number(req.params.id),
         req.body.status,
-        userId
+        req.user.sub
       );
 
       res.json(task);
@@ -45,20 +39,12 @@ export class TaskController {
     }
   }
 
-  async moveSprint(req: Request, res: Response) {
+  async moveSprint(req: AuthenticatedRequest, res: Response) {
     try {
-      // Get userId from auth middleware or body
-      const userId = (req as any).user?.id || req.body.changed_by;
-      
-      if (!userId) {
-        res.status(400).json({ message: "User ID is required" });
-        return;
-      }
-
       const task = await service.moveToSprint(
         Number(req.params.id),
         req.body.sprint_id ?? null,
-        userId
+        req.user.sub
       );
 
       res.json(task);
@@ -86,29 +72,48 @@ export class TaskController {
     }
   }
 
-  async update(req: Request, res: Response) {
-    try {
-      const taskId = Number(req.params.id);
-      
-      if (isNaN(taskId)) {
-        res.status(400).json({ message: "Invalid task ID" });
-        return;
-      }
+  async getById(req: AuthenticatedRequest, res: Response) {
+  try {
 
-      // Get userId from auth middleware or body
-      const userId = (req as any).user?.id || req.body.changed_by;
-      
-      if (!userId) {
-        res.status(400).json({ message: "User ID is required" });
-        return;
-      }
+    const task = await service.getById(
+      Number(req.params.id),
+      req.user.sub
+    );
 
-      const task = await service.update(taskId, req.body, userId);
-      
-      res.json(task);
+    res.json(task);
 
-    } catch (err: any) {
-      res.status(400).json({ message: err.message });
-    }
+  } catch (err: any) {
+    res.status(400).json({ message: err.message });
   }
+}
+
+async delete(req: AuthenticatedRequest, res: Response) {
+  try {
+
+    await service.delete(
+      Number(req.params.id),
+      req.user.sub
+    );
+
+    res.json({ message: "Task deleted" });
+
+  } catch (err: any) {
+    res.status(400).json({ message: err.message });
+  }
+}
+
+async getBySprint(req: AuthenticatedRequest, res: Response) {
+  try {
+
+    const tasks = await service.getBySprint(
+      Number(req.params.sprintId),
+      req.user.sub
+    );
+
+    res.json(tasks);
+
+  } catch (err: any) {
+    res.status(400).json({ message: err.message });
+  }
+}
 }
