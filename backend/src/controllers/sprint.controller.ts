@@ -1,59 +1,112 @@
-import { Request, Response } from "express";
+import { Response } from "express";
 import { SprintService } from "../services/sprint.service";
+import { AuthenticatedRequest } from "../middlewares/auth.middleware";
 
-const sprintService = new SprintService();
+const service = new SprintService();
 
 export class SprintController {
 
-  async create(req: Request, res: Response) {
+  async create(req: AuthenticatedRequest, res: Response) {
     try {
-      const sprint = await sprintService.createSprint(req.body);
-      res.json(sprint);
-    } catch (err: any) {
-      res.status(400).json({ message: err.message });
-    }
-  }
 
-  async getByProject(req: Request, res: Response) {
-    try {
-      const data = await sprintService.getProjectSprints(
-        Number(req.params.projectId)
+      const sprint = await service.create(
+        req.body,
+        req.user.sub
       );
-      res.json(data);
+
+      res.json(sprint);
+
     } catch (err: any) {
       res.status(400).json({ message: err.message });
     }
   }
 
-  async update(req: Request, res: Response) {
+  async getByProject(req: AuthenticatedRequest, res: Response) {
     try {
-      const sprint = await sprintService.updateSprint(
+
+      const sprints = await service.getByProject(
+        Number(req.params.projectId),
+        req.user.sub
+      );
+
+      res.json(sprints);
+
+    } catch (err: any) {
+      res.status(400).json({ message: err.message });
+    }
+  }
+
+  async getById(req: AuthenticatedRequest, res: Response) {
+    try {
+
+      const sprint = await service.getById(
         Number(req.params.id),
-        req.body
+        req.user.sub
       );
+
       res.json(sprint);
+
     } catch (err: any) {
       res.status(400).json({ message: err.message });
     }
   }
 
-  async start(req: Request, res: Response) {
+  async update(req: AuthenticatedRequest, res: Response) {
     try {
-      const sprint = await sprintService.startSprint(
-        Number(req.params.id)
+
+      const sprint = await service.update(
+        Number(req.params.id),
+        req.body,
+        req.user.sub
       );
+
       res.json(sprint);
+
     } catch (err: any) {
       res.status(400).json({ message: err.message });
     }
   }
 
-  async complete(req: Request, res: Response) {
+  async delete(req: AuthenticatedRequest, res: Response) {
     try {
-      await sprintService.completeSprint(
-        Number(req.params.id)
+
+      await service.delete(
+        Number(req.params.id),
+        req.user.sub
       );
-      res.json({ message: "Sprint completed" });
+
+      res.json({ message: "Sprint deleted" });
+
+    } catch (err: any) {
+      res.status(400).json({ message: err.message });
+    }
+  }
+
+  async start(req: AuthenticatedRequest, res: Response) {
+    try {
+
+      const sprint = await service.start(
+        Number(req.params.id),
+        req.user.sub
+      );
+
+      res.json(sprint);
+
+    } catch (err: any) {
+      res.status(400).json({ message: err.message });
+    }
+  }
+
+  async complete(req: AuthenticatedRequest, res: Response) {
+    try {
+
+      const result = await service.complete(
+        Number(req.params.id),
+        req.user.sub
+      );
+
+      res.json(result);
+
     } catch (err: any) {
       res.status(400).json({ message: err.message });
     }
