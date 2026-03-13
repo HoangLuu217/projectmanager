@@ -6,17 +6,14 @@ import { TopBar } from './TopBar';
 type AppLayoutProps = {
   children: ReactNode;
   user?: UserInfo | null;
-  notifications?: number;
 };
 
-export const AppLayout = ({ children, user, notifications = 0 }: AppLayoutProps) => {
+export const AppLayout = ({ children, user}: AppLayoutProps) => {
   return (
     <div className="app-layout">
       <Sidebar />
-      <div className="app-main">
-        <TopBar user={user} notifications={notifications} />
-        <main className="content-area">{children}</main>
-      </div>
+      <TopBar user={user} />
+      <main className="content-area">{children}</main>
     </div>
   );
 };

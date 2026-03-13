@@ -86,7 +86,7 @@ export const MyProjectsPage = () => {
   }
 
   return (
-    <AppLayout user={user} notifications={0}>
+    <AppLayout user={user}>
       <section className="dashboard-section">
         <div className="section-header">
           <h2>My Projects</h2>
