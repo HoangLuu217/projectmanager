@@ -8,7 +8,7 @@ type NavbarProps = {
   notifications?: number;
 };
 
-export const NavbarComponent = ({ user, notifications = 0 }: NavbarProps) => {
+export const NavbarComponent = ({ user }: NavbarProps) => {
   const { logout } = useAuth();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const avatarInitials = useMemo(() => {
