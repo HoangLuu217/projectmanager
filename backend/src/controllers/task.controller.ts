@@ -26,7 +26,6 @@ export class TaskController {
 
   async changeStatus(req: AuthenticatedRequest, res: Response) {
     try {
-
       const task = await service.changeStatus(
         Number(req.params.id),
         req.body.status,
@@ -42,7 +41,6 @@ export class TaskController {
 
   async moveSprint(req: AuthenticatedRequest, res: Response) {
     try {
-
       const task = await service.moveToSprint(
         Number(req.params.id),
         req.body.sprint_id ?? null,
