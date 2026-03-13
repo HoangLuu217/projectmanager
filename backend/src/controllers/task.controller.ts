@@ -73,4 +73,34 @@ export class TaskController {
       res.status(400).json({ message: err.message });
     }
   }
+
+  async getById(req: AuthenticatedRequest, res: Response) {
+  try {
+
+    const task = await service.getById(
+      Number(req.params.id),
+      req.user.sub
+    );
+
+    res.json(task);
+
+  } catch (err: any) {
+    res.status(400).json({ message: err.message });
+  }
+}
+
+async delete(req: AuthenticatedRequest, res: Response) {
+  try {
+
+    await service.delete(
+      Number(req.params.id),
+      req.user.sub
+    );
+
+    res.json({ message: "Task deleted" });
+
+  } catch (err: any) {
+    res.status(400).json({ message: err.message });
+  }
+}
 }

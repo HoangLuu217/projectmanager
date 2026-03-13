@@ -49,4 +49,20 @@ export class TaskCommentController {
       res.status(400).json({ message: err.message });
     }
   }
+
+  async update(req: AuthenticatedRequest, res: Response) {
+  try {
+
+    const comment = await service.update(
+      Number(req.params.id),
+      req.body.content,
+      req.user.sub
+    );
+
+    res.json(comment);
+
+  } catch (err: any) {
+    res.status(400).json({ message: err.message });
+  }
+}
 }

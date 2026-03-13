@@ -125,4 +125,29 @@ export class SprintService {
       doneTasks
     };
   }
+  async getById(id: number, userId: number) {
+
+  const sprint = await this.sprintRepo.findOneBy({ id });
+
+  if (!sprint)
+    throw new Error("Sprint not found");
+
+  await this.checkProjectMember(sprint.project_id, userId);
+
+  return sprint;
+}
+
+async delete(id: number, userId: number) {
+
+  const sprint = await this.sprintRepo.findOneBy({ id });
+
+  if (!sprint)
+    throw new Error("Sprint not found");
+
+  const member = await this.checkProjectMember(sprint.project_id, userId);
+
+  await this.checkPermission(member.id, ProjectPermission.UPDATE_SPRINT);
+
+  await this.sprintRepo.delete(id);
+}
 }

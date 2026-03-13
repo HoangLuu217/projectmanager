@@ -84,4 +84,30 @@ export class TaskService {
 
     return await this.repo.save(task);
   }
+
+  async getById(id: number, userId: number) {
+
+  const task = await this.repo.findOneBy({ id });
+
+  if (!task)
+    throw new Error("Task not found");
+
+  await this.checkProjectMember(task.project_id, userId);
+
+  return task;
+}
+
+async delete(id: number, userId: number) {
+
+  const task = await this.repo.findOneBy({ id });
+
+  if (!task)
+    throw new Error("Task not found");
+
+  const member = await this.checkProjectMember(task.project_id, userId);
+
+  await this.checkPermission(member.id, ProjectPermission.UPDATE_TASK);
+
+  await this.repo.delete(id);
+}
 }

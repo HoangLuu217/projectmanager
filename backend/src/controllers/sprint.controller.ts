@@ -36,6 +36,21 @@ export class SprintController {
     }
   }
 
+  async getById(req: AuthenticatedRequest, res: Response) {
+    try {
+
+      const sprint = await service.getById(
+        Number(req.params.id),
+        req.user.sub
+      );
+
+      res.json(sprint);
+
+    } catch (err: any) {
+      res.status(400).json({ message: err.message });
+    }
+  }
+
   async update(req: AuthenticatedRequest, res: Response) {
     try {
 
@@ -46,6 +61,21 @@ export class SprintController {
       );
 
       res.json(sprint);
+
+    } catch (err: any) {
+      res.status(400).json({ message: err.message });
+    }
+  }
+
+  async delete(req: AuthenticatedRequest, res: Response) {
+    try {
+
+      await service.delete(
+        Number(req.params.id),
+        req.user.sub
+      );
+
+      res.json({ message: "Sprint deleted" });
 
     } catch (err: any) {
       res.status(400).json({ message: err.message });

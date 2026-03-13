@@ -58,4 +58,19 @@ export class TaskCommentService {
 
     await this.repo.delete(id);
   }
+
+  async update(id: number, content: string, userId: number) {
+
+  const comment = await this.repo.findOneBy({ id });
+
+  if (!comment)
+    throw new Error("Comment not found");
+
+  if (comment.user_id !== userId)
+    throw new Error("No permission");
+
+  comment.content = content;
+
+  return await this.repo.save(comment);
+}
 }

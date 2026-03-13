@@ -27,4 +27,12 @@ router.patch("/:id/complete", authenticateAccessToken, (req, res) =>
   controller.complete(req as AuthenticatedRequest, res as Response)
 );
 
+router.get("/:id", authenticateAccessToken, (req, res) =>
+  controller.getById(req as AuthenticatedRequest, res as Response)
+);
+
+router.delete("/:id", authenticateAccessToken, (req, res) =>
+  controller.delete(req as AuthenticatedRequest, res as Response)
+);
+
 export default router;

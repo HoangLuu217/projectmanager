@@ -19,4 +19,8 @@ router.delete("/:id", authenticateAccessToken, (req, res) =>
   controller.delete(req as AuthenticatedRequest, res as Response)
 );
 
+router.put("/:id", authenticateAccessToken, (req, res) =>
+  controller.update(req as AuthenticatedRequest, res as Response)
+);
+
 export default router;
