@@ -29,6 +29,10 @@ class AuthService {
 	private readonly userRepository = AppDataSource.getRepository(User);
 	private readonly providerRepository = AppDataSource.getRepository(UserProvider);
 
+	private isLocalAvatar(avatarUrl?: string | null): boolean {
+		return Boolean(avatarUrl && avatarUrl.startsWith('/uploads/'));
+	}
+
 	private signAccessToken(user: User): string {
 		const jwtSecret = process.env.JWT_SECRET;
 		if (!jwtSecret) {
@@ -131,7 +135,7 @@ class AuthService {
 		const googleClient = this.getGoogleOAuthClient();
 		return googleClient.generateAuthUrl({
 			access_type: 'offline',
-			prompt: 'consent',
+			prompt: 'select_account',
 			scope: ['openid', 'email', 'profile'],
 			state,
 		});
@@ -176,18 +180,36 @@ class AuthService {
 		let user: User;
 
 		if (!provider) {
-			// Chưa có provider Google này → tạo user mới + provider mới
-			const refreshToken = this.generateRefreshToken();
-			
-			user = this.userRepository.create({
-				email: providerEmail,
-				full_name: fullName,
-				avatar_url: avatarUrl ?? null,
-				role: UserRole.MEMBER,
-				is_active: true,
-			});
+			// Chưa có provider Google này → liên kết theo email nếu đã tồn tại
+			user = await this.userRepository.findOne({
+				where: { email: providerEmail },
+				relations: ['providers'],
+			}) || undefined as any;
 
-			user = await this.userRepository.save(user);
+			const refreshToken = this.generateRefreshToken();
+
+			if (!user) {
+				user = this.userRepository.create({
+					email: providerEmail,
+					full_name: fullName,
+					avatar_url: avatarUrl ?? null,
+					role: UserRole.MEMBER,
+					is_active: true,
+				});
+
+				user = await this.userRepository.save(user);
+			} else {
+				// User exists but no Google provider yet - link it
+				// Only update if values changed, preserve full_name
+				if (user.email !== providerEmail) {
+					user.email = providerEmail;
+				}
+				if (!this.isLocalAvatar(user.avatar_url) && avatarUrl) {
+					user.avatar_url = avatarUrl;
+				}
+				user.is_active = true;
+				user = await this.userRepository.save(user);
+			}
 
 			// Tạo provider
 			const newProvider = this.providerRepository.create({
@@ -212,13 +234,17 @@ class AuthService {
 			return this.toLoginResult(user, newProvider);
 		}
 
-		// Đã có provider → update user info và refresh token
+		// Đã có provider → update refresh token only (preserve user-edited name)
 		user = provider.user;
 		const refreshToken = this.generateRefreshToken();
 		
-		user.email = providerEmail;
-		user.full_name = fullName;
-		user.avatar_url = avatarUrl ?? null;
+		// Only update email and avatar if changed, preserve full_name
+		if (user.email !== providerEmail) {
+			user.email = providerEmail;
+		}
+		if (!this.isLocalAvatar(user.avatar_url) && avatarUrl && user.avatar_url !== avatarUrl) {
+			user.avatar_url = avatarUrl;
+		}
 		user.is_active = true;
 		await this.userRepository.save(user);
 
@@ -320,13 +346,17 @@ class AuthService {
 			return this.toLoginResult(user, newProvider);
 		}
 
-		// Đã có GitLab provider → update
+		// Đã có GitLab provider → update (preserve user-edited name)
 		user = provider.user;
 		const refreshToken = this.generateRefreshToken();
 
-		user.email = profile.email;
-		user.full_name = fullName;
-		user.avatar_url = profile.avatar_url ?? null;
+		// Only update email and avatar if changed, preserve full_name
+		if (user.email !== profile.email) {
+			user.email = profile.email;
+		}
+		if (!this.isLocalAvatar(user.avatar_url)) {
+			user.avatar_url = profile.avatar_url ?? null;
+		}
 		user.is_active = true;
 		await this.userRepository.save(user);
 
