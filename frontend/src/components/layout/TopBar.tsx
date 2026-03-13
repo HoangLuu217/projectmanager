@@ -4,10 +4,9 @@ import { useAuth } from '../../auth/AuthContext';
 
 type TopBarProps = {
   user?: UserInfo | null;
-  notifications?: number;
 };
 
-export const TopBar = ({ user, notifications = 0 }: TopBarProps) => {
+export const TopBar = ({ user}: TopBarProps) => {
   const { logout } = useAuth();
   const [open, setOpen] = useState(false);
 

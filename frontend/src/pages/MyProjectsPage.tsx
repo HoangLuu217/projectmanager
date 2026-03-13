@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AppLayout } from '../components/layout/AppLayout';
 import { userService, type UserInfo } from '../services/user.service';
-import { projectService, type Project, type ProjectMember, ProjectVisibility } from '../services/project.service';
+import { projectService, type Project,  ProjectVisibility } from '../services/project.service';
 
 export const MyProjectsPage = () => {
   const [user, setUser] = useState<UserInfo | null>(null);
