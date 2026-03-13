@@ -6,6 +6,8 @@ const controller = new TaskController();
 
 router.post("/", controller.create.bind(controller));
 
+router.patch("/:id", controller.update.bind(controller));
+
 router.patch("/:id/status", controller.changeStatus.bind(controller));
 
 router.patch("/:id/move", controller.moveSprint.bind(controller));
