@@ -2,7 +2,6 @@ stages:
   - build
   - test
   - security
-
 build_app:
   stage: build
   image: node:20
@@ -63,3 +62,4 @@ semgrep_scan:
       - backend/gl-sast-report.json
     when: always
   allow_failure: true
+  
