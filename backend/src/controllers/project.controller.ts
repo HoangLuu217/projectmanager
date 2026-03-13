@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import { ProjectService } from "../services/project.service";
+import { ProjectActivityService } from "../services/project-activity.service";
 import {
   CreateProjectDto,
   UpdateProjectDto,
@@ -25,6 +26,14 @@ export class ProjectController {
       }
 
       const project = await projectService.createProject(userId, data);
+      await ProjectActivityService.log({
+        projectId: project.id,
+        userId,
+        type: "CREATE_PROJECT",
+        entityType: "PROJECT",
+        entityId: project.id,
+        description: JSON.stringify({ name: project.name }),
+      });
       res.status(201).json(project);
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -58,7 +67,32 @@ export class ProjectController {
     try {
       const projectId = parseInt(req.params.id as string);
       const data: UpdateProjectDto = req.body;
+      const userId = req.user!.sub;
+
+      const before = await projectService.getProjectById(projectId);
       const project = await projectService.updateProject(projectId, data);
+
+      if (before) {
+        const changes: Record<string, { from: unknown; to: unknown }> = {};
+        for (const key of Object.keys(data ?? {})) {
+          const from = (before as any)[key];
+          const to = (project as any)[key];
+          if (typeof to !== "undefined" && from !== to) {
+            changes[key] = { from, to };
+          }
+        }
+
+        await ProjectActivityService.log({
+          projectId,
+          userId,
+          type: "UPDATE_PROJECT",
+          entityType: "PROJECT",
+          entityId: projectId,
+          description: JSON.stringify({
+            changes,
+          }),
+        });
+      }
       res.json(project);
     } catch (err: any) {
       if (err.message === "Project not found") {
@@ -89,6 +123,7 @@ export class ProjectController {
     try {
       const projectId = parseInt(req.params.id as string);
       const data: AddProjectMemberDto = req.body;
+      const actorUserId = req.user!.sub;
 
       if (!data.user_id || !data.role) {
         res.status(400).json({ error: "user_id and role are required" });
@@ -96,6 +131,17 @@ export class ProjectController {
       }
 
       const member = await projectService.addMember(projectId, data);
+      await ProjectActivityService.log({
+        projectId,
+        userId: actorUserId,
+        type: "ADD_MEMBER",
+        entityType: "PROJECT_MEMBER",
+        entityId: member.id,
+        description: JSON.stringify({
+          user_id: data.user_id,
+          role: data.role,
+        }),
+      });
       res.status(201).json(member);
     } catch (err: any) {
       if (err.message.includes("not found")) {
@@ -115,13 +161,29 @@ export class ProjectController {
       const projectId = parseInt(req.params.id as string);
       const userId = parseInt(req.params.userId as string);
       const data: UpdateProjectMemberRoleDto = req.body;
+      const actorUserId = req.user!.sub;
 
       if (!data.role) {
         res.status(400).json({ error: "role is required" });
         return;
       }
 
+      const before = await projectService.getMembers(projectId);
+      const beforeMember = before.find((m) => m.userId === userId);
+
       const member = await projectService.updateMemberRole(projectId, userId, data);
+      await ProjectActivityService.log({
+        projectId,
+        userId: actorUserId,
+        type: "UPDATE_MEMBER_ROLE",
+        entityType: "PROJECT_MEMBER",
+        entityId: member.id,
+        description: JSON.stringify({
+          user_id: userId,
+          from: beforeMember?.role ?? null,
+          to: data.role,
+        }),
+      });
       res.json(member);
     } catch (err: any) {
       if (err.message === "Project member not found") {
@@ -136,7 +198,19 @@ export class ProjectController {
     try {
       const projectId = parseInt(req.params.id as string);
       const userId = parseInt(req.params.userId as string);
+      const actorUserId = req.user!.sub;
       const member = await projectService.removeMember(projectId, userId);
+      await ProjectActivityService.log({
+        projectId,
+        userId: actorUserId,
+        type: "REMOVE_MEMBER",
+        entityType: "PROJECT_MEMBER",
+        entityId: member.id,
+        description: JSON.stringify({
+          user_id: userId,
+          role: member.role,
+        }),
+      });
       res.json(member);
     } catch (err: any) {
       if (err.message === "Project member not found") {
@@ -163,6 +237,7 @@ export class ProjectController {
     try {
       const projectId = parseInt(req.params.id as string);
       const data: AddProjectMemberPermissionDto = req.body;
+      const actorUserId = req.user!.sub;
 
       if (!data.user_id || !data.permission) {
         res.status(400).json({ error: "user_id and permission are required" });
@@ -170,6 +245,17 @@ export class ProjectController {
       }
 
       const perm = await projectService.grantPermission(projectId, data);
+      await ProjectActivityService.log({
+        projectId,
+        userId: actorUserId,
+        type: "GRANT_PERMISSION",
+        entityType: "PROJECT_MEMBER_PERMISSION",
+        entityId: perm.id,
+        description: JSON.stringify({
+          user_id: data.user_id,
+          permission: data.permission,
+        }),
+      });
       res.status(201).json(perm);
     } catch (err: any) {
       if (err.message.includes("not found")) {
@@ -188,13 +274,25 @@ export class ProjectController {
     try {
       const projectId = parseInt(req.params.id as string);
       const data: RemoveProjectMemberPermissionDto = req.body;
+      const actorUserId = req.user!.sub;
 
       if (!data.user_id || !data.permission) {
         res.status(400).json({ error: "user_id and permission are required" });
         return;
       }
 
-      await projectService.revokePermission(projectId, data);
+      const removed = await projectService.revokePermission(projectId, data);
+      await ProjectActivityService.log({
+        projectId,
+        userId: actorUserId,
+        type: "REVOKE_PERMISSION",
+        entityType: "PROJECT_MEMBER_PERMISSION",
+        entityId: removed.id,
+        description: JSON.stringify({
+          user_id: data.user_id,
+          permission: data.permission,
+        }),
+      });
       res.status(204).send();
     } catch (err: any) {
       if (err.message.includes("not found")) {
@@ -210,6 +308,18 @@ export class ProjectController {
       const projectId = parseInt(req.params.id as string);
       const perms = await projectService.listPermissions(projectId);
       res.json(perms);
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  }
+
+  // ===== activities =====
+
+  async getActivities(req: Request, res: Response) {
+    try {
+      const projectId = parseInt(req.params.id as string);
+      const activities = await ProjectActivityService.getUnifiedByProject(projectId);
+      res.json(activities);
     } catch (err: any) {
       res.status(500).json({ error: err.message });
     }

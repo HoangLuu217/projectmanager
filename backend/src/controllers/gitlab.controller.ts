@@ -8,7 +8,7 @@ export class GitlabController {
     async saveConfig(req: Request, res: Response): Promise<Response> {
     try{
         const projectID = Number(req.params.projectId);
-        const {gitlab_repo_url, access_token,repo_id} = req.body;
+      const {gitlab_repo_url, access_token,repo_id} = (req.body ?? {}) as any;
         // Validate input
         if (!gitlab_repo_url || !access_token || !repo_id) {
             return res.status(400).json({ message: 'bắt buộc có gitlab_repo_url, access_token và repo_id ' });
@@ -97,6 +97,20 @@ export class GitlabController {
       return res.status(500).json({ message });
     }
   }
+
+  // POST /api/gitlab/sync/:projectId/events
+  async syncProjectEvents(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const perPage = req.query.per_page ? Number(req.query.per_page) : undefined;
+      const page = req.query.page ? Number(req.query.page) : undefined;
+      const saved = await gitlabService.syncProjectEvents(projectId, { perPage, page });
+      return res.status(200).json({ message: `Đã sync ${saved} project events mới`, count: saved });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Lỗi sync project events";
+      return res.status(500).json({ message });
+    }
+  }
     // GET /api/gitlab/:projectId/commits
   async getCommits(req: Request, res: Response): Promise<Response> {
     try {
@@ -126,6 +140,17 @@ export class GitlabController {
       return res.status(200).json(data);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Lỗi lấy pipelines';
+      return res.status(500).json({ message });
+    }
+  }
+
+  // GET /api/gitlab/:projectId/events
+  async getProjectEvents(req: Request, res: Response): Promise<Response> {
+    try {
+      const data = await gitlabService.getProjectEvents(Number(req.params.projectId));
+      return res.status(200).json(data);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Lỗi lấy project events";
       return res.status(500).json({ message });
     }
   }
