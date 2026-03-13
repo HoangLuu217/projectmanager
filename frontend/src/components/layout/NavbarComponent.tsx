@@ -5,7 +5,6 @@ import type { UserInfo } from '../../services/user.service';
 
 type NavbarProps = {
   user?: UserInfo | null;
-  notifications?: number;
 };
 
 export const NavbarComponent = ({ user }: NavbarProps) => {

@@ -34,7 +34,6 @@ class UserController {
 				return res.status(404).json({ message: 'User not found' });
 			}
 
-			// Map providers để chỉ trả về thông tin cần thiết
 			let avatarUrl = user.avatar_url;
 			if (avatarUrl && !avatarUrl.includes('?')) {
 				// Add cache busting for browser
