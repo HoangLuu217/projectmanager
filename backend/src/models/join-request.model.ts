@@ -11,6 +11,7 @@ import {
 } from 'typeorm';
 import { User } from './user.model';
 import { Project } from './project.model';
+import { ProjectRole } from './project-member.model';
 
 export enum JoinRequestStatus {
   PENDING  = 'PENDING',
@@ -36,8 +37,17 @@ export class JoinRequest {
   @Column({ type: 'varchar', length: 500, nullable: true })
   message: string | null;
 
+  @Column({ type: 'enum', enum: ProjectRole })
+  requested_role: ProjectRole;
+
   @Column({ type: 'enum', enum: JoinRequestStatus, default: JoinRequestStatus.PENDING })
   status: JoinRequestStatus;
+
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  approval_token: string | null;
+
+  @Column({ type: 'timestamp', nullable: true })
+  token_expired_at: Date | null;
 
   // FK → users (người duyệt), NULL nếu chưa duyệt
   @Column({ type: 'int', nullable: true })

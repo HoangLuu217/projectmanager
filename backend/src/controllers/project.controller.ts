@@ -42,7 +42,9 @@ export class ProjectController {
 
   async getAllProjects(req: Request, res: Response) {
     try {
-      const projects = await projectService.getAllProjects();
+      // userId is optional (undefined if not authenticated)
+      const userId = req.user?.sub;
+      const projects = await projectService.getAllProjects(userId);
       res.json(projects);
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -52,13 +54,18 @@ export class ProjectController {
   async getProjectById(req: Request, res: Response) {
     try {
       const projectId = parseInt(req.params.id as string);
-      const project = await projectService.getProjectById(projectId);
+      const userId = req.user?.sub;
+      const project = await projectService.getProjectById(projectId, userId);
       if (!project) {
         res.status(404).json({ error: "Project not found" });
         return;
       }
       res.json(project);
     } catch (err: any) {
+      if (err.message === "You don't have permission to view this project") {
+        res.status(403).json({ error: err.message });
+        return;
+      }
       res.status(500).json({ error: err.message });
     }
   }
