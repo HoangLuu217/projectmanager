@@ -108,7 +108,7 @@ export class TaskService {
     const oldStatus = task.status;
     const member = await this.checkProjectMember(task.project_id, userId);
 
-    await this.checkPermission(member.id, ProjectPermission.UPDATE_TASK);
+    await this.checkPermission(member.id, ProjectPermission.DELETE_TASK);
 
     task.sprint_id = sprintId;
 
