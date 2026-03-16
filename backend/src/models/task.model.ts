@@ -1,0 +1,115 @@
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  UpdateDateColumn,
+  ManyToOne,
+  JoinColumn,
+} from "typeorm";
+
+import { Project } from "./project.model";
+import { Sprint } from "./sprint.model";
+import { User } from "./user.model";
+
+/* =========================
+   TASK STATUS
+========================= */
+export enum TaskStatus {
+  NOT_STARTED = "NOT_STARTED",
+  IN_PROGRESS = "IN_PROGRESS",
+  IN_CODE_REVIEW = "IN_CODE_REVIEW",
+  IN_TEST = "IN_TEST",
+  DONE = "DONE",
+}
+
+/* =========================
+   TASK PRIORITY
+========================= */
+export enum TaskPriority {
+  LOW = "LOW",
+  MEDIUM = "MEDIUM",
+  HIGH = "HIGH",
+  CRITICAL = "CRITICAL",
+}
+
+/* =========================
+   TASK ENTITY
+========================= */
+@Entity("tasks")
+export class Task {
+
+  @PrimaryGeneratedColumn()
+  id: number;
+
+  /* ---------- FK ---------- */
+
+  @Column("uuid")
+  project_id: string;
+
+  @Column("uuid", { nullable: true })
+  sprint_id: string | null;
+
+  @Column({ nullable: true })
+  assigned_to: number | null;
+
+  @Column()
+  created_by: number;
+
+  /* ---------- BASIC ---------- */
+
+  @Column({ length: 500 })
+  title: string;
+
+  @Column("text", { nullable: true })
+  description: string | null;
+
+  /* ---------- STATUS ---------- */
+
+  @Column({
+    type: "enum",
+    enum: TaskStatus,
+    default: TaskStatus.NOT_STARTED,
+  })
+  status: TaskStatus;
+
+  @Column({
+    type: "enum",
+    enum: TaskPriority,
+    default: TaskPriority.MEDIUM,
+  })
+  priority: TaskPriority;
+
+  @Column({ type: "date", nullable: true })
+  due_date: string | null;
+
+  @Column({ type: "varchar", length: 500, nullable: true })
+
+  gitlab_mr_url: string | null;
+
+  /* ---------- RELATIONS ---------- */
+
+  @ManyToOne(() => Project)
+  @JoinColumn({ name: "project_id" })
+  project: Project;
+
+  @ManyToOne(() => Sprint)
+  @JoinColumn({ name: "sprint_id" })
+  sprint: Sprint;
+
+  @ManyToOne(() => User)
+  @JoinColumn({ name: "assigned_to" })
+  assignee: User;
+
+  @ManyToOne(() => User)
+  @JoinColumn({ name: "created_by" })
+  creator: User;
+
+  /* ---------- TIME ---------- */
+
+  @CreateDateColumn()
+  created_at: Date;
+
+  @UpdateDateColumn()
+  updated_at: Date;
+}

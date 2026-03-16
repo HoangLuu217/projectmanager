@@ -1,0 +1,412 @@
+import crypto from 'crypto';
+import jwt, { type SignOptions } from 'jsonwebtoken';
+import { OAuth2Client } from 'google-auth-library';
+import { AppDataSource } from '../config/database';
+import { User, UserRole } from '../models/user.model';
+import { AuthProvider, UserProvider } from '../models/user-provider.model';
+import { gitlabService } from './gitlab.service';
+
+type LoginResult = {
+	access_token: string;
+	refresh_token: string;
+	user: {
+		id: number;
+		email: string;
+		full_name: string;
+		avatar_url: string | null;
+		role: UserRole;
+		is_active: boolean;
+		created_at: Date;
+		providers: {
+			provider: AuthProvider;
+			provider_id: string | null;
+			provider_email: string | null;
+		}[];
+	};
+};
+
+class AuthService {
+	private readonly userRepository = AppDataSource.getRepository(User);
+	private readonly providerRepository = AppDataSource.getRepository(UserProvider);
+
+	private signAccessToken(user: User): string {
+		const jwtSecret = process.env.JWT_SECRET;
+		if (!jwtSecret) {
+			throw new Error('JWT_SECRET is not configured');
+		}
+
+		const expiresIn = (process.env.JWT_EXPIRES_IN ?? '15m') as SignOptions['expiresIn'];
+
+		// JWT payload example: { sub: 1, email: 'user@acme.com', role: 'MEMBER' }
+		return jwt.sign(
+			{
+				sub: user.id,
+				email: user.email,
+				role: user.role,
+			},
+			jwtSecret,
+			{ expiresIn },
+		);
+	}
+
+	private toLoginResult(user: User, provider: UserProvider): LoginResult {
+		if (!provider.refresh_token) {
+			throw new Error('Refresh token is missing');
+		}
+
+		return {
+			access_token: this.signAccessToken(user),
+			refresh_token: provider.refresh_token,
+			user: {
+				id: user.id,
+				email: user.email,
+				full_name: user.full_name,
+				avatar_url: user.avatar_url ?? null,
+				role: user.role,
+				is_active: user.is_active,
+				created_at: user.created_at,
+				providers: (user.providers || []).map(p => ({
+					provider: p.provider,
+					provider_id: p.provider_id ?? null,
+					provider_email: p.provider_email ?? null,
+				})),
+			},
+		};
+	}
+
+	private generateRefreshToken(): { token: string; expiresAt: Date } {
+		const token = crypto.randomBytes(48).toString('hex');
+		const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+		return { token, expiresAt };
+	}
+
+	private async ensureLocalProvider(user: User): Promise<UserProvider> {
+		let provider = await this.providerRepository.findOne({
+			where: {
+				user_id: user.id,
+				provider: AuthProvider.LOCAL,
+			},
+		});
+
+		const refreshToken = this.generateRefreshToken();
+
+		if (!provider) {
+			provider = this.providerRepository.create({
+				user_id: user.id,
+				provider: AuthProvider.LOCAL,
+				provider_email: user.email,
+				refresh_token: refreshToken.token,
+				token_expires_at: refreshToken.expiresAt,
+			});
+			return await this.providerRepository.save(provider);
+		}
+
+		provider.provider_email = user.email;
+		provider.refresh_token = refreshToken.token;
+		provider.token_expires_at = refreshToken.expiresAt;
+		return await this.providerRepository.save(provider);
+	}
+
+	private getGoogleOAuthClient(): OAuth2Client {
+		const googleClientId = process.env.GOOGLE_CLIENT_ID;
+		const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET;
+		const googleRedirectUri = process.env.GOOGLE_REDIRECT_URI;
+
+		if (!googleClientId) {
+			throw new Error('GOOGLE_CLIENT_ID is not configured');
+		}
+
+		if (!googleClientSecret) {
+			throw new Error('GOOGLE_CLIENT_SECRET is not configured');
+		}
+
+		if (!googleRedirectUri) {
+			throw new Error('GOOGLE_REDIRECT_URI is not configured');
+		}
+
+		return new OAuth2Client(googleClientId, googleClientSecret, googleRedirectUri);
+	}
+
+	getGoogleAuthorizationUrl(state?: string): string {
+		const googleClient = this.getGoogleOAuthClient();
+		return googleClient.generateAuthUrl({
+			access_type: 'offline',
+			prompt: 'consent',
+			scope: ['openid', 'email', 'profile'],
+			state,
+		});
+	}
+
+	async loginWithGoogleCode(code: string): Promise<LoginResult> {
+		const googleClient = this.getGoogleOAuthClient();
+		const { tokens } = await googleClient.getToken(code);
+
+		if (!tokens.id_token || !tokens.access_token) {
+			throw new Error('Missing Google access token');
+		}
+
+		const ticket = await googleClient.verifyIdToken({
+			idToken: tokens.id_token,
+			audience: process.env.GOOGLE_CLIENT_ID,
+		});
+
+		const payload = ticket.getPayload();
+		if (!payload?.sub || !payload.email) {
+			throw new Error('Invalid Google token payload');
+		}
+
+		const providerId = payload.sub;
+		const providerEmail = payload.email;
+		const fullName = payload.name ?? providerEmail;
+		const avatarUrl = payload.picture ?? null;
+		const accessToken = tokens.access_token;
+		const accessTokenExpiresAt = tokens.expiry_date
+			? new Date(tokens.expiry_date)
+			: undefined;
+
+		// Tìm provider Google hiện tại
+		let provider = await this.providerRepository.findOne({
+			where: {
+				provider: AuthProvider.GOOGLE,
+				provider_id: providerId,
+			},
+			relations: ['user'],
+		});
+
+		let user: User;
+
+		if (!provider) {
+			// Chưa có provider Google này → tạo user mới + provider mới
+			const refreshToken = this.generateRefreshToken();
+			
+			user = this.userRepository.create({
+				email: providerEmail,
+				full_name: fullName,
+				avatar_url: avatarUrl ?? null,
+				role: UserRole.MEMBER,
+				is_active: true,
+			});
+
+			user = await this.userRepository.save(user);
+
+			// Tạo provider
+			const newProvider = this.providerRepository.create({
+				user_id: user.id,
+				provider: AuthProvider.GOOGLE,
+				provider_id: providerId,
+				provider_email: providerEmail,
+				access_token: accessToken,
+				access_token_expires_at: accessTokenExpiresAt,
+				refresh_token: refreshToken.token,
+				token_expires_at: refreshToken.expiresAt,
+			});
+
+			await this.providerRepository.save(newProvider);
+
+			// Load lại user với providers
+			user = await this.userRepository.findOne({
+				where: { id: user.id },
+				relations: ['providers'],
+			}) as User;
+
+			return this.toLoginResult(user, newProvider);
+		}
+
+		// Đã có provider → update user info và refresh token
+		user = provider.user;
+		const refreshToken = this.generateRefreshToken();
+		
+		user.email = providerEmail;
+		user.full_name = fullName;
+		user.avatar_url = avatarUrl ?? null;
+		user.is_active = true;
+		await this.userRepository.save(user);
+
+		// Update provider info
+		provider.provider_email = providerEmail;
+		provider.access_token = accessToken;
+		provider.access_token_expires_at = accessTokenExpiresAt;
+		provider.refresh_token = refreshToken.token;
+		provider.token_expires_at = refreshToken.expiresAt;
+		await this.providerRepository.save(provider);
+
+		// Load lại user với providers
+		user = await this.userRepository.findOne({
+			where: { id: user.id },
+			relations: ['providers'],
+		}) as User;
+
+		return this.toLoginResult(user, provider);
+	}
+
+	getGitlabAuthorizationUrl(state?: string): string {
+		return gitlabService.getAuthorizationUrl(state);
+	}
+
+	async loginWithGitlabCode(code: string): Promise<LoginResult> {
+		const token = await gitlabService.exchangeCodeForToken(code);
+		if (!token.access_token) {
+			throw new Error('Missing GitLab access token');
+		}
+
+		const profile = await gitlabService.fetchUser(token.access_token);
+		if (!profile?.id || !profile.email) {
+			throw new Error('Invalid GitLab user profile');
+		}
+
+		const expiresAt = token.expires_in
+			? new Date(Date.now() + token.expires_in * 1000)
+			: undefined;
+
+		const gitlabProviderId = String(profile.id);
+		const fullName = profile.name || profile.username || profile.email;
+
+		// Tìm GitLab provider
+		let provider = await this.providerRepository.findOne({
+			where: {
+				provider: AuthProvider.GITLAB,
+				provider_id: gitlabProviderId,
+			},
+			relations: ['user'],
+		});
+
+		let user: User;
+
+		if (!provider) {
+			// Chưa có GitLab provider → Kiểm tra user theo email
+			user = await this.userRepository.findOne({
+				where: { email: profile.email },
+				relations: ['providers'],
+			}) || undefined as any;
+
+			const refreshToken = this.generateRefreshToken();
+
+			if (!user) {
+				// Tạo user mới
+				user = this.userRepository.create({
+					email: profile.email,
+					full_name: fullName,
+					avatar_url: profile.avatar_url ?? null,
+					role: UserRole.MEMBER,
+					is_active: true,
+				});
+
+				user = await this.userRepository.save(user);
+			} else {
+				// User đã tồn tại
+				await this.userRepository.save(user);
+			}
+
+			// Tạo GitLab provider mới
+			const newProvider = this.providerRepository.create({
+				user_id: user.id,
+				provider: AuthProvider.GITLAB,
+				provider_id: gitlabProviderId,
+				provider_email: profile.email,
+				access_token: token.access_token,
+				access_token_expires_at: expiresAt,
+				refresh_token: refreshToken.token,
+				token_expires_at: refreshToken.expiresAt,
+			});
+
+			await this.providerRepository.save(newProvider);
+
+			// Load lại user với providers
+			user = await this.userRepository.findOne({
+				where: { id: user.id },
+				relations: ['providers'],
+			}) as User;
+
+			return this.toLoginResult(user, newProvider);
+		}
+
+		// Đã có GitLab provider → update
+		user = provider.user;
+		const refreshToken = this.generateRefreshToken();
+
+		user.email = profile.email;
+		user.full_name = fullName;
+		user.avatar_url = profile.avatar_url ?? null;
+		user.is_active = true;
+		await this.userRepository.save(user);
+
+		// Update GitLab provider
+		provider.provider_email = profile.email;
+		provider.access_token = token.access_token;
+		provider.access_token_expires_at = expiresAt;
+		provider.refresh_token = refreshToken.token;
+		provider.token_expires_at = refreshToken.expiresAt;
+		await this.providerRepository.save(provider);
+
+		// Load lại user với providers
+		user = await this.userRepository.findOne({
+			where: { id: user.id },
+			relations: ['providers'],
+		}) as User;
+
+		return this.toLoginResult(user, provider);
+	}
+
+	async loginWithEmailOtp(email: string): Promise<LoginResult> {
+		let user = await this.userRepository.findOne({
+			where: { email },
+			relations: ['providers'],
+		});
+
+		if (!user) {
+			user = this.userRepository.create({
+				email,
+				full_name: email,
+				avatar_url: null,
+				role: UserRole.MEMBER,
+				is_active: true,
+			});
+			user = await this.userRepository.save(user);
+		}
+
+		user.is_active = true;
+		await this.userRepository.save(user);
+
+		const provider = await this.ensureLocalProvider(user);
+
+		user = await this.userRepository.findOne({
+			where: { id: user.id },
+			relations: ['providers'],
+		}) as User;
+
+		return this.toLoginResult(user, provider);
+	}
+
+	async refreshAccessToken(refreshToken: string): Promise<{ access_token: string }> {
+		const provider = await this.providerRepository.findOne({
+			where: { refresh_token: refreshToken },
+			relations: ['user'],
+		});
+
+		if (!provider || !provider.token_expires_at || !provider.user) {
+			throw new Error('INVALID_REFRESH_TOKEN');
+		}
+
+		if (provider.token_expires_at.getTime() <= Date.now()) {
+			throw new Error('REFRESH_TOKEN_EXPIRED');
+		}
+
+		return { access_token: this.signAccessToken(provider.user) };
+	}
+
+	async logout(userId: number): Promise<void> {
+		// Reset refresh token to revoke the only active session immediately.
+		// Clear all provider tokens for security
+		await this.providerRepository.update(
+			{ user_id: userId },
+			{
+				access_token: () => 'NULL',
+				access_token_expires_at: () => 'NULL',
+				refresh_token: () => 'NULL',
+				token_expires_at: () => 'NULL',
+			},
+		);
+	}
+}
+
+export const authService = new AuthService();

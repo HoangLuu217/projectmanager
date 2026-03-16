@@ -1,0 +1,313 @@
+ import axios from 'axios';
+import { AppDataSource } from '../config/database';
+import { GitlabCommit } from '../models/gitlab-commit.model';
+import { GitlabConfig } from '../models/gitlab-config.model';
+import { GitlabMergeRequest, MergeRequestStatus } from '../models/gitlab-merge-request.model';
+import { GitlabPipeline, PipelineStatus } from '../models/gitlab-pipeline.model';
+import { Vulnerability,VulnerabilityScanner,VulnerabilitySeverity, VulnerabilityStatus } from '../models/vulnerability.model';
+const gitlabApiBaseUrl =
+	process.env.GITLAB_API_BASE_URL ?? `${process.env.GITLAB_BASE_URL ?? 'https://gitlab.com'}/api/v4`;
+ 
+ type GitlabTokenResponse = {
+     access_token: string;
+     token_type: string;
+     expires_in?: number;
+     refresh_token?: string;
+     scope?: string;
+     created_at?: number;
+ };
+ 
+ type GitlabUserResponse = {
+     id: number;
+     name: string;
+     username: string;
+     email: string;
+     avatar_url: string | null;
+ };
+ 
+ class GitlabService {
+     private readonly baseUrl = process.env.GITLAB_BASE_URL ?? 'https://gitlab.com';
+     private readonly apiBaseUrl = process.env.GITLAB_API_BASE_URL ?? `${this.baseUrl}/api/v4`;
+ 
+     private get clientId(): string {
+         const clientId = process.env.GITLAB_CLIENT_ID;
+         if (!clientId) {
+             throw new Error('GITLAB_CLIENT_ID is not configured');
+         }
+         return clientId;
+     }
+ 
+     private get clientSecret(): string {
+         const clientSecret = process.env.GITLAB_CLIENT_SECRET;
+         if (!clientSecret) {
+             throw new Error('GITLAB_CLIENT_SECRET is not configured');
+         }
+         return clientSecret;
+     }
+ 
+     private get redirectUri(): string {
+         const redirectUri = process.env.GITLAB_CALLBACK_URL;
+         if (!redirectUri) {
+             throw new Error('GITLAB_CALLBACK_URL is not configured');
+         }
+         return redirectUri;
+     }
+ 
+     getAuthorizationUrl(state?: string): string {
+         const authorizeUrl = new URL('/oauth/authorize', this.baseUrl);
+         authorizeUrl.searchParams.set('client_id', this.clientId);
+         authorizeUrl.searchParams.set('redirect_uri', this.redirectUri);
+         authorizeUrl.searchParams.set('response_type', 'code');
+         authorizeUrl.searchParams.set('scope', 'read_user');
+         if (state) {
+             authorizeUrl.searchParams.set('state', state);
+         }
+         return authorizeUrl.toString();
+     }
+ 
+     async exchangeCodeForToken(code: string): Promise<GitlabTokenResponse> {
+         const tokenUrl = new URL('/oauth/token', this.baseUrl).toString();
+         const params = new URLSearchParams({
+             client_id: this.clientId,
+             client_secret: this.clientSecret,
+             code,
+             grant_type: 'authorization_code',
+             redirect_uri: this.redirectUri,
+         });
+ 
+         const response = await axios.post<GitlabTokenResponse>(tokenUrl, params, {
+             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+         });
+ 
+         return response.data;
+     }
+ 
+     async fetchUser(accessToken: string): Promise<GitlabUserResponse> {
+         const response = await axios.get<GitlabUserResponse>(`${this.apiBaseUrl}/user`, {
+             headers: { Authorization: `Bearer ${accessToken}` },
+         });
+ 
+         return response.data;
+     }
+ }
+ 
+ export const gitlabService = new GitlabService();
+
+async function getConfig(projectId: number): Promise<GitlabConfig> {
+	const repo = AppDataSource.getRepository(GitlabConfig);
+	const config = await repo.findOneBy({ project_id: projectId });
+	if (!config) {
+		throw new Error(`Không tìm thấy GitLab config cho project ${projectId}`);
+	}
+	return config;
+}
+
+export async function syncCommits(projectId: number): Promise<number> {
+	const config = await getConfig(projectId);
+	const { data } = await axios.get(
+		`${gitlabApiBaseUrl}/projects/${config.repo_id}/repository/commits`,
+		{ headers: { 'PRIVATE-TOKEN': config.access_token } }
+	);
+
+	const repo = AppDataSource.getRepository(GitlabCommit);
+	let saved = 0;
+	for (const item of data) {
+		const exists = await repo.findOneBy({ commit_hash: item.id });
+		if (exists) {
+			continue;
+		}
+		await repo.save({
+			gitlab_config_id: config.id,
+			commit_hash: item.id,
+			message: item.message,
+			committed_at: new Date(item.committed_date),
+		});
+		saved++;
+	}
+	return saved;
+}
+
+export async function syncMergeRequests(projectId: number): Promise<number> {
+	const config = await getConfig(projectId);
+	const { data } = await axios.get(
+		`${gitlabApiBaseUrl}/projects/${config.repo_id}/merge_requests`,
+		{ headers: { 'PRIVATE-TOKEN': config.access_token } }
+	);
+
+	const repo = AppDataSource.getRepository(GitlabMergeRequest);
+	let saved = 0;
+	const statusMap: Record<string, MergeRequestStatus> = {
+		opened: MergeRequestStatus.OPEN,
+		merged: MergeRequestStatus.MERGED,
+		closed: MergeRequestStatus.CLOSED,
+	};
+
+	for (const item of data) {
+		await repo.save({
+			gitlab_config_id: config.id,
+			title: item.title,
+			status: statusMap[item.state] ?? MergeRequestStatus.OPEN,
+			merged_at: item.merged_at ? new Date(item.merged_at) : null,
+		});
+		saved++;
+	}
+	return saved;
+}
+
+export async function syncPipelines(projectId: number): Promise<number> {
+	const config = await getConfig(projectId);
+	const { data } = await axios.get(
+		`${gitlabApiBaseUrl}/projects/${config.repo_id}/pipelines`,
+		{ headers: { 'PRIVATE-TOKEN': config.access_token } }
+	);
+
+	const repo = AppDataSource.getRepository(GitlabPipeline);
+	let saved = 0;
+	const statusMap: Record<string, PipelineStatus> = {
+		success: PipelineStatus.SUCCESS,
+		failed: PipelineStatus.FAILED,
+		running: PipelineStatus.RUNNING,
+	};
+
+	for (const item of data) {
+		if (!statusMap[item.status]) {
+			continue;
+		}
+		await repo.save({
+			gitlab_config_id: config.id,
+			status: statusMap[item.status],
+			coverage: item.coverage ? parseFloat(item.coverage) : null,
+			duration_seconds: item.duration ?? null,
+		});
+		saved++;
+	}
+	return saved;
+}
+
+export async function syncAll(projectId: number) {
+	const [commits, mrs, pipelines] = await Promise.all([
+		syncCommits(projectId),
+		syncMergeRequests(projectId),
+		syncPipelines(projectId),
+	]);
+
+	const repo = AppDataSource.getRepository(GitlabConfig);
+	await repo.update({ project_id: projectId }, { last_synced_at: new Date() });
+	return { commits, mrs, pipelines };
+}
+
+export async function getCommits(projectId: number) {
+	const config = await getConfig(projectId);
+	return AppDataSource.getRepository(GitlabCommit).find({
+		where: { gitlab_config_id: config.id },
+		order: { committed_at: 'DESC' },
+	});
+}
+
+export async function getMergeRequests(projectId: number) {
+	const config = await getConfig(projectId);
+	return AppDataSource.getRepository(GitlabMergeRequest).find({
+		where: { gitlab_config_id: config.id },
+		order: { created_at: 'DESC' },
+	});
+}
+
+export async function getPipelines(projectId: number) {
+	const config = await getConfig(projectId);
+	return AppDataSource.getRepository(GitlabPipeline).find({
+		where: { gitlab_config_id: config.id },
+		order: { ran_at: 'DESC' },
+	});
+}
+
+export async function syncVulnerabilities(projectId: number): Promise<number> {
+	// đầu tiên lấy config để biết repo_id và access_token
+	const config = await getConfig(projectId);
+	try {
+		//gọi gitlab API để lấy danh sách findings
+		const { data } = await axios.get(
+			`${gitlabApiBaseUrl}/projects/${config.repo_id}/vulnerability_findings`,
+			{ headers: { 'PRIVATE-TOKEN': config.access_token },
+				params: { per_page:100}//tối đa có 100 findings mỗi lần 
+			}
+		);
+		// tiếp theo thì lấy repo để lưu vào DB
+		const repo = AppDataSource.getRepository(Vulnerability);
+		let saved = 0;
+		//duyệt qua từng finding
+		for (const item of data) {
+			//tính fingerprint tránh trùng vì có unique
+			//dùng id từ gilab nếu có không thì uuid
+			const fingerprint = item.id || item.uuid || `${config.id}_${item.title}`;
+			//map severity từ gitlab sang enum 
+			//gitlab sẽ trả về severity là critical, high, medium, low
+			// DB cần: CRITICAL, HIGH, MEDIUM, LOW
+			const severity = mapSeverity(item.severity);
+			//map scanner type
+			const scanner = mapScanner(item.scanner?.name);
+			//lấy CVE nếu có
+			const cve = item.identifiers?.find((i: any) => i.type === 'cve')?.value || null;
+			// sau rồi check fingerprint đã có trong DB chưa
+			const exists = await repo.findOne({
+				where: { gitlab_config_id: config.id, fingerprint: fingerprint },
+			});
+			if (exists) {
+				// đã có rồi thì update
+				exists.title = item.title;
+				exists.description = item.description;
+				exists.severity = severity;
+				exists.scanner = scanner;
+				exists.cve = cve;
+				await repo.save(exists);
+			} else {
+				// chưa có thì tạo mới
+				await repo.save({
+					gitlab_config_id: config.id,
+					fingerprint: fingerprint,
+					external_finding_id: item.id || item.uuid,
+					title: item.title,
+					description: item.description,
+					severity: severity,
+					scanner: scanner,
+					cve: cve,
+					status: VulnerabilityStatus.OPEN,
+				});
+				saved++;
+			}
+		}
+		return saved;
+	} catch (error: any) {
+		console.error('Error syncing vulnerabilities:', error);
+		// Trả về chi tiết lỗi từ GitLab API
+		if (error.response) {
+			const status = error.response.status;
+			const message = error.response.data?.message || error.response.data?.error || 'Unknown error';
+			throw new Error(`GitLab API error (${status}): ${message}`);
+		}
+		throw new Error(`Lỗi khi đồng bộ vulnerabilities: ${error.message}`);
+	}
+}
+// Hàm helper: Map severity từ GitLab sang enum
+function mapSeverity(gitlabSeverity: string): VulnerabilitySeverity {
+  const map: Record<string, VulnerabilitySeverity> = {
+    'critical': VulnerabilitySeverity.CRITICAL,
+    'high': VulnerabilitySeverity.HIGH,
+    'medium': VulnerabilitySeverity.MEDIUM,
+    'low': VulnerabilitySeverity.LOW,
+    'info': VulnerabilitySeverity.LOW,
+  };
+  return map[gitlabSeverity.toLowerCase()] || VulnerabilitySeverity.MEDIUM;
+}
+
+// Hàm helper: Map scanner name sang enum
+function mapScanner(scannerName: string): VulnerabilityScanner | null {
+  if (!scannerName) return null;
+  
+  const name = scannerName.toLowerCase();
+  if (name.includes('sast')) return VulnerabilityScanner.SAST;
+  if (name.includes('dependency')) return VulnerabilityScanner.DEPENDENCY;
+  if (name.includes('container')) return VulnerabilityScanner.CONTAINER;
+  if (name.includes('secret')) return VulnerabilityScanner.SECRET;
+  
+  return null;
+}

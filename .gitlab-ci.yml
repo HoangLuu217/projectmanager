@@ -1,0 +1,71 @@
+stages:
+  - build
+  - test
+  - security
+
+build_app:
+  stage: build
+  image: node:20
+  tags:
+    - docker
+  cache:
+    key: "$CI_COMMIT_REF_SLUG"
+    paths:
+      - backend/node_modules/
+      - frontend/node_modules/
+  script:
+    - cd backend && npm ci && npm run build
+    - cd ../frontend && npm ci && npm run build
+  artifacts:
+    paths:
+      - backend/dist/
+      - frontend/dist/
+    expire_in: 1 hour
+
+unit_tests:
+  stage: test
+  image: node:20
+  tags:
+    - docker
+  cache:
+    key: "$CI_COMMIT_REF_SLUG"
+    paths:
+      - backend/node_modules/
+    policy: pull
+  script:
+    - cd backend && npm ci && npm run test
+
+sast:
+  stage: security
+  image: registry.gitlab.com/gitlab-org/security-products/analyzers/sast:latest
+  tags:
+    - docker
+  rules:
+    - when: never
+  variables:
+    SAST_DISABLE_DIND: "true"
+  script:
+    - /analyzer run
+  allow_failure: true
+
+semgrep_scan:
+  stage: security
+  image: returntocorp/semgrep:latest
+  tags:
+    - docker
+  script:
+    - cd backend
+    - semgrep scan --config=auto --gitlab-sast --output gl-sast-report.json .
+  artifacts:
+    reports:
+      sast: backend/gl-sast-report.json
+    paths:
+      - backend/gl-sast-report.json
+    when: always
+  allow_failure: true
+
+
+
+
+
+
