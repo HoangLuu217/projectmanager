@@ -35,6 +35,8 @@ router.get("/sprint/:sprintId", authenticateAccessToken, (req, res) =>
 controller.getBySprint(req as AuthenticatedRequest, res as Response)
 );
 
-router.get("/:id/history", controller.getHistory.bind(controller));
+router.get("/:id/history", authenticateAccessToken, (req,res)=>
+controller.getHistory(req,res)
+);
 
 export default router;
