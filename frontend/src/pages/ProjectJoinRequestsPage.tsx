@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
-import { AppLayout } from '../components/layout/AppLayout';
-import { userService, type UserInfo } from '../services/user.service';
+import { userService } from '../services/user.service';
 import { joinRequestService, type JoinRequestWithDetails, JoinRequestStatus } from '../services/join-request.service';
 import { projectService, type Project } from '../services/project.service';
 
@@ -11,7 +10,6 @@ export const ProjectJoinRequestsPage = () => {
   const navigate = useNavigate();
   const token = searchParams.get('token');
   
-  const [user, setUser] = useState<UserInfo | null>(null);
   const [project, setProject] = useState<Project | null>(null);
   const [requests, setRequests] = useState<JoinRequestWithDetails[]>([]);
   const [loading, setLoading] = useState(true);
@@ -29,8 +27,7 @@ export const ProjectJoinRequestsPage = () => {
       setLoading(true);
       setError(null);
 
-      const currentUser = await userService.getCurrentUser();
-      setUser(currentUser);
+      await userService.getCurrentUser();
 
       const allProjects = await projectService.getProjects();
       const foundProject = allProjects.find(p => p.id === Number(id));
@@ -136,7 +133,7 @@ export const ProjectJoinRequestsPage = () => {
   // If token is provided, show approve/reject UI
   if (token) {
     return (
-      <AppLayout user={user} notifications={0}>
+      <>
         <section className="dashboard-section">
           <div className="section-header">
             <h2>Review Join Request</h2>
@@ -174,13 +171,13 @@ export const ProjectJoinRequestsPage = () => {
             </div>
           </div>
         </section>
-      </AppLayout>
+      </>
     );
   }
 
   // Otherwise show list of all join requests (requires backend endpoint)
   return (
-    <AppLayout user={user} notifications={0}>
+    <>
       <section className="dashboard-section">
         <div className="section-header">
           <h2>Join Requests</h2>
@@ -256,6 +253,6 @@ export const ProjectJoinRequestsPage = () => {
           </div>
         )}
       </section>
-    </AppLayout>
+    </>
   );
 };
