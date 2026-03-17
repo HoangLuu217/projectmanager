@@ -25,6 +25,20 @@ const gitlabApiBaseUrl =
      email: string;
      avatar_url: string | null;
  };
+
+type CreateGitlabProjectPayload = {
+	name: string;
+	description?: string;
+	visibility?: 'private' | 'internal' | 'public';
+	initialize_with_readme?: boolean;
+};
+
+type CreateGitlabProjectResponse = {
+	id: number;
+	web_url: string;
+	name: string;
+	description: string | null;
+};
  
  class GitlabService {
      private readonly baseUrl = process.env.GITLAB_BASE_URL ?? 'https://gitlab.com';
@@ -54,18 +68,17 @@ const gitlabApiBaseUrl =
          return redirectUri;
      }
  
-    getAuthorizationUrl(state?: string): string {
-        const authorizeUrl = new URL('/oauth/authorize', this.baseUrl);
-        authorizeUrl.searchParams.set('client_id', this.clientId);
-        authorizeUrl.searchParams.set('redirect_uri', this.redirectUri);
-        authorizeUrl.searchParams.set('response_type', 'code');
-        // Yêu cầu thêm quyền read_api bên cạnh read_user
-        authorizeUrl.searchParams.set('scope', 'read_user read_api');
-        if (state) {
-            authorizeUrl.searchParams.set('state', state);
-        }
-        return authorizeUrl.toString();
-    }
+	getAuthorizationUrl(state?: string): string {
+		const authorizeUrl = new URL('/oauth/authorize', this.baseUrl);
+		authorizeUrl.searchParams.set('client_id', this.clientId);
+		authorizeUrl.searchParams.set('redirect_uri', this.redirectUri);
+		authorizeUrl.searchParams.set('response_type', 'code');
+		authorizeUrl.searchParams.set('scope', 'read_user api');
+		if (state) {
+			authorizeUrl.searchParams.set('state', state);
+		}
+		return authorizeUrl.toString();
+	}
  
      async exchangeCodeForToken(code: string): Promise<GitlabTokenResponse> {
          const tokenUrl = new URL('/oauth/token', this.baseUrl).toString();
@@ -91,6 +104,21 @@ const gitlabApiBaseUrl =
  
          return response.data;
      }
+
+	async createProject(
+		accessToken: string,
+		payload: CreateGitlabProjectPayload,
+	): Promise<CreateGitlabProjectResponse> {
+		const response = await axios.post<CreateGitlabProjectResponse>(
+			`${this.apiBaseUrl}/projects`,
+			payload,
+			{
+				headers: { Authorization: `Bearer ${accessToken}` },
+			},
+		);
+
+		return response.data;
+	}
  }
  
  export const gitlabService = new GitlabService();

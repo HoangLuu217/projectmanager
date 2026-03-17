@@ -9,6 +9,14 @@ export interface CreateProjectDto {
   status?: ProjectStatus; // will default to ACTIVE if omitted
 }
 
+export interface CreateGitlabProjectDto {
+  name: string;
+  description?: string;
+  status?: ProjectStatus;
+  visibility?: "private" | "internal" | "public";
+  initialize_with_readme?: boolean;
+}
+
 export interface UpdateProjectDto {
   name?: string;
   description?: string;

@@ -14,6 +14,12 @@ router.post(
   controller.createProject.bind(controller)
 );
 
+router.post(
+  "/gitlab",
+  authenticateAccessToken,
+  controller.createGitlabProject.bind(controller)
+);
+
 router.get(
   "/",
   authenticateAccessToken,
