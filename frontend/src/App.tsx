@@ -1,4 +1,4 @@
-﻿import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes } from 'react-router-dom';
 import { AuthCallback } from './pages/AuthCallback';
 import { HomePage } from './pages/HomePage';
 import { ProjectsPage } from './pages/ProjectsPage';
@@ -8,6 +8,8 @@ import { ProfilePage } from './pages/ProfilePage';
 import { Login } from './pages/Login';
 import { OAuthCallback } from './pages/OAuthCallback';
 import { ProtectedRoute } from './auth/ProtectedRoute';
+import { NotificationsPage } from './pages/NotificationsPage';
+import { AppLayout } from './components/layout/AppLayout';
 
 function App() {
   return (
@@ -17,43 +19,41 @@ function App() {
       <Route path="/auth/callback" element={<AuthCallback />} />
       <Route path="/oauth-callback" element={<OAuthCallback />} />
       <Route
-        path="/home"
         element={
           <ProtectedRoute>
-            <HomePage />
+            <AppLayout />
           </ProtectedRoute>
         }
-      />
+      >
+        <Route
+          path="/home"
+          element={<HomePage />}
+        />
+        <Route
+          path="/projects"
+          element={<ProjectsPage />}
+        />
+        <Route
+          path="/my-projects"
+          element={<MyProjectsPage />}
+        />
+        <Route
+          path="/projects/:id/join-requests"
+          element={<ProjectJoinRequestsPage />}
+        />
+        <Route
+          path="/profile"
+          element={<ProfilePage />}
+        />
+        <Route
+          path="/notifications"
+          element={<NotificationsPage />}
+        />
+      </Route>
       <Route
-        path="/projects"
+        path="*"
         element={
-          <ProtectedRoute>
-            <ProjectsPage />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/my-projects"
-        element={
-          <ProtectedRoute>
-            <MyProjectsPage />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/projects/:id/join-requests"
-        element={
-          <ProtectedRoute>
-            <ProjectJoinRequestsPage />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/profile"
-        element={
-          <ProtectedRoute>
-            <ProfilePage />
-          </ProtectedRoute>
+          <Navigate to="/home" replace />
         }
       />
     </Routes>

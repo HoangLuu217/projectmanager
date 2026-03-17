@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AppLayout } from '../components/layout/AppLayout';
 import { userService, type UserInfo } from '../services/user.service';
 import { projectService, type Project, type ProjectMember } from '../services/project.service';
 import { notificationService, type NotificationItem } from '../services/notification.service';
@@ -116,7 +115,7 @@ export const HomePage = () => {
   }
 
   return (
-    <AppLayout user={user} notifications={notifications.length}>
+    <>
       <section className="hero-card">
         <div>
           <p className="eyebrow">Welcome back</p>
@@ -179,6 +178,6 @@ export const HomePage = () => {
           </div>
         )}
       </section>
-    </AppLayout>
+    </>
   );
 };
