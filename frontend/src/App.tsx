@@ -10,6 +10,8 @@ import { OAuthCallback } from './pages/OAuthCallback';
 import { ProtectedRoute } from './auth/ProtectedRoute';
 import { NotificationsPage } from './pages/NotificationsPage';
 import { AppLayout } from './components/layout/AppLayout';
+import SprintPage from './pages/SprintPage';
+
 
 function App() {
   return (
@@ -49,6 +51,9 @@ function App() {
           path="/notifications"
           element={<NotificationsPage />}
         />
+
+        <Route path="/sprint" element={<SprintPage />} />
+        
       </Route>
       <Route
         path="*"
