@@ -4,6 +4,7 @@ import { AppDataSource } from '../config/database';
 import { User } from '../models/user.model';
 import { userService } from '../services/user.service';
 import { FileUploadService } from '../services/file-upload.service';
+import { internTrackingService } from '../services/intern-tracking.service';
 
 class UserController {
 	private buildAvatarUrl(req: AuthenticatedRequest, avatarUrl: string | null): string | null {
@@ -148,6 +149,73 @@ class UserController {
 			console.error('Upload avatar error:', error);
 			return res.status(500).json({ message: 'Failed to upload avatar' });
 		}
+	}
+
+	async getInternReport(req: AuthenticatedRequest, res: Response): Promise<Response> {
+		try {
+			const userId = parseInt(req.params.id as string);
+			const projectId = req.query.projectId ? parseInt(req.query.projectId as string) : undefined;
+
+			if (Number.isNaN(userId)) {
+				return res.status(400).json({ message: 'Invalid user id' });
+			}
+
+			if (typeof projectId !== 'undefined' && Number.isNaN(projectId)) {
+				return res.status(400).json({ message: 'Invalid projectId' });
+			}
+
+			const report = await internTrackingService.getInternReport(userId, projectId);
+			return res.status(200).json(report);
+		} catch (error: any) {
+			if (error.message === 'User not found') {
+				return res.status(404).json({ message: error.message });
+			}
+
+			console.error('Get intern report error:', error);
+			return res.status(500).json({ message: 'Failed to get intern report' });
+		}
+	}
+
+	async streamInternReport(req: AuthenticatedRequest, res: Response): Promise<Response | void> {
+		const userId = parseInt(req.params.id as string);
+		const projectId = req.query.projectId ? parseInt(req.query.projectId as string) : undefined;
+		const intervalMsRaw = parseInt(req.query.intervalMs as string);
+		const intervalMs = Number.isNaN(intervalMsRaw)
+			? 5000
+			: Math.min(Math.max(intervalMsRaw, 1000), 60000);
+
+		if (Number.isNaN(userId)) {
+			return res.status(400).json({ message: 'Invalid user id' });
+		}
+
+		if (typeof projectId !== 'undefined' && Number.isNaN(projectId)) {
+			return res.status(400).json({ message: 'Invalid projectId' });
+		}
+
+		res.setHeader('Content-Type', 'text/event-stream');
+		res.setHeader('Cache-Control', 'no-cache');
+		res.setHeader('Connection', 'keep-alive');
+		res.flushHeaders();
+
+		const sendReport = async () => {
+			try {
+				const report = await internTrackingService.getInternReport(userId, projectId);
+				res.write(`data: ${JSON.stringify(report)}\n\n`);
+			} catch (error: any) {
+				res.write(`event: error\ndata: ${JSON.stringify({ message: error.message })}\n\n`);
+			}
+		};
+
+		await sendReport();
+
+		const timer = setInterval(() => {
+			void sendReport();
+		}, intervalMs);
+
+		req.on('close', () => {
+			clearInterval(timer);
+			res.end();
+		});
 	}
 }
 

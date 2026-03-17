@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { TeamService } from '../services/team.service';
+import { internTrackingService } from '../services/intern-tracking.service';
 import { 
   CreateTeamDto, 
   UpdateTeamDto, 
@@ -173,5 +174,65 @@ export class TeamController {
       }
       res.status(500).json({ error: error.message });
     }
+  }
+
+  async getInternPerformance(req: Request, res: Response): Promise<void> {
+    try {
+      const teamId = parseInt(req.params.id as string);
+
+      if (Number.isNaN(teamId)) {
+        res.status(400).json({ error: 'Invalid team id' });
+        return;
+      }
+
+      const report = await internTrackingService.getTeamInternPerformance(teamId);
+      res.json(report);
+    } catch (error: any) {
+      if (error.message === 'Team not found') {
+        res.status(404).json({ error: error.message });
+        return;
+      }
+
+      res.status(500).json({ error: error.message });
+    }
+  }
+
+  async streamInternPerformance(req: Request, res: Response): Promise<void> {
+    const teamId = parseInt(req.params.id as string);
+
+    if (Number.isNaN(teamId)) {
+      res.status(400).json({ error: 'Invalid team id' });
+      return;
+    }
+
+    const intervalMsRaw = parseInt(req.query.intervalMs as string);
+    const intervalMs = Number.isNaN(intervalMsRaw)
+      ? 5000
+      : Math.min(Math.max(intervalMsRaw, 1000), 60000);
+
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders();
+
+    const sendReport = async () => {
+      try {
+        const report = await internTrackingService.getTeamInternPerformance(teamId);
+        res.write(`data: ${JSON.stringify(report)}\n\n`);
+      } catch (error: any) {
+        res.write(`event: error\ndata: ${JSON.stringify({ message: error.message })}\n\n`);
+      }
+    };
+
+    await sendReport();
+
+    const timer = setInterval(() => {
+      void sendReport();
+    }, intervalMs);
+
+    req.on('close', () => {
+      clearInterval(timer);
+      res.end();
+    });
   }
 }
