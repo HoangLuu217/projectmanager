@@ -1,7 +1,7 @@
-import { Router } from "express";
+import express from "express";
 import { SprintController } from "../controllers/sprint.controller";
 
-const router = Router();
+const router = express.Router();
 const controller = new SprintController();
 
 router.post("/", controller.create);

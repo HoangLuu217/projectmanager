@@ -1,7 +1,7 @@
-import { Router } from "express";
+import express from "express";
 import { TaskController } from "../controllers/task.controller";
 
-const router = Router();
+const router = express.Router();
 const controller = new TaskController();
 
 router.post("/", controller.create.bind(controller));

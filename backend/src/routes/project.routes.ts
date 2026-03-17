@@ -1,10 +1,10 @@
-import { Router } from "express";
+import express from "express";
 import { ProjectController } from "../controllers/project.controller";
 import { authenticateAccessToken } from "../middlewares/auth.middleware";
 import { requireProjectPermission } from "../middlewares/permission.middleware";
 import { ProjectPermission } from "../models/project-member-permission.model";
 
-const router = Router();
+const router = express.Router();
 const controller = new ProjectController();
 
 // project CRUD

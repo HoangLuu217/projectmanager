@@ -1,7 +1,7 @@
-import { Router } from "express";
+import express from "express";
 import { TaskCommentController } from "../controllers/task-comment.controller";
 
-const router = Router();
+const router = express.Router();
 const controller = new TaskCommentController();
 
 router.post("/", controller.create.bind(controller));
