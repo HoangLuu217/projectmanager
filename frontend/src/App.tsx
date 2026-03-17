@@ -8,7 +8,6 @@ import { ProfilePage } from './pages/ProfilePage';
 import { Login } from './pages/Login';
 import { OAuthCallback } from './pages/OAuthCallback';
 import { ProtectedRoute } from './auth/ProtectedRoute';
-import { NotificationsPage } from './pages/NotificationsPage';
 import { AppLayout } from './components/layout/AppLayout';
 
 function App() {
@@ -45,12 +44,8 @@ function App() {
           path="/profile"
           element={<ProfilePage />}
         />
-        <Route
-          path="/notifications"
-          element={<NotificationsPage />}
-        />
       </Route>
-      <Route
+        <Route
         path="*"
         element={
           <Navigate to="/home" replace />
