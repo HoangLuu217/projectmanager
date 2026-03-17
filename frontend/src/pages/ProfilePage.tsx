@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AppLayout } from '../components/layout/AppLayout';
 import { ProfileHeader } from '../components/profile/ProfileHeader';
 import { ProfileInfo } from '../components/profile/ProfileInfo';
 import { ProfileEditForm } from '../components/profile/ProfileEditForm';
@@ -58,7 +57,7 @@ export const ProfilePage = () => {
   }
 
   return (
-    <AppLayout user={user} notifications={0}>
+    <>
       <ProfileHeader user={user} joinedLabel={new Date(user.created_at).toLocaleDateString()} />
 
       <ProfileInfo user={user} gitlabUsername={gitlabProvider?.provider_email ?? gitlabProvider?.provider_id ?? null} />
@@ -87,6 +86,6 @@ export const ProfilePage = () => {
       <ProfileEditForm initialName={user.full_name} onProfileUpdated={loadProfile} />
 
       <ActivityTable activities={activities} />
-    </AppLayout>
+    </>
   );
 };
