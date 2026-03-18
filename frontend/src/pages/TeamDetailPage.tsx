@@ -24,6 +24,7 @@ export const TeamDetailPage = () => {
   const [internPerformance, setInternPerformance] = useState<TeamInternPerformance | null>(null);
   const [internError, setInternError] = useState<string | null>(null);
   const [removingUserId, setRemovingUserId] = useState<number | null>(null);
+  const [confirmRemoveUserId, setConfirmRemoveUserId] = useState<number | null>(null);
   const [newMemberUserId, setNewMemberUserId] = useState('');
   const [addingMember, setAddingMember] = useState(false);
   const [activeTab, setActiveTab] = useState<TeamDetailTab>('members');
@@ -121,23 +122,27 @@ export const TeamDetailPage = () => {
   };
 
   const handleRemoveMember = async (userId: number) => {
+    if (user?.id === userId) {
+      window.alert('Bạn không thể tự remove chính mình khỏi team.');
+      return;
+    }
+
+    setConfirmRemoveUserId(userId);
+  };
+
+  const handleConfirmRemoveMember = async () => {
     try {
+      if (confirmRemoveUserId === null) {
+        return;
+      }
+
       if (Number.isNaN(parsedProjectId) || Number.isNaN(parsedTeamId)) {
         return;
       }
 
-      if (user?.id === userId) {
-        window.alert('Bạn không thể tự remove chính mình khỏi team.');
-        return;
-      }
-
-      const confirmed = window.confirm(`Remove user #${userId} from this team?`);
-      if (!confirmed) {
-        return;
-      }
-
-      setRemovingUserId(userId);
-      await teamService.removeTeamMember(parsedProjectId, parsedTeamId, userId);
+      setRemovingUserId(confirmRemoveUserId);
+      await teamService.removeTeamMember(parsedProjectId, parsedTeamId, confirmRemoveUserId);
+      setConfirmRemoveUserId(null);
       await loadData();
     } catch (err) {
       console.error('Failed to remove team member:', err);
@@ -482,6 +487,37 @@ export const TeamDetailPage = () => {
           </div>
         )}
       </section>
+
+      {confirmRemoveUserId !== null && (
+        <div className="modal-overlay" onClick={() => setConfirmRemoveUserId(null)}>
+          <div className="notification-modal" onClick={(event) => event.stopPropagation()}>
+            <div className="notification-modal__header">
+              <h3>Confirm Remove Member</h3>
+            </div>
+            <p className="notification-modal__content">
+              Remove user #{confirmRemoveUserId} from this team?
+            </p>
+            <div className="project-actions" style={{ justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setConfirmRemoveUserId(null)}
+                disabled={removingUserId === confirmRemoveUserId}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => void handleConfirmRemoveMember()}
+                disabled={removingUserId === confirmRemoveUserId}
+              >
+                {removingUserId === confirmRemoveUserId ? 'Removing...' : 'Confirm'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 };
