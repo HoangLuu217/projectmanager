@@ -5,7 +5,7 @@ import { GitlabConfig } from '../models/gitlab-config.model';
 import { GitlabMergeRequest, MergeRequestStatus } from '../models/gitlab-merge-request.model';
 import { GitlabPipeline, PipelineStatus } from '../models/gitlab-pipeline.model';
 import { ProjectRole } from '../models/project-member.model';
-import { ProjectActivity } from "../models/project-activity.model";
+import { ProjectActivity } from '../models/project-activity.model';
 import { Vulnerability,VulnerabilityScanner,VulnerabilitySeverity, VulnerabilityStatus } from '../models/vulnerability.model';
 const gitlabApiBaseUrl =
 	process.env.GITLAB_API_BASE_URL ?? `${process.env.GITLAB_BASE_URL ?? 'https://gitlab.com'}/api/v4`;
