@@ -129,6 +129,13 @@ async function getConfig(projectId: number): Promise<GitlabConfig> {
 	if (!config) {
 		throw new Error(`Không tìm thấy GitLab config cho project ${projectId}`);
 	}
+
+	if (config.token_expires_at && config.token_expires_at.getTime() <= Date.now()) {
+		throw new Error(
+			`Project Access Token đã hết hạn cho project ${projectId}. Vui lòng cập nhật token mới trong cấu hình GitLab.`,
+		);
+	}
+
 	return config;
 }
 

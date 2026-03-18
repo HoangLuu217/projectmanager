@@ -85,11 +85,13 @@ export class ProjectService {
         project_id: localProject.id,
         gitlab_repo_url: gitlabProject.web_url,
         access_token: provider.access_token,
+        token_expires_at: null,
         repo_id: String(gitlabProject.id),
       });
     } else {
       config.gitlab_repo_url = gitlabProject.web_url;
       config.access_token = provider.access_token;
+      config.token_expires_at = null;
       config.repo_id = String(gitlabProject.id);
     }
     await this.gitlabConfigRepo.save(config);
