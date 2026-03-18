@@ -16,5 +16,11 @@ router.patch("/mark-all-read", (req, res) => controller.markAllAsRead(req, res))
 // Cập nhật trạng thái is_read của 1 notification
 router.patch("/:id/is-read", (req, res) => controller.updateIsRead(req, res));
 
+// Xóa 1 notification theo id + user_id
+router.delete("/:id", (req, res) => controller.remove(req, res));
+
+// Xóa nhiều notification theo ids + user_id
+router.delete("/", (req, res) => controller.removeMany(req, res));
+
 export default router;
 

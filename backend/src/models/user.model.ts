@@ -25,6 +25,9 @@ export class User {
   @Column({ type: 'enum', enum: UserRole, default: UserRole.MEMBER })
   role!: UserRole;
 
+  @Column({ type: 'int', nullable: true })
+  gitlab_user_id!: number | null;
+
   @Column({ default: true })
   is_active!: boolean;
 

@@ -10,6 +10,12 @@ export enum ProjectStatus {
   COMPLETED = 'completed',
   CANCELLED = 'cancelled'
 }
+
+export enum ProjectVisibility {
+  PUBLIC = 'PUBLIC',
+  INTERNAL = 'INTERNAL',
+  PRIVATE = 'PRIVATE'
+}
 @Entity('projects')
 export class Project {
   @PrimaryGeneratedColumn()
@@ -31,7 +37,10 @@ export class Project {
   @Column({ type: 'enum', enum: ProjectStatus, default: ProjectStatus.PLANNING })
   status!: ProjectStatus;
 
-  @Column({ nullable: true })
+  @Column({ type: 'enum', enum: ProjectVisibility, default: ProjectVisibility.INTERNAL })
+  visibility!: ProjectVisibility;
+
+  @Column({ name: 'gitlab_project_id', nullable: true })
   gitlabProjectId?: string;
 
   @Column({ nullable: true })

@@ -1,11 +1,13 @@
 import { Router } from "express";
 import { ProjectController } from "../controllers/project.controller";
+import { JoinRequestController } from "../controllers/join-request.controller";
 import { authenticateAccessToken } from "../middlewares/auth.middleware";
 import { requireProjectPermission } from "../middlewares/permission.middleware";
 import { ProjectPermission } from "../models/project-member-permission.model";
 
 const router = Router();
 const controller = new ProjectController();
+const joinRequestController = new JoinRequestController();
 
 // project CRUD
 router.post(
@@ -31,6 +33,31 @@ router.get(
   authenticateAccessToken,
   requireProjectPermission(ProjectPermission.VIEW_PROJECT),
   controller.getProjectById.bind(controller)
+);
+
+// join requests
+router.post(
+  "/:id/join-request",
+  authenticateAccessToken,
+  joinRequestController.create.bind(joinRequestController)
+);
+
+router.get(
+  "/:id/join-requests",
+  authenticateAccessToken,
+  joinRequestController.getProjectRequests.bind(joinRequestController)
+);
+
+router.post(
+  "/:id/join-requests/:requestId/approve",
+  authenticateAccessToken,
+  joinRequestController.approveById.bind(joinRequestController)
+);
+
+router.post(
+  "/:id/join-requests/:requestId/reject",
+  authenticateAccessToken,
+  joinRequestController.rejectById.bind(joinRequestController)
 );
 
 router.put(
