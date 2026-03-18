@@ -4,6 +4,7 @@ import { GitlabCommit } from '../models/gitlab-commit.model';
 import { GitlabConfig } from '../models/gitlab-config.model';
 import { GitlabMergeRequest, MergeRequestStatus } from '../models/gitlab-merge-request.model';
 import { GitlabPipeline, PipelineStatus } from '../models/gitlab-pipeline.model';
+import { ProjectRole } from '../models/project-member.model';
 import { ProjectActivity } from "../models/project-activity.model";
 import { Vulnerability,VulnerabilityScanner,VulnerabilitySeverity, VulnerabilityStatus } from '../models/vulnerability.model';
 const gitlabApiBaseUrl =
@@ -122,6 +123,51 @@ type CreateGitlabProjectResponse = {
  }
  
  export const gitlabService = new GitlabService();
+
+const roleAccessLevelMap: Record<ProjectRole, number> = {
+	[ProjectRole.VIEWER]: 10,
+	[ProjectRole.DEVELOPER]: 30,
+	[ProjectRole.MENTOR]: 40,
+	[ProjectRole.OWNER]: 50,
+};
+
+export async function addProjectMember(
+	gitlabProjectId: string,
+	gitlabUserId: number,
+	role: ProjectRole,
+) {
+	const token = process.env.GITLAB_ACCESS_TOKEN;
+	if (!token) {
+		throw new Error('GITLAB_ACCESS_TOKEN is not configured');
+	}
+
+	const accessLevel = roleAccessLevelMap[role] ?? roleAccessLevelMap[ProjectRole.DEVELOPER];
+
+	try {
+		const response = await axios.post(
+			`${gitlabApiBaseUrl}/projects/${gitlabProjectId}/members`,
+			{
+				user_id: gitlabUserId,
+				access_level: accessLevel,
+			},
+			{
+				headers: { 'PRIVATE-TOKEN': token },
+			},
+		);
+
+		return response.data;
+	} catch (error: any) {
+		console.error('[gitlab] Failed to add project member', {
+			gitlabProjectId,
+			gitlabUserId,
+			accessLevel,
+			status: error?.response?.status,
+			data: error?.response?.data,
+			message: error?.message,
+		});
+		throw error;
+	}
+}
 
 async function getConfig(projectId: number): Promise<GitlabConfig> {
 	const repo = AppDataSource.getRepository(GitlabConfig);
