@@ -3,35 +3,50 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import * as dotenv from 'dotenv';
+import * as path from 'path';
+import { createServer } from 'http';
+import { Server } from 'socket.io';
 
 import { AppDataSource } from './config/database';
 import authRoutes from './routes/auth.routes';
 import userRoutes from './routes/user.routes';
+import projectRoutes from './routes/project.routes';
+import joinRequestRoutes from './routes/join-request.routes';
 import sprintRoutes from './routes/sprint.routes';
 import commentRoutes from './routes/task-comment.routes';
 import taskRoutes from './routes/task.routes';
 import teamRoutes from './routes/team.routes';
 import gitlabRoutes from './routes/gitlab.routes';
 import notificationRoutes from './routes/notification.routes';
+import { initNotificationSocket } from './socket/notification.socket';
 dotenv.config();
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const httpServer = createServer(app);
 
 /* ================= MIDDLEWARE ================= */
 
-app.use(helmet());
 app.use(cors({
-  origin: process.env.FRONTEND_URL,
+  origin: process.env.FRONTEND_URL || 'http://localhost:5173',
   credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+}));
+app.use(helmet({
+  crossOriginResourcePolicy: { policy: 'cross-origin' },
 }));
 app.use(express.json());
+
+// Serve static files from uploads directory
+app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 
 /* ================= ROUTES ================= */
 
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/projects', projectRoutes);
+app.use('/api/join-request', joinRequestRoutes);
 app.use('/api/sprints', sprintRoutes);
 app.use('/api/comments', commentRoutes);
 app.use('/api/tasks', taskRoutes);
@@ -67,7 +82,16 @@ app.get('/health', (_, res) => res.json({ status: 'ok' }));
 AppDataSource.initialize()
   .then(() => {
     console.log('✅ Kết nối PostgreSQL thành công');
-    app.listen(PORT, () => {
+
+    const io = new Server(httpServer, {
+      cors: {
+        origin: process.env.FRONTEND_URL || 'http://localhost:5173',
+        credentials: true,
+      },
+    });
+    initNotificationSocket(io);
+
+    httpServer.listen(PORT, () => {
       console.log(`🚀 Server chạy tại http://localhost:${PORT}`);
     });
   })

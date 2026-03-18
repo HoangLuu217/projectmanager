@@ -1,0 +1,241 @@
+import { useEffect, useMemo, useState } from 'react';
+import type { UserInfo } from '../../services/user.service';
+import { useAuth } from '../../auth/AuthContext';
+import { notificationService, type NotificationItem } from '../../services/notification.service';
+import {
+  connectNotificationSocket,
+  disconnectNotificationSocket,
+  onNotificationNew,
+} from '../../services/notification-socket.service';
+
+type TopBarProps = {
+  user?: UserInfo | null;
+  notificationsCount?: number;
+};
+
+export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
+  const { logout, accessToken } = useAuth();
+  const [isAvatarMenuOpen, setIsAvatarMenuOpen] = useState(false);
+  const [isNotificationOpen, setIsNotificationOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [hasLoadedNotifications, setHasLoadedNotifications] = useState(false);
+  const [items, setItems] = useState<NotificationItem[]>([]);
+  const [detailModalItem, setDetailModalItem] = useState<NotificationItem | null>(null);
+
+  const initials = useMemo(() => {
+    const name = user?.full_name?.trim();
+    if (!name) return 'U';
+    return name
+      .split(' ')
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase())
+      .join('');
+  }, [user?.full_name]);
+
+  useEffect(() => {
+    if (!user?.id) {
+      setItems([]);
+      setHasLoadedNotifications(false);
+      setDetailModalItem(null);
+      return;
+    }
+    void loadNotifications();
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!user?.id || !accessToken) {
+      disconnectNotificationSocket();
+      return;
+    }
+
+    connectNotificationSocket(accessToken);
+    const offNew = onNotificationNew((notification) => {
+      if (notification.user_id !== user.id) return;
+      setItems((prev) => {
+        const exists = prev.some((item) => item.id === notification.id);
+        if (exists) {
+          return prev.map((item) => (item.id === notification.id ? notification : item));
+        }
+        return [notification, ...prev];
+      });
+      setHasLoadedNotifications(true);
+    });
+
+    return () => {
+      offNew();
+      disconnectNotificationSocket();
+    };
+  }, [user?.id, accessToken]);
+
+  const loadNotifications = async () => {
+    if (!user?.id) return;
+    try {
+      setLoading(true);
+      const notifications = await notificationService.getByUser(user.id);
+      setItems(notifications);
+      setHasLoadedNotifications(true);
+      if (detailModalItem) {
+        const latestDetail = notifications.find((n) => n.id === detailModalItem.id) ?? null;
+        setDetailModalItem(latestDetail);
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const unreadCount = useMemo(() => items.filter((item) => !item.is_read).length, [items]);
+  const displayCount = hasLoadedNotifications ? unreadCount : (notificationsCount ?? 0);
+
+  const handleOpenNotifications = async () => {
+    const next = !isNotificationOpen;
+    setIsNotificationOpen(next);
+    if (next) {
+      setIsAvatarMenuOpen(false);
+      await loadNotifications();
+    }
+  };
+
+  const handleOpenDetail = async (notification: NotificationItem) => {
+    setDetailModalItem(notification);
+    if (notification.is_read) return;
+
+    // Optimistic UI: mark as read immediately when user clicks notification.
+    setItems((prev) => prev.map((item) => (item.id === notification.id ? { ...item, is_read: true } : item)));
+    setDetailModalItem((prev) => (prev && prev.id === notification.id ? { ...prev, is_read: true } : prev));
+
+    try {
+      await notificationService.markAsRead(notification.id, true);
+    } catch (error) {
+      console.error('Failed to mark notification as read:', error);
+    }
+  };
+
+  const handleMarkAllAsRead = async () => {
+    const currentUserId = user?.id ?? items[0]?.user_id;
+    if (!currentUserId) return;
+
+    // Optimistic update so UI changes immediately.
+    const previousItems = items;
+    setItems((prev) => prev.map((item) => ({ ...item, is_read: true })));
+    setDetailModalItem((prev) => (prev ? { ...prev, is_read: true } : prev));
+
+    try {
+      await notificationService.markAllAsRead(currentUserId);
+      await loadNotifications();
+    } catch (error) {
+      setItems(previousItems);
+      console.error('Failed to mark all notifications as read:', error);
+    }
+  };
+
+  const handleDeleteAll = async () => {
+    if (!user?.id || items.length === 0) return;
+    try {
+      const allIds = items.map((item) => item.id);
+      await notificationService.deleteMany(allIds, user.id);
+      setItems([]);
+      setDetailModalItem(null);
+    } catch (error) {
+      console.error('Failed to delete all notifications:', error);
+    }
+  };
+
+  return (
+    <header className="topbar">
+      <div className="topbar-left">
+        <h1 className="topbar-title">Project Hub Workspace</h1>
+      </div>
+      <div className="topbar-actions">
+        <div className="notification-shell">
+          <button
+            type="button"
+            className={`notification-button${isNotificationOpen ? ' active' : ''}${displayCount > 0 ? ' has-unread' : ' is-empty'}`}
+            onClick={() => void handleOpenNotifications()}
+            aria-label="Open notifications"
+          >
+            <i className="bi bi-bell-fill bell" aria-hidden="true" />
+            {displayCount > 0 && <span className="badge">{displayCount}</span>}
+          </button>
+          {isNotificationOpen && (
+            <div className="notification-popover">
+              <div className="notification-popover__header">
+                <p className="notification-title">Notifications</p>
+                <div className="notification-popover__actions">
+                  <button type="button" className="btn-link" onClick={() => void handleMarkAllAsRead()}>
+                    Đọc tất cả
+                  </button>
+                  <button type="button" className="btn-link danger" onClick={() => void handleDeleteAll()} disabled={items.length === 0}>
+                    Xóa tất cả
+                  </button>
+                </div>
+              </div>
+
+              {loading ? (
+                <p className="notification-empty">Đang tải...</p>
+              ) : items.length === 0 ? (
+                <p className="notification-empty">Chưa có thông báo.</p>
+              ) : (
+                <div className="notification-popover__list">
+                  {items.map((item) => (
+                    <article
+                      key={item.id}
+                      className={`notification-row${item.is_read ? '' : ' unread'}${detailModalItem?.id === item.id ? ' active' : ''}`}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => void handleOpenDetail(item)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault();
+                          void handleOpenDetail(item);
+                        }
+                      }}
+                    >
+                      <button type="button" className="notification-row__content">
+                        <strong>{item.title}</strong>
+                        <span>{new Date(item.created_at).toLocaleString()}</span>
+                      </button>
+                      {!item.is_read && <span className="notification-unread-dot" aria-hidden="true" />}
+                    </article>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+        <button type="button" className="btn btn-primary">Create</button>
+        <button
+          type="button"
+          className="avatar-button"
+          onClick={() => {
+            setIsAvatarMenuOpen((prev) => !prev);
+            setIsNotificationOpen(false);
+          }}
+        >
+          {user?.avatar_url ? <img src={user.avatar_url} alt={user?.full_name} /> : <span>{initials}</span>}
+        </button>
+        {isAvatarMenuOpen && (
+          <div className="dropdown-menu">
+            <button type="button">Profile</button>
+            <button type="button" onClick={() => void logout()}>
+              Logout
+            </button>
+          </div>
+        )}
+      </div>
+      {detailModalItem && (
+        <div className="modal-overlay" onClick={() => setDetailModalItem(null)}>
+          <div className="notification-modal" onClick={(event) => event.stopPropagation()}>
+            <div className="notification-modal__header">
+              <h3>{detailModalItem.title}</h3>
+              <button type="button" className="icon-button" onClick={() => setDetailModalItem(null)} aria-label="Close modal">
+                <i className="bi bi-x-lg" aria-hidden="true" />
+              </button>
+            </div>
+            <p className="notification-modal__meta">{new Date(detailModalItem.created_at).toLocaleString()}</p>
+            <p className="notification-modal__content">{detailModalItem.content}</p>
+          </div>
+        </div>
+      )}
+    </header>
+  );
+};

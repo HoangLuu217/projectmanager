@@ -6,6 +6,7 @@ import {
   NotificationType,
 } from "../models/notification.model";
 import { User } from "../models/user.model";
+import { emitNotificationCreated } from "../socket/notification.socket";
 
 type CreateNotificationInput = {
   userEmail: string;
@@ -84,6 +85,38 @@ class NotificationService {
     };
   }
 
+  async deleteByIdAndUserId(id: number, userId: number) {
+    const result = await this.notificationRepo
+      .createQueryBuilder()
+      .delete()
+      .from(Notification)
+      .where("id = :id", { id })
+      .andWhere("user_id = :userId", { userId })
+      .execute();
+
+    return {
+      affected: result.affected ?? 0,
+    };
+  }
+
+  async deleteManyByIdsAndUserId(ids: number[], userId: number) {
+    if (!ids.length) {
+      return { affected: 0 };
+    }
+
+    const result = await this.notificationRepo
+      .createQueryBuilder()
+      .delete()
+      .from(Notification)
+      .where("id IN (:...ids)", { ids })
+      .andWhere("user_id = :userId", { userId })
+      .execute();
+
+    return {
+      affected: result.affected ?? 0,
+    };
+  }
+
   async createNotification(input: CreateNotificationDbInput) {
     const notification = this.notificationRepo.create({
       user_id: input.userId,
@@ -95,7 +128,9 @@ class NotificationService {
       ref_table: input.refTable ?? null,
     });
 
-    return this.notificationRepo.save(notification);
+    const saved = await this.notificationRepo.save(notification);
+    emitNotificationCreated(saved);
+    return saved;
   }
 
   async sendAndSaveByUserId(input: SendAndSaveByUserIdInput) {
@@ -118,6 +153,7 @@ class NotificationService {
     });
 
     const saved = await this.notificationRepo.save(notification);
+    emitNotificationCreated(saved);
 
     const from =
       process.env.MAIL_FROM || process.env.SMTP_USER || "no-reply@example.com";
@@ -221,6 +257,7 @@ class NotificationService {
     });
 
     const saved = await this.notificationRepo.save(notification);
+    emitNotificationCreated(saved);
 
     const from =
       process.env.MAIL_FROM || process.env.SMTP_USER || "no-reply@example.com";
