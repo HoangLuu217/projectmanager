@@ -1,18 +1,27 @@
-import { axiosInstance } from '../api/axiosInstance';
-
-export type Sprint = {
-  id: number;
-  project_id: number;
-  name: string;
-  goal: string;
-  start_date: string;
-  end_date: string;
-  status: 'PLANNING' | 'ACTIVE' | 'COMPLETED';
-};
+import api from '../api/axiosInstance';
 
 export const sprintService = {
-  async getAll(): Promise<Sprint[]> {
-    const res = await axiosInstance.get('/sprints');
-    return res.data;
+  getByProject(projectId: number) {
+    return api.get(`/sprints/project/${projectId}`);
+  },
+
+  create(data: any) {
+    return api.post('/sprints', data);
+  },
+
+  update(id: number, data: any) {
+    return api.put(`/sprints/${id}`, data);
+  },
+
+  start(id: number) {
+    return api.patch(`/sprints/${id}/start`);
+  },
+
+  complete(id: number) {
+    return api.patch(`/sprints/${id}/complete`);
+  },
+
+  delete(id: number) {
+    return api.delete(`/sprints/${id}`);
   },
 };

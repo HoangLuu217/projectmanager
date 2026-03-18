@@ -11,17 +11,17 @@ export default function SprintList({ projectId, onSelect }: any) {
   }, [projectId]);
 
   return (
-    <div className="bg-white rounded-2xl p-4 shadow">
-      <h2 className="text-lg font-semibold mb-3">Sprint</h2>
+    <div className="bg-white p-4 rounded-2xl shadow w-64">
+      <h2 className="font-bold mb-3">Sprints</h2>
 
       {sprints.map((s) => (
         <div
           key={s.id}
           onClick={() => onSelect(s)}
-          className="p-3 border rounded-xl mb-2 cursor-pointer hover:bg-gray-50"
+          className="p-2 border rounded mb-2 cursor-pointer hover:bg-gray-100"
         >
-          <div className="font-medium">{s.name}</div>
-          <div className="text-sm text-gray-500">{s.status}</div>
+          <div>{s.name}</div>
+          <div className="text-xs text-gray-500">{s.status}</div>
         </div>
       ))}
     </div>

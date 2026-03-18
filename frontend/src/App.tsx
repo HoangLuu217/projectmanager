@@ -9,6 +9,7 @@ import { Login } from './pages/Login';
 import { OAuthCallback } from './pages/OAuthCallback';
 import { ProtectedRoute } from './auth/ProtectedRoute';
 import { AppLayout } from './components/layout/AppLayout';
+import SprintPage from './pages/SprintPage';
 
 function App() {
   return (
@@ -39,6 +40,9 @@ function App() {
         <Route
           path="/projects/:id/join-requests"
           element={<ProjectJoinRequestsPage />}
+        />
+        <Route path="/projects/:id/sprints" 
+        element={<SprintPage />} 
         />
         <Route
           path="/profile"

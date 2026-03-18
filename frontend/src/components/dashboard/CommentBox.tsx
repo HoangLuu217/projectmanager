@@ -13,8 +13,17 @@ export default function CommentBox({ taskId }: any) {
   const handleSend = async () => {
     if (!content.trim()) return;
 
-    await commentService.create({ taskId, content });
+    await commentService.create({
+      task_id: taskId,
+      content,
+    });
+
     setContent('');
+    fetchComments();
+  };
+
+  const handleDelete = async (id: number) => {
+    await commentService.delete(id);
     fetchComments();
   };
 
@@ -23,13 +32,14 @@ export default function CommentBox({ taskId }: any) {
   }, [taskId]);
 
   return (
-    <div className="bg-white rounded-2xl shadow p-4 flex flex-col h-full">
-      <h3 className="font-semibold mb-3">Comments</h3>
+    <div className="bg-white p-4 rounded-2xl shadow w-80 flex flex-col">
+      <h3 className="font-semibold mb-2">Comments</h3>
 
-      <div className="flex-1 overflow-y-auto space-y-2 mb-3">
+      <div className="flex-1 overflow-y-auto space-y-2 mb-2">
         {comments.map((c) => (
-          <div key={c.id} className="bg-gray-50 p-2 rounded-lg text-sm">
-            {c.content}
+          <div key={c.id} className="bg-gray-100 p-2 rounded flex justify-between">
+            <span>{c.content}</span>
+            <button onClick={() => handleDelete(c.id)}>❌</button>
           </div>
         ))}
       </div>
@@ -38,13 +48,9 @@ export default function CommentBox({ taskId }: any) {
         <input
           value={content}
           onChange={(e) => setContent(e.target.value)}
-          className="flex-1 border rounded-xl px-3 py-2"
-          placeholder="Write comment..."
+          className="border flex-1 px-2 py-1 rounded"
         />
-        <button
-          onClick={handleSend}
-          className="bg-blue-500 hover:bg-blue-600 text-white px-4 rounded-xl"
-        >
+        <button onClick={handleSend} className="bg-blue-500 text-white px-3 rounded">
           Send
         </button>
       </div>

@@ -1,40 +1,52 @@
-import { useState } from 'react';
-import SprintTable from '../components/sprint/SprintTable';
-import TaskBoard from '../components/task/TaskBoard';
-import CommentBox from '../components/comment/CommentBox';
+import { useEffect, useState } from 'react';
+import { sprintService } from '../services/sprint.service';
+import SprintSidebar from '../components/dashboard/SprintSidebar';
+import TaskBoard from '../components/dashboard/TaskBoard';
+import { useParams } from 'react-router-dom';
+
+type Sprint = {
+  id: number;
+  name: string;
+};
 
 export default function SprintPage() {
-  const [sprint, setSprint] = useState<any>(null);
-  const [task, setTask] = useState<any>(null);
+  const { id } = useParams();
+  const projectId = Number(id);
 
-  const projectId = 1;
+  const [sprints, setSprints] = useState<Sprint[]>([]);
+  const [selectedSprint, setSelectedSprint] = useState<Sprint | null>(null);
+
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const res = await sprintService.getByProject(projectId);
+        const data = res.data || [];
+
+        setSprints(data);
+        setSelectedSprint(data[0] || null);
+      } catch (err) {
+        console.error('Load sprint error:', err);
+      }
+    };
+
+    if (projectId) load();
+  }, [projectId]);
 
   return (
-    <div className="p-6 space-y-6">
-      {/* Sprint Table */}
-      <SprintTable
-        projectId={projectId}
-        onSelect={(s: any) => {
-          setSprint(s);
-          setTask(null);
-        }}
+    <div style={{ display: 'flex', height: '100%' }}>
+      <SprintSidebar
+        sprints={sprints}
+        selectedSprint={selectedSprint}
+        onSelect={setSelectedSprint}
       />
 
-      {/* Board + Comment */}
-      {sprint && (
-        <div className="grid grid-cols-4 gap-4">
-          <div className="col-span-3">
-            <TaskBoard
-              sprintId={sprint.id}
-              onSelectTask={setTask}
-            />
-          </div>
-
-          <div>
-            {task && <CommentBox taskId={task.id} />}
-          </div>
-        </div>
-      )}
+      <div style={{ flex: 1, padding: 16 }}>
+        {!selectedSprint ? (
+          <p>No sprint found</p>
+        ) : (
+          <TaskBoard sprintId={selectedSprint.id} />
+        )}
+      </div>
     </div>
   );
 }
