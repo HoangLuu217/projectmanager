@@ -8,11 +8,21 @@ export class GitlabController {
     async saveConfig(req: Request, res: Response): Promise<Response> {
     try{
         const projectID = Number(req.params.projectId);
-      const {gitlab_repo_url, access_token,repo_id} = (req.body ?? {}) as any;
+      const {gitlab_repo_url, access_token, repo_id, token_expires_at} = (req.body ?? {}) as any;
         // Validate input
         if (!gitlab_repo_url || !access_token || !repo_id) {
             return res.status(400).json({ message: 'bắt buộc có gitlab_repo_url, access_token và repo_id ' });
         }
+
+        let parsedTokenExpiresAt: Date | null = null;
+        if (token_expires_at !== undefined && token_expires_at !== null && token_expires_at !== '') {
+          const candidate = new Date(token_expires_at);
+          if (Number.isNaN(candidate.getTime())) {
+            return res.status(400).json({ message: 'token_expires_at không hợp lệ (ISO date)' });
+          }
+          parsedTokenExpiresAt = candidate;
+        }
+
         const repo =AppDataSource.getRepository(GitlabConfig);
         let config = await repo.findOneBy({project_id: projectID});
         if (config) {
@@ -20,6 +30,7 @@ export class GitlabController {
             config.gitlab_repo_url = gitlab_repo_url;
             config.access_token = access_token;
             config.repo_id = repo_id;
+            config.token_expires_at = parsedTokenExpiresAt;
             await repo.save(config);
             return res.status(200).json({ message: 'Cập nhật config GitLab thành công' });
         }
@@ -28,7 +39,8 @@ export class GitlabController {
             project_id: projectID,
             gitlab_repo_url,
             access_token,
-            repo_id
+            repo_id,
+            token_expires_at: parsedTokenExpiresAt,
         });
         await repo.save(config);
         return res.status(201).json({ message: 'Lưu config GitLab thành công' });

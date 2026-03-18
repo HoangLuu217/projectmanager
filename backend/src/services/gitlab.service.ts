@@ -26,6 +26,20 @@ const gitlabApiBaseUrl =
      email: string;
      avatar_url: string | null;
  };
+
+type CreateGitlabProjectPayload = {
+	name: string;
+	description?: string;
+	visibility?: 'private' | 'internal' | 'public';
+	initialize_with_readme?: boolean;
+};
+
+type CreateGitlabProjectResponse = {
+	id: number;
+	web_url: string;
+	name: string;
+	description: string | null;
+};
  
  class GitlabService {
      private readonly baseUrl = process.env.GITLAB_BASE_URL ?? 'https://gitlab.com';
@@ -55,17 +69,17 @@ const gitlabApiBaseUrl =
          return redirectUri;
      }
  
-     getAuthorizationUrl(state?: string): string {
-         const authorizeUrl = new URL('/oauth/authorize', this.baseUrl);
-         authorizeUrl.searchParams.set('client_id', this.clientId);
-         authorizeUrl.searchParams.set('redirect_uri', this.redirectUri);
-         authorizeUrl.searchParams.set('response_type', 'code');
-         authorizeUrl.searchParams.set('scope', 'read_user read_api');
-         if (state) {
-             authorizeUrl.searchParams.set('state', state);
-         }
-         return authorizeUrl.toString();
-     }
+	getAuthorizationUrl(state?: string): string {
+		const authorizeUrl = new URL('/oauth/authorize', this.baseUrl);
+		authorizeUrl.searchParams.set('client_id', this.clientId);
+		authorizeUrl.searchParams.set('redirect_uri', this.redirectUri);
+		authorizeUrl.searchParams.set('response_type', 'code');
+		authorizeUrl.searchParams.set('scope', 'read_user api');
+		if (state) {
+			authorizeUrl.searchParams.set('state', state);
+		}
+		return authorizeUrl.toString();
+	}
  
      async exchangeCodeForToken(code: string): Promise<GitlabTokenResponse> {
          const tokenUrl = new URL('/oauth/token', this.baseUrl).toString();
@@ -91,6 +105,21 @@ const gitlabApiBaseUrl =
  
          return response.data;
      }
+
+	async createProject(
+		accessToken: string,
+		payload: CreateGitlabProjectPayload,
+	): Promise<CreateGitlabProjectResponse> {
+		const response = await axios.post<CreateGitlabProjectResponse>(
+			`${this.apiBaseUrl}/projects`,
+			payload,
+			{
+				headers: { Authorization: `Bearer ${accessToken}` },
+			},
+		);
+
+		return response.data;
+	}
  }
  
  export const gitlabService = new GitlabService();
@@ -101,69 +130,6 @@ const roleAccessLevelMap: Record<ProjectRole, number> = {
 	[ProjectRole.MENTOR]: 40,
 	[ProjectRole.OWNER]: 50,
 };
-
-export async function syncProjectEvents(
-  projectId: number,
-  options?: { perPage?: number; page?: number }
-): Promise<number> {
-  const config = await getConfig(projectId);
-  const perPage = options?.perPage && options.perPage > 0 ? options.perPage : 100;
-  const page = options?.page && options.page > 0 ? options.page : 1;
-
-  const { data } = await axios.get(
-    `${gitlabApiBaseUrl}/projects/${config.repo_id}/events`,
-    {
-      headers: { "PRIVATE-TOKEN": config.access_token },
-      params: { per_page: perPage, page },
-    }
-  );
-
-  const repo = AppDataSource.getRepository(ProjectActivity);
-  let saved = 0;
-
-  for (const item of data ?? []) {
-    // GitLab returns numeric id; store as string to avoid JS bigint issues
-    const gitlabEventId = String(item.id);
-    const exists = await repo.findOne({
-      where: { project_id: projectId, source: "GITLAB" as any, gitlab_event_id: gitlabEventId as any },
-    });
-    if (exists) {
-      continue;
-    }
-
-    await repo.save(
-      repo.create({
-        project_id: projectId,
-        user_id: null,
-        source: "GITLAB",
-        gitlab_event_id: gitlabEventId,
-        gitlab_action_name: item.action_name ?? null,
-        gitlab_target_type: item.target_type ?? null,
-        gitlab_target_id: item.target_id != null ? String(item.target_id) : null,
-        gitlab_author_id: item.author?.id != null ? String(item.author.id) : null,
-        gitlab_created_at: item.created_at ? new Date(item.created_at) : null,
-        gitlab_payload: item,
-        // map into existing activity columns for UI compatibility
-        type: "GITLAB_EVENT",
-        entity_type: item.target_type ?? "GITLAB",
-        entity_id: item.target_id != null ? String(item.target_id) : gitlabEventId,
-        description: item.action_name ?? null,
-      })
-    );
-    saved++;
-  }
-
-  return saved;
-}
-
-export async function getProjectEvents(projectId: number) {
-  // ensure configured
-  await getConfig(projectId);
-  return AppDataSource.getRepository(ProjectActivity).find({
-    where: { project_id: projectId, source: "GITLAB" as any },
-    order: { gitlab_created_at: "DESC" as any, created_at: "DESC" },
-  });
-}
 
 export async function addProjectMember(
 	gitlabProjectId: string,
@@ -189,13 +155,6 @@ export async function addProjectMember(
 			},
 		);
 
-		console.info('[gitlab] Added project member', {
-			gitlabProjectId,
-			gitlabUserId,
-			accessLevel,
-			status: response.status,
-		});
-
 		return response.data;
 	} catch (error: any) {
 		console.error('[gitlab] Failed to add project member', {
@@ -216,6 +175,13 @@ async function getConfig(projectId: number): Promise<GitlabConfig> {
 	if (!config) {
 		throw new Error(`Không tìm thấy GitLab config cho project ${projectId}`);
 	}
+
+	if (config.token_expires_at && config.token_expires_at.getTime() <= Date.now()) {
+		throw new Error(
+			`Project Access Token đã hết hạn cho project ${projectId}. Vui lòng cập nhật token mới trong cấu hình GitLab.`,
+		);
+	}
+
 	return config;
 }
 
@@ -311,6 +277,69 @@ export async function syncAll(projectId: number) {
 	const repo = AppDataSource.getRepository(GitlabConfig);
 	await repo.update({ project_id: projectId }, { last_synced_at: new Date() });
 	return { commits, mrs, pipelines };
+}
+
+export async function syncProjectEvents(
+  projectId: number,
+  options?: { perPage?: number; page?: number }
+): Promise<number> {
+  const config = await getConfig(projectId);
+  const perPage = options?.perPage && options.perPage > 0 ? options.perPage : 100;
+  const page = options?.page && options.page > 0 ? options.page : 1;
+
+  const { data } = await axios.get(
+    `${gitlabApiBaseUrl}/projects/${config.repo_id}/events`,
+    {
+      headers: { "PRIVATE-TOKEN": config.access_token },
+      params: { per_page: perPage, page },
+    }
+  );
+
+  const repo = AppDataSource.getRepository(ProjectActivity);
+  let saved = 0;
+
+  for (const item of data ?? []) {
+    // GitLab returns numeric id; store as string to avoid JS bigint issues
+    const gitlabEventId = String(item.id);
+    const exists = await repo.findOne({
+      where: { project_id: projectId, source: "GITLAB" as any, gitlab_event_id: gitlabEventId as any },
+    });
+    if (exists) {
+      continue;
+    }
+
+    await repo.save(
+      repo.create({
+        project_id: projectId,
+        user_id: null,
+        source: "GITLAB",
+        gitlab_event_id: gitlabEventId,
+        gitlab_action_name: item.action_name ?? null,
+        gitlab_target_type: item.target_type ?? null,
+        gitlab_target_id: item.target_id != null ? String(item.target_id) : null,
+        gitlab_author_id: item.author?.id != null ? String(item.author.id) : null,
+        gitlab_created_at: item.created_at ? new Date(item.created_at) : null,
+        gitlab_payload: item,
+        // map into existing activity columns for UI compatibility
+        type: "GITLAB_EVENT",
+        entity_type: item.target_type ?? "GITLAB",
+        entity_id: item.target_id != null ? String(item.target_id) : gitlabEventId,
+        description: item.action_name ?? null,
+      })
+    );
+    saved++;
+  }
+
+  return saved;
+}
+
+export async function getProjectEvents(projectId: number) {
+  // ensure configured
+  await getConfig(projectId);
+  return AppDataSource.getRepository(ProjectActivity).find({
+    where: { project_id: projectId, source: "GITLAB" as any },
+    order: { gitlab_created_at: "DESC" as any, created_at: "DESC" },
+  });
 }
 
 export async function getCommits(projectId: number) {

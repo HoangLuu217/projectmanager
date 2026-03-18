@@ -10,6 +10,14 @@ export interface CreateProjectDto {
   visibility?: ProjectVisibility; // will default to INTERNAL if omitted
 }
 
+export interface CreateGitlabProjectDto {
+  name: string;
+  description?: string;
+  status?: ProjectStatus;
+  visibility?: "private" | "internal" | "public";
+  initialize_with_readme?: boolean;
+}
+
 export interface UpdateProjectDto {
   name?: string;
   description?: string;

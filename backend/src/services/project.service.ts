@@ -3,9 +3,13 @@ import { Project, ProjectStatus, ProjectVisibility } from "../models/project.mod
 import { ProjectMember, ProjectRole } from "../models/project-member.model";
 import { ProjectMemberPermission, ProjectPermission } from "../models/project-member-permission.model";
 import { ProjectActivity } from "../models/project-activity.model";
+import { GitlabConfig } from "../models/gitlab-config.model";
+import { AuthProvider, UserProvider } from "../models/user-provider.model";
 import { User } from "../models/user.model";
+import { gitlabService } from "./gitlab.service";
 import {
   CreateProjectDto,
+  CreateGitlabProjectDto,
   UpdateProjectDto,
   AddProjectMemberDto,
   UpdateProjectMemberRoleDto,
@@ -19,6 +23,8 @@ export class ProjectService {
   private projectMemberRepo = AppDataSource.getRepository(ProjectMember);
   private projectMemberPermissionRepo = AppDataSource.getRepository(ProjectMemberPermission);
   private projectActivityRepo = AppDataSource.getRepository(ProjectActivity);
+  private gitlabConfigRepo = AppDataSource.getRepository(GitlabConfig);
+  private userProviderRepo = AppDataSource.getRepository(UserProvider);
   private userRepo = AppDataSource.getRepository(User);
 
   // ------------------- PROJECTS -------------------
@@ -43,6 +49,55 @@ export class ProjectService {
     await this.assignDefaultPermissions(ownerMember);
 
     return savedProject;
+  }
+
+  async createGitlabProject(userId: number, data: CreateGitlabProjectDto) {
+    const provider = await this.userProviderRepo.findOne({
+      where: {
+        user_id: userId,
+        provider: AuthProvider.GITLAB,
+      },
+    });
+
+    if (!provider?.access_token) {
+      throw new Error("GitLab account is not connected or token is missing");
+    }
+
+    const gitlabProject = await gitlabService.createProject(provider.access_token, {
+      name: data.name,
+      description: data.description,
+      visibility: data.visibility,
+      initialize_with_readme: data.initialize_with_readme,
+    });
+
+    const localProject = await this.createProject(userId, {
+      name: data.name,
+      description: data.description,
+      status: data.status,
+    });
+
+    localProject.gitlabProjectId = String(gitlabProject.id);
+    localProject.gitlabProjectUrl = gitlabProject.web_url;
+    await this.projectRepo.save(localProject);
+
+    let config = await this.gitlabConfigRepo.findOneBy({ project_id: localProject.id });
+    if (!config) {
+      config = this.gitlabConfigRepo.create({
+        project_id: localProject.id,
+        gitlab_repo_url: gitlabProject.web_url,
+        access_token: provider.access_token,
+        token_expires_at: null,
+        repo_id: String(gitlabProject.id),
+      });
+    } else {
+      config.gitlab_repo_url = gitlabProject.web_url;
+      config.access_token = provider.access_token;
+      config.token_expires_at = null;
+      config.repo_id = String(gitlabProject.id);
+    }
+    await this.gitlabConfigRepo.save(config);
+
+    return localProject;
   }
 
   async getAllProjects(userId?: number) {
