@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import type { AxiosError } from 'axios';
-import { AppLayout } from '../components/layout/AppLayout';
 import { projectService, type ProjectMember } from '../services/project.service';
 import { userService, type UserInfo } from '../services/user.service';
 import {
@@ -269,7 +268,7 @@ export const TeamDetailPage = () => {
   }
 
   return (
-    <AppLayout user={user}>
+    <>
       <section className="dashboard-section">
         <div className="section-header">
           <h2>{team?.name ?? `Team #${parsedTeamId}`}</h2>
@@ -483,6 +482,6 @@ export const TeamDetailPage = () => {
           </div>
         )}
       </section>
-    </AppLayout>
+    </>
   );
 };

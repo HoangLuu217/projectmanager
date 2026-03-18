@@ -1,4 +1,4 @@
-﻿import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes } from 'react-router-dom';
 import { AuthCallback } from './pages/AuthCallback';
 import { HomePage } from './pages/HomePage';
 import { ProjectsPage } from './pages/ProjectsPage';
@@ -10,6 +10,7 @@ import { TeamDetailPage } from './pages/TeamDetailPage';
 import { Login } from './pages/Login';
 import { OAuthCallback } from './pages/OAuthCallback';
 import { ProtectedRoute } from './auth/ProtectedRoute';
+import { AppLayout } from './components/layout/AppLayout';
 
 function App() {
   return (
@@ -19,61 +20,21 @@ function App() {
       <Route path="/auth/callback" element={<AuthCallback />} />
       <Route path="/oauth-callback" element={<OAuthCallback />} />
       <Route
-        path="/home"
         element={
           <ProtectedRoute>
-            <HomePage />
+            <AppLayout />
           </ProtectedRoute>
         }
-      />
-      <Route
-        path="/projects"
-        element={
-          <ProtectedRoute>
-            <ProjectsPage />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/my-projects"
-        element={
-          <ProtectedRoute>
-            <MyProjectsPage />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/projects/:id/join-requests"
-        element={
-          <ProtectedRoute>
-            <ProjectJoinRequestsPage />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/projects/:projectId/teams"
-        element={
-          <ProtectedRoute>
-            <TeamListPage />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/projects/:projectId/teams/:teamId"
-        element={
-          <ProtectedRoute>
-            <TeamDetailPage />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/profile"
-        element={
-          <ProtectedRoute>
-            <ProfilePage />
-          </ProtectedRoute>
-        }
-      />
+      >
+        <Route path="/home" element={<HomePage />} />
+        <Route path="/projects" element={<ProjectsPage />} />
+        <Route path="/my-projects" element={<MyProjectsPage />} />
+        <Route path="/projects/:id/join-requests" element={<ProjectJoinRequestsPage />} />
+        <Route path="/projects/:projectId/teams" element={<TeamListPage />} />
+        <Route path="/projects/:projectId/teams/:teamId" element={<TeamDetailPage />} />
+        <Route path="/profile" element={<ProfilePage />} />
+      </Route>
+      <Route path="*" element={<Navigate to="/home" replace />} />
     </Routes>
   );
 }

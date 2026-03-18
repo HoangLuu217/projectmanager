@@ -4,6 +4,8 @@ import cors from 'cors';
 import helmet from 'helmet';
 import * as dotenv from 'dotenv';
 import * as path from 'path';
+import { createServer } from 'http';
+import { Server } from 'socket.io';
 
 import { AppDataSource } from './config/database';
 import authRoutes from './routes/auth.routes';
@@ -16,17 +18,19 @@ import taskRoutes from './routes/task.routes';
 import teamRoutes from './routes/team.routes';
 import gitlabRoutes from './routes/gitlab.routes';
 import notificationRoutes from './routes/notification.routes';
+import { initNotificationSocket } from './socket/notification.socket';
 dotenv.config();
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const httpServer = createServer(app);
 
 /* ================= MIDDLEWARE ================= */
 
 app.use(cors({
   origin: process.env.FRONTEND_URL || 'http://localhost:5173',
   credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
 }));
 app.use(helmet({
@@ -78,7 +82,16 @@ app.get('/health', (_, res) => res.json({ status: 'ok' }));
 AppDataSource.initialize()
   .then(() => {
     console.log('✅ Kết nối PostgreSQL thành công');
-    app.listen(PORT, () => {
+
+    const io = new Server(httpServer, {
+      cors: {
+        origin: process.env.FRONTEND_URL || 'http://localhost:5173',
+        credentials: true,
+      },
+    });
+    initNotificationSocket(io);
+
+    httpServer.listen(PORT, () => {
       console.log(`🚀 Server chạy tại http://localhost:${PORT}`);
     });
   })

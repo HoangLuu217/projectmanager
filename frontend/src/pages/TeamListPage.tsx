@@ -1,14 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { AppLayout } from '../components/layout/AppLayout';
-import { userService, type UserInfo } from '../services/user.service';
+import { userService } from '../services/user.service';
 import { teamService, type Team } from '../services/team.service';
 
 export const TeamListPage = () => {
   const { projectId } = useParams();
   const parsedProjectId = Number(projectId);
 
-  const [user, setUser] = useState<UserInfo | null>(null);
   const [teams, setTeams] = useState<Team[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -28,12 +26,8 @@ export const TeamListPage = () => {
       setLoading(true);
       setError(null);
 
-      const [currentUser, teamList] = await Promise.all([
-        userService.getCurrentUser(),
-        teamService.getTeamsByProject(parsedProjectId),
-      ]);
-
-      setUser(currentUser);
+      await userService.getCurrentUser();
+      const teamList = await teamService.getTeamsByProject(parsedProjectId);
       setTeams(teamList);
     } catch (err) {
       console.error('Failed to load team list:', err);
@@ -63,7 +57,7 @@ export const TeamListPage = () => {
   }
 
   return (
-    <AppLayout user={user}>
+    <>
       <section className="dashboard-section">
         <div className="section-header">
           <h2>Team List</h2>
@@ -92,6 +86,6 @@ export const TeamListPage = () => {
           </div>
         )}
       </section>
-    </AppLayout>
+    </>
   );
 };

@@ -1,11 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AppLayout } from '../components/layout/AppLayout';
-import { userService, type UserInfo } from '../services/user.service';
+import { userService } from '../services/user.service';
 import { projectService, type Project, ProjectVisibility } from '../services/project.service';
 
 export const ProjectsPage = () => {
-  const [user, setUser] = useState<UserInfo | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -18,8 +16,7 @@ export const ProjectsPage = () => {
     try {
       setLoading(true);
       setError(null);
-      const currentUser = await userService.getCurrentUser();
-      setUser(currentUser);
+      await userService.getCurrentUser();
 
       const allProjects = await projectService.getProjects();
       setProjects(allProjects);
@@ -70,7 +67,7 @@ export const ProjectsPage = () => {
   }
 
   return (
-    <AppLayout user={user} notifications={0}>
+    <>
       <section className="dashboard-section">
         <div className="section-header">
           <h2>All Projects</h2>
@@ -104,6 +101,6 @@ export const ProjectsPage = () => {
           </div>
         )}
       </section>
-    </AppLayout>
+    </>
   );
 };
