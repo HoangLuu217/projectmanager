@@ -423,6 +423,100 @@ body::before {
   border: 1px solid var(--line);
 }
 
+.team-tabs {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.team-tab {
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 10px;
+  padding: 8px 14px;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.team-tab.active {
+  background: rgba(15, 118, 110, 0.12);
+  color: var(--accent-strong);
+  border-color: rgba(15, 118, 110, 0.28);
+}
+
+.panel-card {
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 18px;
+  box-shadow: var(--shadow);
+}
+
+.panel-title {
+  font-family: 'Space Grotesk', sans-serif;
+  margin-bottom: 12px;
+}
+
+.simple-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.simple-table th,
+.simple-table td {
+  text-align: left;
+  padding: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.simple-table th {
+  color: var(--muted);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.task-chart {
+  display: grid;
+  gap: 10px;
+}
+
+.task-chart-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) minmax(180px, 3fr) 50px;
+  gap: 10px;
+  align-items: center;
+}
+
+.task-chart-label {
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.task-chart-track {
+  background: #f1f5f9;
+  height: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.task-chart-bar {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), var(--glow));
+  border-radius: 999px;
+}
+
+.task-chart-value {
+  text-align: right;
+  font-weight: 600;
+}
+
+.stats-grid--five {
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+}
+
 .label {
   font-size: 12px;
   text-transform: uppercase;

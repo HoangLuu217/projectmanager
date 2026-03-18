@@ -6,9 +6,10 @@ import { TopBar } from './TopBar';
 type AppLayoutProps = {
   children: ReactNode;
   user?: UserInfo | null;
+  notifications?: number;
 };
 
-export const AppLayout = ({ children, user}: AppLayoutProps) => {
+export const AppLayout = ({ children, user }: AppLayoutProps) => {
   return (
     <div className="app-layout">
       <Sidebar />

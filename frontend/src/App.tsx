@@ -5,6 +5,8 @@ import { ProjectsPage } from './pages/ProjectsPage';
 import { MyProjectsPage } from './pages/MyProjectsPage';
 import { ProjectJoinRequestsPage } from './pages/ProjectJoinRequestsPage';
 import { ProfilePage } from './pages/ProfilePage';
+import { TeamListPage } from './pages/TeamListPage';
+import { TeamDetailPage } from './pages/TeamDetailPage';
 import { Login } from './pages/Login';
 import { OAuthCallback } from './pages/OAuthCallback';
 import { ProtectedRoute } from './auth/ProtectedRoute';
@@ -45,6 +47,22 @@ function App() {
         element={
           <ProtectedRoute>
             <ProjectJoinRequestsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/projects/:projectId/teams"
+        element={
+          <ProtectedRoute>
+            <TeamListPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/projects/:projectId/teams/:teamId"
+        element={
+          <ProtectedRoute>
+            <TeamDetailPage />
           </ProtectedRoute>
         }
       />

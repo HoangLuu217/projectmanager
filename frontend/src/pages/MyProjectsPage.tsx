@@ -110,6 +110,11 @@ export const MyProjectsPage = () => {
                     {getVisibilityBadge(project.visibility)}
                   </div>
                 </div>
+                <div className="project-actions">
+                  <Link className="btn btn-secondary" to={`/projects/${project.id}/teams`}>
+                    Teams
+                  </Link>
+                </div>
               </div>
             ))}
           </div>
