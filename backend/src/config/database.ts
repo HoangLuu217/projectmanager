@@ -3,7 +3,8 @@ import * as dotenv from 'dotenv';
 
 dotenv.config();
 
-const useUrl = !!process.env.DB_URL;
+const databaseUrl = process.env.DB_URL || process.env.DATABASE_URL;
+const useUrl = !!databaseUrl;
 const isDev = process.env.NODE_ENV === 'development';
 
 const isCompiled = __dirname.endsWith('dist') || __dirname.includes('dist');
@@ -19,7 +20,7 @@ const dbConfig: any = {
 };
 
 if (useUrl) {
-  dbConfig.url = process.env.DB_URL;
+  dbConfig.url = databaseUrl;
   dbConfig.ssl = { rejectUnauthorized: false };
 } else {
   dbConfig.host = process.env.DB_HOST || 'localhost';
