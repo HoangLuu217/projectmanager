@@ -3,19 +3,44 @@ import { useNavigate } from 'react-router-dom';
 import { userService, type UserInfo } from '../services/user.service';
 import { projectService, type Project, type ProjectMember } from '../services/project.service';
 import { notificationService, type NotificationItem } from '../services/notification.service';
+import { useAuth } from '../auth/AuthContext';
+import { connectNotificationSocket, onNotificationNew } from '../services/notification-socket.service';
+import { Modal } from '../components/ui/Modal';
 
 export const HomePage = () => {
   const navigate = useNavigate();
+  const { accessToken } = useAuth();
   const [user, setUser] = useState<UserInfo | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [membersByProject, setMembersByProject] = useState<Record<number, ProjectMember[]>>({});
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [modal, setModal] = useState<{ title: string; message: string } | null>(null);
 
   useEffect(() => {
     void loadDashboard();
   }, []);
+
+  useEffect(() => {
+    if (!user?.id || !accessToken) return;
+
+    connectNotificationSocket(accessToken);
+    const offNew = onNotificationNew((notification) => {
+      if (notification.user_id !== user.id) return;
+      setNotifications((prev) => {
+        const exists = prev.some((item) => item.id === notification.id);
+        if (exists) {
+          return prev.map((item) => (item.id === notification.id ? notification : item));
+        }
+        return [notification, ...prev];
+      });
+    });
+
+    return () => {
+      offNew();
+    };
+  }, [user?.id, accessToken]);
 
   const loadDashboard = async () => {
     try {
@@ -78,7 +103,10 @@ export const HomePage = () => {
 
     // If no ref_id, show alert
     if (!notification.ref_id) {
-      alert('This notification is missing reference data. Please ask the user to request again.');
+      setModal({
+        title: 'Missing data',
+        message: 'This notification is missing reference data. Please ask the user to request again.',
+      });
       return;
     }
 
@@ -86,7 +114,10 @@ export const HomePage = () => {
     const parts = notification.ref_id.split(':');
     if (parts.length !== 2) {
       console.error('Invalid ref_id format:', notification.ref_id);
-      alert('This notification format is outdated. Please ask the user to request again.');
+      setModal({
+        title: 'Invalid format',
+        message: 'This notification format is outdated. Please ask the user to request again.',
+      });
       return;
     }
 
@@ -116,6 +147,13 @@ export const HomePage = () => {
 
   return (
     <>
+      {modal && (
+        <Modal
+          title={modal.title}
+          message={modal.message}
+          onClose={() => setModal(null)}
+        />
+      )}
       <section className="hero-card">
         <div>
           <p className="eyebrow">Welcome back</p>
