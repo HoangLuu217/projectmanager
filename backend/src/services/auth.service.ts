@@ -173,23 +173,36 @@ class AuthService {
 			relations: ['user'],
 		});
 
-		let user: User;
+		let user: User | null;
 
 		if (!provider) {
-			// Chưa có provider Google này → tạo user mới + provider mới
+			// Chưa có provider Google này
 			const refreshToken = this.generateRefreshToken();
-			
-			user = this.userRepository.create({
-				email: providerEmail,
-				full_name: fullName,
-				avatar_url: avatarUrl ?? null,
-				role: UserRole.MEMBER,
-				is_active: true,
+
+			// Nếu user đã tồn tại theo email, dùng user hiện có
+			user = await this.userRepository.findOne({
+				where: { email: providerEmail },
+				relations: ['providers'],
 			});
 
-			user = await this.userRepository.save(user);
+			if (!user) {
+				user = this.userRepository.create({
+					email: providerEmail,
+					full_name: fullName,
+					avatar_url: avatarUrl ?? null,
+					role: UserRole.MEMBER,
+					is_active: true,
+				});
+				user = await this.userRepository.save(user);
+			} else {
+				// Update user info (nếu cần)
+				user.full_name = fullName;
+				user.avatar_url = avatarUrl ?? null;
+				user.is_active = true;
+				await this.userRepository.save(user);
+			}
 
-			// Tạo provider
+			// Tạo provider mới cho user hiện có
 			const newProvider = this.providerRepository.create({
 				user_id: user.id,
 				provider: AuthProvider.GOOGLE,
