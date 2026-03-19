@@ -19,8 +19,7 @@ function App() {
             <HomePage />
           </ProtectedRoute>
         }
-      />
-    </Routes>
+      />      <Route path="*" element={<Navigate to="/login" replace />} />    </Routes>
   );
 }
 
