@@ -34,6 +34,22 @@ export default function TaskBoard({ sprintId }: { sprintId: number }) {
     loadTasks();
   };
 
+  const handleUpdate = async (id: number) => {
+    const title = prompt('New title');
+    if (!title) return;
+
+    await taskService.update(id, { title });
+    loadTasks();
+  };
+
+  const handleMove = async (id: number) => {
+    const sprint_id = prompt('Move to sprint id?');
+    if (!sprint_id) return;
+
+    await taskService.moveToSprint(id, Number(sprint_id));
+    loadTasks();
+  };
+
   const handleDelete = async (id: number) => {
     await taskService.delete(id);
     loadTasks();
@@ -57,6 +73,7 @@ export default function TaskBoard({ sprintId }: { sprintId: number }) {
         <button onClick={handleCreate} className="btn btn-primary">
           Add
         </button>
+        
       </div>
 
       <div className="grid grid-cols-5 gap-4">
@@ -82,6 +99,19 @@ export default function TaskBoard({ sprintId }: { sprintId: number }) {
                     }}>
                       🗑
                     </button>
+                    <button onClick={(e) => {
+  e.stopPropagation();
+  handleUpdate(task.id);
+}}>
+✏️
+</button>
+
+<button onClick={(e) => {
+  e.stopPropagation();
+  handleMove(task.id);
+}}>
+📦
+</button>
 
                     {columns.map((c) => (
                       <button

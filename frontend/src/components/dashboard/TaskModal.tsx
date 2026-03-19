@@ -14,6 +14,14 @@ export default function TaskModal({ task, onClose }: any) {
     if (task) loadComments();
   }, [task]);
 
+  const handleUpdate = async (id: number) => {
+    const newContent = prompt('Edit comment');
+    if (!newContent) return;
+
+    await commentService.update(id, newContent);
+    loadComments();
+  };
+
   const handleAdd = async () => {
     if (!content) return;
     await commentService.create({
@@ -50,12 +58,17 @@ export default function TaskModal({ task, onClose }: any) {
 
         <div>
           {comments.map((c) => (
-            <div key={c.id} className="border-b py-2 flex justify-between">
-              <span>{c.content}</span>
-              <button onClick={() => handleDelete(c.id)}>x</button>
-            </div>
-          ))}
+  <div key={c.id} className="border-b py-2 flex justify-between">
+    <span>{c.content}</span>
+
+    <div>
+      <button onClick={() => handleUpdate(c.id)}>✏️</button>
+      <button onClick={() => handleDelete(c.id)}>🗑</button>
+    </div>
+  </div>
+))}
         </div>
+        
 
         <button onClick={onClose} className="mt-3">
           Close
