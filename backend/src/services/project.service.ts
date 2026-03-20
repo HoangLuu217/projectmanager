@@ -2,20 +2,29 @@ import { AppDataSource } from "../config/database";
 import { Project, ProjectStatus } from "../models/project.model";
 import { ProjectMember, ProjectRole } from "../models/project-member.model";
 import { ProjectMemberPermission, ProjectPermission } from "../models/project-member-permission.model";
+import { ProjectActivity } from "../models/project-activity.model";
+import { GitlabConfig } from "../models/gitlab-config.model";
+import { AuthProvider, UserProvider } from "../models/user-provider.model";
 import { User } from "../models/user.model";
+import { gitlabService } from "./gitlab.service";
 import {
   CreateProjectDto,
+  CreateGitlabProjectDto,
   UpdateProjectDto,
   AddProjectMemberDto,
   UpdateProjectMemberRoleDto,
   AddProjectMemberPermissionDto,
   RemoveProjectMemberPermissionDto,
 } from "../dtos/project.dto";
+import { In } from "typeorm";
 
 export class ProjectService {
   private projectRepo = AppDataSource.getRepository(Project);
   private projectMemberRepo = AppDataSource.getRepository(ProjectMember);
   private projectMemberPermissionRepo = AppDataSource.getRepository(ProjectMemberPermission);
+  private projectActivityRepo = AppDataSource.getRepository(ProjectActivity);
+  private gitlabConfigRepo = AppDataSource.getRepository(GitlabConfig);
+  private userProviderRepo = AppDataSource.getRepository(UserProvider);
   private userRepo = AppDataSource.getRepository(User);
 
   // ------------------- PROJECTS -------------------
@@ -29,7 +38,7 @@ export class ProjectService {
     const savedProject = await this.projectRepo.save(project);
 
     // Khi tạo project, tự động thêm creator làm member với quyền OWNER
-    await this.projectMemberRepo.save(
+    const ownerMember = await this.projectMemberRepo.save(
       this.projectMemberRepo.create({
         projectId: savedProject.id,
         userId,
@@ -37,15 +46,90 @@ export class ProjectService {
       }),
     );
 
+    await this.assignDefaultPermissions(ownerMember);
+
     return savedProject;
   }
 
-  async getAllProjects() {
-    return this.projectRepo.find({ order: { createdAt: "DESC" } });
+  async createGitlabProject(userId: number, data: CreateGitlabProjectDto) {
+    const provider = await this.userProviderRepo.findOne({
+      where: {
+        user_id: userId,
+        provider: AuthProvider.GITLAB,
+      },
+    });
+
+    if (!provider?.access_token) {
+      throw new Error("GitLab account is not connected or token is missing");
+    }
+
+    const gitlabProject = await gitlabService.createProject(provider.access_token, {
+      name: data.name,
+      description: data.description,
+      visibility: data.visibility,
+      initialize_with_readme: data.initialize_with_readme,
+    });
+
+    const localProject = await this.createProject(userId, {
+      name: data.name,
+      description: data.description,
+      status: data.status,
+    });
+
+    localProject.gitlabProjectId = String(gitlabProject.id);
+    localProject.gitlabProjectUrl = gitlabProject.web_url;
+    await this.projectRepo.save(localProject);
+
+    let config = await this.gitlabConfigRepo.findOneBy({ project_id: localProject.id });
+    if (!config) {
+      config = this.gitlabConfigRepo.create({
+        project_id: localProject.id,
+        gitlab_repo_url: gitlabProject.web_url,
+        access_token: provider.access_token,
+        token_expires_at: null,
+        repo_id: String(gitlabProject.id),
+      });
+    } else {
+      config.gitlab_repo_url = gitlabProject.web_url;
+      config.access_token = provider.access_token;
+      config.token_expires_at = null;
+      config.repo_id = String(gitlabProject.id);
+    }
+    await this.gitlabConfigRepo.save(config);
+
+    return localProject;
   }
 
-  async getProjectById(id: number) {
-    return this.projectRepo.findOneBy({ id });
+  async getAllProjects(userId?: number) {
+    // If user is not logged in, return empty array (no public projects anymore)
+    if (!userId) {
+      return [];
+    }
+
+    // For logged-in users, show all projects where they are members
+    const userMemberships = await this.projectMemberRepo.find({
+      where: { userId },
+      relations: ['project'],
+    });
+
+    return userMemberships.map(m => m.project);
+  }
+
+  async getProjectById(id: number, userId?: number) {
+    const project = await this.projectRepo.findOneBy({ id });
+    if (!project) return null;
+
+    // If userId provided, check if they are a member
+    if (userId) {
+      const membership = await this.projectMemberRepo.findOne({
+        where: { projectId: project.id, userId },
+      });
+      if (!membership) {
+        throw new Error("You don't have permission to view this project");
+      }
+    }
+
+    return project;
   }
 
   async updateProject(id: number, data: UpdateProjectDto) {
@@ -59,6 +143,10 @@ export class ProjectService {
   async deleteProject(id: number) {
     const project = await this.projectRepo.findOneBy({ id });
     if (!project) throw new Error("Project not found");
+
+    // Clean up dependent rows first to satisfy FK constraints.
+    // Note: this will also remove any activities logged for this project.
+    await this.projectActivityRepo.delete({ project_id: id });
     await this.projectRepo.remove(project);
   }
 
@@ -87,7 +175,9 @@ export class ProjectService {
       role: data.role,
     });
 
-    return this.projectMemberRepo.save(member);
+    const savedMember = await this.projectMemberRepo.save(member);
+    await this.assignDefaultPermissions(savedMember);
+    return savedMember;
   }
 
   async updateMemberRole(projectId: number, userId: number, data: UpdateProjectMemberRoleDto) {
@@ -97,7 +187,9 @@ export class ProjectService {
     if (!member) throw new Error("Project member not found");
 
     member.role = data.role;
-    return this.projectMemberRepo.save(member);
+    const updated = await this.projectMemberRepo.save(member);
+    await this.assignDefaultPermissions(updated);
+    return updated;
   }
 
   async removeMember(projectId: number, userId: number) {
@@ -155,6 +247,7 @@ export class ProjectService {
     }
 
     await this.projectMemberPermissionRepo.remove(perm);
+    return perm;
   }
 
   async listPermissions(projectId: number) {
@@ -172,5 +265,77 @@ export class ProjectService {
       });
     }
     return result;
+  }
+
+  private getDefaultPermissionsForRole(role: ProjectRole): ProjectPermission[] {
+    switch (role) {
+      case ProjectRole.OWNER:
+        return [
+          ProjectPermission.VIEW_PROJECT,
+          ProjectPermission.VIEW_MEMBERS,
+          ProjectPermission.MANAGE_PERMISSIONS,
+          ProjectPermission.VIEW_TASK,
+          ProjectPermission.CREATE_TASK,
+          ProjectPermission.UPDATE_TASK,
+          ProjectPermission.DELETE_TASK,
+          ProjectPermission.CREATE_SPRINT,
+          ProjectPermission.UPDATE_SPRINT,
+          ProjectPermission.DELETE_SPRINT,
+          ProjectPermission.REVIEW_MR,
+          ProjectPermission.MERGE_MR,
+          ProjectPermission.VIEW_QUALITY_SCORE,
+          ProjectPermission.VIEW_SECURITY,
+        ];
+      case ProjectRole.MENTOR:
+        return [
+          ProjectPermission.VIEW_PROJECT,
+          ProjectPermission.VIEW_MEMBERS,
+          ProjectPermission.CREATE_TASK,
+          ProjectPermission.UPDATE_TASK,
+          ProjectPermission.DELETE_TASK,
+          ProjectPermission.VIEW_TASK,
+          ProjectPermission.REVIEW_MR,
+          ProjectPermission.MERGE_MR,
+          ProjectPermission.VIEW_QUALITY_SCORE,
+          ProjectPermission.VIEW_SECURITY,
+        ];
+      case ProjectRole.DEVELOPER:
+        return [
+          ProjectPermission.VIEW_PROJECT,
+          ProjectPermission.VIEW_MEMBERS,
+          ProjectPermission.VIEW_TASK,
+          ProjectPermission.UPDATE_TASK,              
+          ProjectPermission.VIEW_QUALITY_SCORE,
+        ];
+      case ProjectRole.VIEWER:
+        return [
+          ProjectPermission.VIEW_PROJECT,
+          ProjectPermission.VIEW_TASK,
+          ProjectPermission.VIEW_QUALITY_SCORE,
+        ];
+      default:
+        return [ProjectPermission.VIEW_PROJECT];
+    }
+  }
+
+  private async assignDefaultPermissions(member: ProjectMember) {
+    const desired = this.getDefaultPermissionsForRole(member.role);
+    const existing = await this.projectMemberPermissionRepo.find({
+      where: { project_member_id: member.id },
+    });
+
+    const existingSet = new Set(existing.map((p) => p.permission));
+    const missing = desired.filter((p) => !existingSet.has(p));
+
+    if (missing.length === 0) return;
+
+    const toSave = missing.map((permission) =>
+      this.projectMemberPermissionRepo.create({
+        project_member_id: member.id,
+        permission,
+      }),
+    );
+
+    await this.projectMemberPermissionRepo.save(toSave);
   }
 }

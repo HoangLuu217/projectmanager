@@ -1,108 +1,221 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { userService, type UserInfo } from '../services/user.service';
+import { projectService, type Project, type ProjectMember } from '../services/project.service';
+import { notificationService, type NotificationItem } from '../services/notification.service';
 import { useAuth } from '../auth/AuthContext';
-import { userService, type UserInfo, type UserProvider } from '../services/user.service';
+import { connectNotificationSocket, onNotificationNew } from '../services/notification-socket.service';
+import { Modal } from '../components/ui/Modal';
 
 export const HomePage = () => {
-  const { logout } = useAuth();
+  const navigate = useNavigate();
+  const { accessToken } = useAuth();
   const [user, setUser] = useState<UserInfo | null>(null);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [membersByProject, setMembersByProject] = useState<Record<number, ProjectMember[]>>({});
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [modal, setModal] = useState<{ title: string; message: string } | null>(null);
 
   useEffect(() => {
-    loadUserInfo();
+    void loadDashboard();
   }, []);
 
-  const loadUserInfo = async () => {
+  useEffect(() => {
+    if (!user?.id || !accessToken) return;
+
+    connectNotificationSocket(accessToken);
+    const offNew = onNotificationNew((notification) => {
+      if (notification.user_id !== user.id) return;
+      setNotifications((prev) => {
+        const exists = prev.some((item) => item.id === notification.id);
+        if (exists) {
+          return prev.map((item) => (item.id === notification.id ? notification : item));
+        }
+        return [notification, ...prev];
+      });
+    });
+
+    return () => {
+      offNew();
+    };
+  }, [user?.id, accessToken]);
+
+  const loadDashboard = async () => {
     try {
       setLoading(true);
       setError(null);
-      const data = await userService.getCurrentUser();
-      setUser(data);
+
+      const currentUser = await userService.getCurrentUser();
+      setUser(currentUser);
+
+      const projectList = await projectService.getProjects();
+      setProjects(projectList);
+
+      const membersEntries = await Promise.all(
+        projectList.map(async (project) => {
+          try {
+            const members = await projectService.getProjectMembers(project.id);
+            return [project.id, members] as const;
+          } catch {
+            return [project.id, []] as const;
+          }
+        }),
+      );
+
+      setMembersByProject(Object.fromEntries(membersEntries));
+
+      const userNotifications = await notificationService.getByUser(currentUser.id);
+      setNotifications(userNotifications);
     } catch (err) {
-      console.error('Failed to load user info:', err);
-      setError('Không thể tải thông tin người dùng');
+      console.error('Failed to load dashboard:', err);
+      setError('Unable to load dashboard data.');
     } finally {
       setLoading(false);
     }
   };
 
+  const currentMemberByProject = useMemo(() => {
+    if (!user) {
+      return {} as Record<number, ProjectMember | null>;
+    }
+
+    const entries = Object.entries(membersByProject).map(([projectId, members]) => {
+      const match = members.find((member) => member.userId === user.id) ?? null;
+      return [Number(projectId), match] as const;
+    });
+    return Object.fromEntries(entries);
+  }, [membersByProject, user]);
+
+  const myProjects = useMemo(() => {
+    return projects.filter((project) => currentMemberByProject[project.id]);
+  }, [projects, currentMemberByProject]);
+
+  const pendingRequestCount = useMemo(() => {
+    return notifications.filter((n) => n.type === 'JOIN_REQUEST' && !n.is_read).length;
+  }, [notifications]);
+
+  const handleViewJoinRequest = (notification: NotificationItem) => {
+    if (notification.type !== 'JOIN_REQUEST') {
+      return;
+    }
+
+    // If no ref_id, show alert
+    if (!notification.ref_id) {
+      setModal({
+        title: 'Missing data',
+        message: 'This notification is missing reference data. Please ask the user to request again.',
+      });
+      return;
+    }
+
+    // Parse ref_id format: "projectId:token"
+    const parts = notification.ref_id.split(':');
+    if (parts.length !== 2) {
+      console.error('Invalid ref_id format:', notification.ref_id);
+      setModal({
+        title: 'Invalid format',
+        message: 'This notification format is outdated. Please ask the user to request again.',
+      });
+      return;
+    }
+
+    const [projectId, token] = parts;
+    navigate(`/projects/${projectId}/join-requests?token=${token}`);
+  };
+
+
   if (loading) {
     return (
-      <div style={{ padding: 24 }}>
-        <p>Đang tải...</p>
+      <div className="page-shell">
+        <p>Loading dashboard...</p>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div style={{ padding: 24 }}>
-        <p style={{ color: 'red' }}>{error}</p>
-        <button type="button" onClick={loadUserInfo}>Thử lại</button>
+      <div className="page-shell">
+        <p className="error-text">{error}</p>
+        <button type="button" className="btn btn-secondary" onClick={loadDashboard}>
+          Try again
+        </button>
       </div>
     );
   }
 
   return (
-    <div style={{ padding: 24, maxWidth: 800, margin: '0 auto' }}>
-      <h1>Trang chủ</h1>
-      
-      <div style={{ 
-        border: '1px solid #ddd', 
-        borderRadius: 8, 
-        padding: 20, 
-        marginTop: 20,
-        backgroundColor: '#f9f9f9'
-      }}>
-        <h2>Thông tin người dùng</h2>
-        
-        {user?.avatar_url && (
-          <img 
-            src={user.avatar_url} 
-            alt="Avatar" 
-            style={{ width: 80, height: 80, borderRadius: '50%', marginBottom: 16 }}
-          />
-        )}
-        
-        <div style={{ marginTop: 16 }}>
-          <p><strong>Họ và tên:</strong> {user?.full_name}</p>
-          <p><strong>Email:</strong> {user?.email}</p>
-          <p><strong>Vai trò:</strong> {user?.role}</p>
-          <p><strong>Trạng thái:</strong> {user?.is_active ? 'Hoạt động' : 'Không hoạt động'}</p>
-          <p><strong>Ngày tạo:</strong> {user?.created_at ? new Date(user.created_at).toLocaleString('vi-VN') : 'N/A'}</p>
-          
-          {user?.providers && user.providers.length > 0 && (
-            <div style={{ marginTop: 12 }}>
-              <p><strong>Phương thức đăng nhập:</strong></p>
-              <ul style={{ marginLeft: 20 }}>
-                {user.providers.map((p: UserProvider, idx: number) => (
-                  <li key={idx}>
-                    {p.provider.toUpperCase()} 
-                    {p.provider_email && ` (${p.provider_email})`}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+    <>
+      {modal && (
+        <Modal
+          title={modal.title}
+          message={modal.message}
+          onClose={() => setModal(null)}
+        />
+      )}
+      <section className="hero-card">
+        <div>
+          <p className="eyebrow">Welcome back</p>
+          <h1>Ready to build with your team, {user?.full_name?.split(' ')[0] ?? 'there'}?</h1>
+          <p className="muted">
+            Track active workspaces, review join requests, and keep tabs on the latest approvals.
+          </p>
         </div>
-      </div>
+        <div className="stats-grid">
+          <div className="stat-card">
+            <span className="stat-label">Joined projects</span>
+            <strong>{myProjects.length}</strong>
+          </div>
+          <div className="stat-card">
+            <span className="stat-label">Pending requests</span>
+            <strong>{pendingRequestCount}</strong>
+          </div>
+          <div className="stat-card">
+            <span className="stat-label">Notifications</span>
+            <strong>{notifications.length}</strong>
+          </div>
+        </div>
+      </section>
 
-      <div style={{ marginTop: 24 }}>
-        <button 
-          type="button" 
-          onClick={() => void logout()}
-          style={{
-            padding: '10px 20px',
-            backgroundColor: '#dc3545',
-            color: 'white',
-            border: 'none',
-            borderRadius: 4,
-            cursor: 'pointer'
-          }}
-        >
-          Đăng xuất
-        </button>
-      </div>
-    </div>
+      <section className="dashboard-section">
+        <div className="section-header">
+          <div>
+            <h2>Notifications</h2>
+            <p>Latest updates from your projects and membership requests.</p>
+          </div>
+        </div>
+
+        {notifications.length === 0 ? (
+          <div className="empty-card">
+            <p>No notifications yet.</p>
+          </div>
+        ) : (
+          <div className="notification-list">
+            {notifications.slice(0, 6).map((notification) => (
+              <article key={notification.id} className="notification-card">
+                <div>
+                  <h4>{notification.title}</h4>
+                  <p>{notification.content}</p>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <span>{new Date(notification.created_at).toLocaleDateString()}</span>
+                  {notification.type === 'JOIN_REQUEST' && (
+                    <button 
+                      type="button" 
+                      className="btn btn-primary"
+                      style={{ fontSize: '13px', padding: '6px 12px' }}
+                      onClick={() => handleViewJoinRequest(notification)}
+                    >
+                      View
+                    </button>
+                  )}
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+    </>
   );
 };

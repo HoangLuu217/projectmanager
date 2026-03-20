@@ -1,10 +1,10 @@
-import express from "express";
+import { Router } from "express";
 import { ProjectController } from "../controllers/project.controller";
 import { authenticateAccessToken } from "../middlewares/auth.middleware";
 import { requireProjectPermission } from "../middlewares/permission.middleware";
 import { ProjectPermission } from "../models/project-member-permission.model";
 
-const router = express.Router();
+const router = Router();
 const controller = new ProjectController();
 
 // project CRUD
@@ -12,6 +12,12 @@ router.post(
   "/",
   authenticateAccessToken,
   controller.createProject.bind(controller)
+);
+
+router.post(
+  "/gitlab",
+  authenticateAccessToken,
+  controller.createGitlabProject.bind(controller)
 );
 
 router.get(
@@ -27,6 +33,7 @@ router.get(
   controller.getProjectById.bind(controller)
 );
 
+// project update and delete
 router.put(
   "/:id",
   authenticateAccessToken,
@@ -41,6 +48,14 @@ router.delete(
   controller.deleteProject.bind(controller)
 );
 
+// activities
+router.get(
+  "/:id/activities",
+  authenticateAccessToken,
+  requireProjectPermission(ProjectPermission.VIEW_PROJECT),
+  controller.getActivities.bind(controller)
+);
+
 // members
 router.post(
   "/:id/members",
@@ -52,7 +67,7 @@ router.post(
 router.get(
   "/:id/members",
   authenticateAccessToken,
-  requireProjectPermission(ProjectPermission.VIEW_PROJECT),
+  requireProjectPermission(ProjectPermission.VIEW_MEMBERS),
   controller.getMembers.bind(controller)
 );
 
@@ -74,21 +89,21 @@ router.delete(
 router.post(
   "/:id/permissions",
   authenticateAccessToken,
-  requireProjectPermission(ProjectPermission.MANAGE_MEMBER),
+  requireProjectPermission(ProjectPermission.MANAGE_PERMISSIONS),
   controller.grantPermission.bind(controller)
 );
 
 router.get(
   "/:id/permissions",
   authenticateAccessToken,
-  requireProjectPermission(ProjectPermission.MANAGE_MEMBER),
+  requireProjectPermission(ProjectPermission.MANAGE_PERMISSIONS),
   controller.getPermissions.bind(controller)
 );
 
 router.delete(
   "/:id/permissions",
   authenticateAccessToken,
-  requireProjectPermission(ProjectPermission.MANAGE_MEMBER),
+  requireProjectPermission(ProjectPermission.MANAGE_PERMISSIONS),
   controller.revokePermission.bind(controller)
 );
 

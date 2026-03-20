@@ -1,9 +1,12 @@
-﻿import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes } from 'react-router-dom';
 import { AuthCallback } from './pages/AuthCallback';
 import { HomePage } from './pages/HomePage';
+import { MyProjectsPage } from './pages/MyProjectsPage';
+import { ProfilePage } from './pages/ProfilePage';
 import { Login } from './pages/Login';
 import { OAuthCallback } from './pages/OAuthCallback';
 import { ProtectedRoute } from './auth/ProtectedRoute';
+import { AppLayout } from './components/layout/AppLayout';
 
 function App() {
   return (
@@ -13,13 +16,32 @@ function App() {
       <Route path="/auth/callback" element={<AuthCallback />} />
       <Route path="/oauth-callback" element={<OAuthCallback />} />
       <Route
-        path="/home"
         element={
           <ProtectedRoute>
-            <HomePage />
+            <AppLayout />
           </ProtectedRoute>
         }
-      />      <Route path="*" element={<Navigate to="/login" replace />} />    </Routes>
+      >
+        <Route
+          path="/home"
+          element={<HomePage />}
+        />
+        <Route
+          path="/my-projects"
+          element={<MyProjectsPage />}
+        />
+        <Route
+          path="/profile"
+          element={<ProfilePage />}
+        />
+      </Route>
+        <Route
+        path="*"
+        element={
+          <Navigate to="/home" replace />
+        }
+      />
+    </Routes>
   );
 }
 

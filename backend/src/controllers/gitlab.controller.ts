@@ -8,11 +8,21 @@ export class GitlabController {
     async saveConfig(req: Request, res: Response): Promise<Response> {
     try{
         const projectID = Number(req.params.projectId);
-        const {gitlab_repo_url, access_token,repo_id} = req.body;
+      const {gitlab_repo_url, access_token, repo_id, token_expires_at} = (req.body ?? {}) as any;
         // Validate input
         if (!gitlab_repo_url || !access_token || !repo_id) {
             return res.status(400).json({ message: 'bắt buộc có gitlab_repo_url, access_token và repo_id ' });
         }
+
+        let parsedTokenExpiresAt: Date | null = null;
+        if (token_expires_at !== undefined && token_expires_at !== null && token_expires_at !== '') {
+          const candidate = new Date(token_expires_at);
+          if (Number.isNaN(candidate.getTime())) {
+            return res.status(400).json({ message: 'token_expires_at không hợp lệ (ISO date)' });
+          }
+          parsedTokenExpiresAt = candidate;
+        }
+
         const repo =AppDataSource.getRepository(GitlabConfig);
         let config = await repo.findOneBy({project_id: projectID});
         if (config) {
@@ -20,6 +30,7 @@ export class GitlabController {
             config.gitlab_repo_url = gitlab_repo_url;
             config.access_token = access_token;
             config.repo_id = repo_id;
+            config.token_expires_at = parsedTokenExpiresAt;
             await repo.save(config);
             return res.status(200).json({ message: 'Cập nhật config GitLab thành công' });
         }
@@ -28,7 +39,8 @@ export class GitlabController {
             project_id: projectID,
             gitlab_repo_url,
             access_token,
-            repo_id
+            repo_id,
+            token_expires_at: parsedTokenExpiresAt,
         });
         await repo.save(config);
         return res.status(201).json({ message: 'Lưu config GitLab thành công' });
@@ -97,6 +109,20 @@ export class GitlabController {
       return res.status(500).json({ message });
     }
   }
+
+  // POST /api/gitlab/sync/:projectId/events
+  async syncProjectEvents(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const perPage = req.query.per_page ? Number(req.query.per_page) : undefined;
+      const page = req.query.page ? Number(req.query.page) : undefined;
+      const saved = await gitlabService.syncProjectEvents(projectId, { perPage, page });
+      return res.status(200).json({ message: `Đã sync ${saved} project events mới`, count: saved });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Lỗi sync project events";
+      return res.status(500).json({ message });
+    }
+  }
     // GET /api/gitlab/:projectId/commits
   async getCommits(req: Request, res: Response): Promise<Response> {
     try {
@@ -126,6 +152,17 @@ export class GitlabController {
       return res.status(200).json(data);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Lỗi lấy pipelines';
+      return res.status(500).json({ message });
+    }
+  }
+
+  // GET /api/gitlab/:projectId/events
+  async getProjectEvents(req: Request, res: Response): Promise<Response> {
+    try {
+      const data = await gitlabService.getProjectEvents(Number(req.params.projectId));
+      return res.status(200).json(data);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Lỗi lấy project events";
       return res.status(500).json({ message });
     }
   }
@@ -190,22 +227,8 @@ async handleWebhook(req: Request, res: Response): Promise<Response> {
       const saved = await gitlabService.syncMergeRequests(projectId);
       result.merge_requests_synced = saved;
     } else if (eventType === 'Pipeline Hook') {
-      // GitLab hiện không có "Vulnerability Hook" riêng, vì vậy pipeline
-      // hoàn thành (đặc biệt khi có security scan job) là tín hiệu để tải
-      // về các vulnerability mới. Đây là bước bổ sung so với trước.
       const saved = await gitlabService.syncPipelines(projectId);
       result.pipelines_synced = saved;
-
-      // Đồng bộ vulnerability ngay khi pipeline chạy (scan) xong,
-      // để GUI có dữ liệu mà không cần gọi tay.
-      try {
-        const vulnSaved = await gitlabService.syncVulnerabilities(projectId);
-        result.vulnerabilities_synced = vulnSaved;
-      } catch (err) {
-        // không crash webhook nếu sync vuln có lỗi, chỉ log thôi
-        console.error('Error syncing vulnerabilities in webhook:', err);
-        result.vuln_error = err instanceof Error ? err.message : String(err);
-      }
     } else {
       // Event không xử lý - trả 200 để GitLab không retry
       result.message = `Event "${eventType}" received but not handled`;

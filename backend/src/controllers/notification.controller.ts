@@ -156,5 +156,93 @@ export class NotificationController {
       });
     }
   }
+
+  async remove(req: Request, res: Response) {
+    try {
+      const { id } = req.params;
+      const { user_id } = req.query;
+
+      const numericId = Number(id);
+      const numericUserId = Number(user_id);
+
+      if (!Number.isFinite(numericId)) {
+        return res.status(400).json({
+          message: "id must be a number",
+        });
+      }
+
+      if (!Number.isFinite(numericUserId)) {
+        return res.status(400).json({
+          message: "user_id must be a number",
+        });
+      }
+
+      const result = await notificationService.deleteByIdAndUserId(
+        numericId,
+        numericUserId
+      );
+
+      if (!result.affected) {
+        return res.status(404).json({
+          message: "Notification not found",
+        });
+      }
+
+      return res.json({
+        message: "Notification deleted",
+        data: result,
+      });
+    } catch (error: any) {
+      return res.status(400).json({
+        message: error?.message || "Failed to delete notification",
+      });
+    }
+  }
+
+  async removeMany(req: Request, res: Response) {
+    try {
+      const { user_id, ids } = req.body as {
+        user_id?: number;
+        ids?: number[];
+      };
+
+      const numericUserId = Number(user_id);
+      if (!Number.isFinite(numericUserId)) {
+        return res.status(400).json({
+          message: "user_id must be a number",
+        });
+      }
+
+      if (!Array.isArray(ids) || ids.length === 0) {
+        return res.status(400).json({
+          message: "ids (number[]) is required",
+        });
+      }
+
+      const numericIds = ids
+        .map((value) => Number(value))
+        .filter((value) => Number.isFinite(value));
+
+      if (numericIds.length === 0) {
+        return res.status(400).json({
+          message: "ids must contain valid numbers",
+        });
+      }
+
+      const result = await notificationService.deleteManyByIdsAndUserId(
+        numericIds,
+        numericUserId
+      );
+
+      return res.json({
+        message: "Notifications deleted",
+        data: result,
+      });
+    } catch (error: any) {
+      return res.status(400).json({
+        message: error?.message || "Failed to delete notifications",
+      });
+    }
+  }
 }
 

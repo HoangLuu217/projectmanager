@@ -61,3 +61,4 @@ coverage/
 # Upload files (nếu có)
 # ==========================================
 uploads/
+/postman

@@ -3,17 +3,18 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  IsUUID,
 } from "class-validator";
 import { TaskPriority, TaskStatus } from "../models/task.model";
 
 export class CreateTaskDto {
 
-  @IsInt()
-  project_id: number;
+  @IsUUID()
+  project_id: string;
 
   @IsOptional()
-  @IsInt()
-  sprint_id?: number;
+  @IsUUID()
+  sprint_id?: string;
 
   @IsString()
   title: string;
@@ -36,6 +37,33 @@ export class ChangeStatusDto {
 export class MoveSprintDto {
 
   @IsOptional()
+  @IsUUID()
+  sprint_id: string | null;
+}
+
+export class UpdateTaskDto {
+
+  @IsOptional()
+  @IsString()
+  title?: string;
+
+  @IsOptional()
+  @IsString()
+  description?: string;
+
+  @IsOptional()
+  @IsEnum(TaskPriority)
+  priority?: TaskPriority;
+
+  @IsOptional()
+  @IsEnum(TaskStatus)
+  status?: TaskStatus;
+
+  @IsOptional()
   @IsInt()
-  sprint_id: number | null;
+  assigned_to?: number;
+
+  @IsOptional()
+  @IsString()
+  due_date?: string;
 }

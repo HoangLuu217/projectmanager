@@ -25,6 +25,9 @@ export class GitlabConfig {
   @Column({ type: 'varchar', length: 500 })
   access_token: string;
 
+  @Column({ type: 'timestamp', nullable: true })
+  token_expires_at: Date | null;
+
   // ID repo bên GitLab
   @Column({ type: 'varchar', length: 100 })
   repo_id: string;

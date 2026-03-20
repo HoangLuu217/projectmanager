@@ -29,10 +29,12 @@ router.post('/sync/:projectId', (req, res) => controller.syncAll(req, res));
 router.post('/sync/:projectId/commits', (req, res) => controller.syncCommits(req, res));
 router.post('/sync/:projectId/merge-requests', (req, res) => controller.syncMergeRequests(req, res));
 router.post('/sync/:projectId/pipelines', (req, res) => controller.syncPipelines(req, res));
+router.post('/sync/:projectId/events', (req, res) => controller.syncProjectEvents(req, res));
 
 router.get('/:projectId/commits', (req, res) => controller.getCommits(req, res));
 router.get('/:projectId/merge-requests', (req, res) => controller.getMergeRequests(req, res));
 router.get('/:projectId/pipelines', (req, res) => controller.getPipelines(req, res));
+router.get('/:projectId/events', (req, res) => controller.getProjectEvents(req, res));
 router.get('/:projectId/vulnerabilities', (req, res) => controller.getVulnerabilities(req, res));
 router.post('/sync/:projectId/vulnerabilities', (req, res) => controller.syncVulnerabilities(req, res));
 router.patch('/vulnerabilities/:id', (req, res) => controller.updateVulnerability(req, res));

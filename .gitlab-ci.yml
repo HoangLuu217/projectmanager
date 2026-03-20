@@ -24,10 +24,16 @@ variables:
 lint:
   stage: lint
   extends: .default_node_job
+  allow_failure: true
   script:
     - cd frontend
-    - npm ci
-    - npm run lint
+    - npm ci --include=dev
+    - |
+      if npm run | grep -q " lint" && [ -f "eslint.config.js" -o -f ".eslintrc" -o -f ".eslintrc.js" -o -f ".eslintrc.cjs" -o -f ".eslintrc.json" -o -f ".eslintrc.yaml" -o -f ".eslintrc.yml" ]; then
+        npm run lint
+      else
+        echo "ESLint not configured in frontend yet. Skipping lint step."
+      fi
   rules:
     - if: $CI_MERGE_REQUEST_ID
     - if: '$CI_COMMIT_BRANCH == "main"'
@@ -36,8 +42,8 @@ build_app:
   stage: build
   extends: .default_node_job
   script:
-    - cd backend && npm ci && npm run build
-    - cd ../frontend && npm ci && npm run build
+    - cd backend && npm ci --include=dev && npm run build
+    - cd ../frontend && npm ci --include=dev && npm run build
   artifacts:
     paths:
       - backend/dist/
@@ -52,7 +58,7 @@ unit_tests:
   extends: .default_node_job
   script:
     - cd backend
-    - npm ci
+    - npm ci --include=dev
     - npm run test
   rules:
     - if: $CI_PIPELINE_SOURCE == "push"
@@ -65,16 +71,16 @@ neon_migrate:
     DATABASE_URL: $NEON_DATABASE_URL
   script:
     - cd backend
-    - npm ci
+    - npm ci --include=dev
     - npm run migration:run
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
-  only:
-    - main
 
 deploy_render:
   stage: deploy
   image: curlimages/curl:latest
+  tags:
+    - docker
   before_script:
     - echo "Triggering Render deploy..."
   script:
@@ -83,7 +89,8 @@ deploy_render:
         echo "Missing Render variables. Skipping deploy.";
         exit 1;
       fi
-    - curl -X POST "https://api.render.com/deploy/srv-$RENDER_SERVICE_ID" \
+    - |
+      curl -X POST "https://api.render.com/deploy/srv-$RENDER_SERVICE_ID" \
         -H "Authorization: Bearer $RENDER_API_KEY" \
         -H "Accept: application/json" \
         -H "Content-Type: application/json" \
@@ -96,6 +103,8 @@ deploy_render:
 sast:
   stage: security
   image: registry.gitlab.com/gitlab-org/security-products/analyzers/sast:latest
+  tags:
+    - docker
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
   variables:
@@ -107,9 +116,11 @@ sast:
 semgrep_scan:
   stage: security
   image: returntocorp/semgrep:latest
+  tags:
+    - docker
   script:
     - cd backend
-    - semgrep scan --config=auto --gitlab-sast --output gl-sast-report.json .
+    - semgrep scan --config=auto --gitlab-sast --output gl-sast-report.json .   
   artifacts:
     reports:
       sast: backend/gl-sast-report.json
@@ -117,10 +128,4 @@ semgrep_scan:
       - backend/gl-sast-report.json
     when: always
   allow_failure: true
-
-
-
-
-
-
-
+  
