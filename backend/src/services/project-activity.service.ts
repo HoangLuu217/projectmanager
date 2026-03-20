@@ -20,6 +20,32 @@ export interface LogProjectActivityParams {
   description?: string | null;
 }
 
+export interface ProjectActivityLogDto {
+  id: number;
+  project_id: number;
+  source: "INTERNAL" | "GITLAB";
+  type: string;
+  action: string;
+  entity_type: string;
+  entity_id: string;
+  occurred_at: Date;
+  actor: {
+    user_id: number | null;
+    name: string | null;
+    username: string | null;
+    email: string | null;
+    avatar_url: string | null;
+  };
+  commit?: {
+    ref: string | null;
+    action: string | null;
+    title: string | null;
+    count: number | null;
+    from: string | null;
+    to: string | null;
+  };
+}
+
 export class ProjectActivityService {
   static async log(params: LogProjectActivityParams) {
     const repo = AppDataSource.getRepository(ProjectActivity);
@@ -37,12 +63,61 @@ export class ProjectActivityService {
     return repo.save(activity);
   }
 
-  static async getByProject(projectId: number) {
+  static async getByProject(projectId: number): Promise<ProjectActivityLogDto[]> {
     const repo = AppDataSource.getRepository(ProjectActivity);
-    return repo.find({
+    const activities = await repo.find({
       where: { project_id: projectId },
       order: { created_at: "DESC" },
       relations: ["user"],
+    });
+
+    return activities.map((activity) => {
+      const payload = activity.gitlab_payload as
+        | {
+            author?: { name?: string; username?: string; avatar_url?: string };
+            author_username?: string;
+            push_data?: {
+              ref?: string;
+              action?: string;
+              commit_title?: string;
+              commit_count?: number;
+              commit_from?: string;
+              commit_to?: string;
+            };
+          }
+        | null
+        | undefined;
+      const gitlabName = payload?.author?.name ?? null;
+      const gitlabUsername = payload?.author?.username ?? payload?.author_username ?? null;
+      const pushData = payload?.push_data;
+
+      return {
+        id: activity.id,
+        project_id: activity.project_id,
+        source: activity.source,
+        type: activity.type,
+        action: activity.gitlab_action_name ?? activity.description ?? activity.type,
+        entity_type: activity.entity_type,
+        entity_id: activity.entity_id,
+        occurred_at: activity.gitlab_created_at ?? activity.created_at,
+        actor: {
+          user_id: activity.user_id ?? null,
+          name: activity.user?.full_name ?? gitlabName,
+          username: gitlabUsername,
+          email: activity.user?.email ?? null,
+          avatar_url: activity.user?.avatar_url ?? payload?.author?.avatar_url ?? null,
+        },
+        commit: pushData
+          ? {
+              ref: pushData.ref ?? null,
+              action: pushData.action ?? null,
+              title: pushData.commit_title ?? null,
+              count: typeof pushData.commit_count === "number" ? pushData.commit_count : null,
+              from: pushData.commit_from ?? null,
+              to: pushData.commit_to ?? null,
+            }
+          : undefined,
+      };
     });
   }
 
