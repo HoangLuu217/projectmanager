@@ -1,20 +1,17 @@
 import { randomBytes } from 'crypto';
 import { AppDataSource } from '../config/database';
 import { mailerTransporter } from '../config/mailer';
-import { CreateJoinRequestDto } from '../dtos/join-request.dto';
+import { CreateInvitationDto } from '../dtos/join-request.dto';
 import { JoinRequest, JoinRequestStatus } from '../models/join-request.model';
-import { Project, ProjectVisibility } from '../models/project.model';
+import { Project } from '../models/project.model';
 import { ProjectMember, ProjectRole } from '../models/project-member.model';
 import { ProjectMemberPermission, ProjectPermission } from '../models/project-member-permission.model';
 import { User } from '../models/user.model';
 import { notificationService } from './notification.service';
 import { NotificationType } from '../models/notification.model';
-import { ProjectService } from './project.service';
 import { addProjectMember } from './gitlab.service';
 import { GitlabConfig } from '../models/gitlab-config.model';
 import { AuthProvider, UserProvider } from '../models/user-provider.model';
-
-const projectService = new ProjectService();
 
 export class JoinRequestService {
   private joinRequestRepo = AppDataSource.getRepository(JoinRequest);
@@ -25,235 +22,233 @@ export class JoinRequestService {
   private gitlabConfigRepo = AppDataSource.getRepository(GitlabConfig);
   private userProviderRepo = AppDataSource.getRepository(UserProvider);
 
-  async createJoinRequest(projectId: number, userId: number, data: CreateJoinRequestDto) {
+  /**
+   * Create an invitation for a user/email to join a project
+   */
+  async createInvitation(projectId: number, inviterId: number, data: CreateInvitationDto) {
     const project = await this.projectRepo.findOneBy({ id: projectId });
     if (!project) {
       throw new Error('Project not found');
     }
 
-    // Check if project visibility allows join requests
-    if (project.visibility === ProjectVisibility.PRIVATE) {
-      throw new Error('Cannot send join request to private projects');
+    await this.ensureCanManage(projectId, inviterId);
+
+    const email = data.email.trim().toLowerCase();
+    if (!this.isValidEmail(email)) {
+      throw new Error('Invalid email format');
     }
+
+    if (data.role === ProjectRole.OWNER) {
+      throw new Error('Cannot invite as OWNER');
+    }
+
+    // Check if email is already a member
+    const existingUser = await this.userRepo.findOne({ where: { email } });
+    if (existingUser) {
+      const existingMember = await this.projectMemberRepo.findOne({
+        where: { projectId, userId: existingUser.id },
+      });
+      if (existingMember) {
+        throw new Error('User is already a member of this project');
+      }
+    }
+
+    // Prevent duplicate pending invitation
+    const existingInvitation = await this.joinRequestRepo.findOne({
+      where: { 
+        project_id: projectId, 
+        email, 
+        status: JoinRequestStatus.PENDING 
+      },
+    });
+    if (existingInvitation) {
+      throw new Error('Invitation already pending for this email');
+    }
+
+    const invitationToken = this.generateToken();
+    const expiredAt = this.getTokenExpiryDate();
+
+    const invitation = this.joinRequestRepo.create({
+      project_id: projectId,
+      user_id: existingUser?.id ?? null,
+      email,
+      requested_role: data.role,
+      status: JoinRequestStatus.PENDING,
+      token: invitationToken,
+      expired_at: expiredAt,
+      created_by: inviterId,
+    });
+
+    const saved = await this.joinRequestRepo.save(invitation);
+
+    // Send invitation email
+    await this.sendInvitationEmail({
+      project,
+      invitedEmail: email,
+      role: data.role,
+      invitationToken,
+    });
+
+    return saved;
+  }
+
+  /**
+   * Accept an invitation via token
+   */
+  async acceptInvitationByToken(token: string, userId: number) {
+    const invitation = await this.findInvitationByToken(token);
 
     const user = await this.userRepo.findOneBy({ id: userId });
     if (!user) {
       throw new Error('User not found');
     }
 
-    if (data.requested_role === ProjectRole.OWNER) {
-      throw new Error('Requested role is not allowed');
+    if (user.email !== invitation.email) {
+      throw new Error('Invitation email does not match user email');
     }
 
     const existingMember = await this.projectMemberRepo.findOne({
-      where: { projectId, userId },
+      where: { projectId: invitation.project_id, userId },
     });
     if (existingMember) {
       throw new Error('User is already a member of this project');
     }
 
-    const existingRequest = await this.joinRequestRepo.findOne({
-      where: { project_id: projectId, user_id: userId },
+    // Update invitation status
+    invitation.user_id = userId;
+    invitation.status = JoinRequestStatus.ACCEPTED;
+    const saved = await this.joinRequestRepo.save(invitation);
+
+    // Add to project members
+    const projectMember = this.projectMemberRepo.create({
+      projectId: invitation.project_id,
+      userId,
+      role: invitation.requested_role,
     });
+    await this.projectMemberRepo.save(projectMember);
 
-    if (existingRequest && existingRequest.status === JoinRequestStatus.PENDING) {
-      throw new Error('Join request already pending');
-    }
+    // Try to add to GitLab
+    await this.tryAddGitlabMember(invitation.project_id, userId, invitation.requested_role);
 
-    const approvalToken = this.generateToken();
-    const tokenExpiredAt = this.getTokenExpiryDate();
-
-    const joinRequest = existingRequest ?? this.joinRequestRepo.create({
-      project_id: projectId,
-      user_id: userId,
-    });
-
-    joinRequest.message = data.message ?? null;
-    joinRequest.requested_role = data.requested_role;
-    joinRequest.status = JoinRequestStatus.PENDING;
-    joinRequest.approval_token = approvalToken;
-    joinRequest.token_expired_at = tokenExpiredAt;
-    joinRequest.reviewed_by = null;
-    joinRequest.reviewed_at = null;
-
-    const saved = await this.joinRequestRepo.save(joinRequest);
-
-    const ownerMember = await this.projectMemberRepo.findOne({
-      where: { projectId, role: ProjectRole.OWNER },
-    });
-
-    if (!ownerMember) {
-      throw new Error('Project owner not found');
-    }
-
-    const owner = await this.userRepo.findOneBy({ id: ownerMember.userId });
-    if (!owner) {
-      throw new Error('Project owner not found');
-    }
-
-    await this.sendOwnerEmail({
-      owner,
-      requester: user,
-      project,
-      requestedRole: data.requested_role,
-      approvalToken,
-    });
-
+    // Send notification
+    const project = await this.projectRepo.findOneBy({ id: invitation.project_id });
     await notificationService.createNotification({
-      userId: owner.id,
-      type: NotificationType.JOIN_REQUEST,
-      title: 'New join request',
-      content: `${user.full_name} requested to join ${project.name} as ${data.requested_role}.`,
-      refId: `${projectId}:${approvalToken}`,
+      userId,
+      type: NotificationType.JOIN_REQUEST_APPROVED,
+      title: 'Invitation accepted',
+      content: `You have successfully joined project "${project?.name}".`,
+      refId: String(invitation.project_id),
       refTable: null,
     });
 
-    return saved;
+    return { invitation: saved, member: projectMember };
   }
 
-  async approveByToken(token: string, reviewerId: number) {
-    const joinRequest = await this.findByToken(token);
-    await this.ensureReviewerCanManage(joinRequest.project_id, reviewerId);
-
-    if (joinRequest.status !== JoinRequestStatus.PENDING) {
-      throw new Error('Join request already processed');
+  /**
+   * Get all invitations for a project
+   */
+  async getProjectInvitations(projectId: number, requesterId: number) {
+    const project = await this.projectRepo.findOneBy({ id: projectId });
+    if (!project) {
+      throw new Error('Project not found');
     }
 
-    joinRequest.status = JoinRequestStatus.APPROVED;
-    joinRequest.reviewed_by = reviewerId;
-    joinRequest.reviewed_at = new Date();
-    joinRequest.approval_token = null;
-    joinRequest.token_expired_at = null;
+    await this.ensureCanManage(projectId, requesterId);
 
-    const saved = await this.joinRequestRepo.save(joinRequest);
-
-    let member = await this.projectMemberRepo.findOne({
-      where: { projectId: joinRequest.project_id, userId: joinRequest.user_id },
+    const invitations = await this.joinRequestRepo.find({
+      where: { project_id: projectId },
+      order: { created_at: 'DESC' },
     });
 
-    if (!member) {
-      member = await projectService.addMember(joinRequest.project_id, {
-        user_id: joinRequest.user_id,
-        role: joinRequest.requested_role,
-      });
-    }
-
-    await this.tryAddGitlabMember(joinRequest.project_id, joinRequest.user_id, joinRequest.requested_role);
-
-    return { joinRequest: saved, member };
+    return invitations.map(inv => ({
+      id: inv.id,
+      email: inv.email,
+      role: inv.requested_role,
+      status: inv.status,
+      created_by: inv.created_by,
+      created_at: inv.created_at,
+      expired_at: inv.expired_at,
+    }));
   }
 
-  async rejectByToken(token: string, reviewerId: number) {
-    const joinRequest = await this.findByToken(token);
-    await this.ensureReviewerCanManage(joinRequest.project_id, reviewerId);
-
-    if (joinRequest.status !== JoinRequestStatus.PENDING) {
-      throw new Error('Join request already processed');
+  /**
+   * Cancel/revoke an invitation
+   */
+  async cancelInvitation(invitationId: number, requesterId: number) {
+    const invitation = await this.joinRequestRepo.findOne({ where: { id: invitationId } });
+    if (!invitation) {
+      throw new Error('Invitation not found');
     }
 
-    joinRequest.status = JoinRequestStatus.REJECTED;
-    joinRequest.reviewed_by = reviewerId;
-    joinRequest.reviewed_at = new Date();
-    joinRequest.approval_token = null;
-    joinRequest.token_expired_at = null;
+    await this.ensureCanManage(invitation.project_id, requesterId);
 
-    const saved = await this.joinRequestRepo.save(joinRequest);
-    return saved;
+    if (invitation.status !== JoinRequestStatus.PENDING) {
+      throw new Error('Only pending invitations can be cancelled');
+    }
+
+    invitation.status = JoinRequestStatus.REJECTED;
+    return await this.joinRequestRepo.save(invitation);
   }
 
-  async approveById(requestId: number, reviewerId: number) {
-    const joinRequest = await this.joinRequestRepo.findOne({
-      where: { id: requestId },
+  /**
+   * Resend invitation email
+   */
+  async resendInvitation(invitationId: number, requesterId: number) {
+    const invitation = await this.joinRequestRepo.findOne({ where: { id: invitationId } });
+    if (!invitation) {
+      throw new Error('Invitation not found');
+    }
+
+    await this.ensureCanManage(invitation.project_id, requesterId);
+
+    if (invitation.status !== JoinRequestStatus.PENDING) {
+      throw new Error('Only pending invitations can be resent');
+    }
+
+    if (!invitation.token) {
+      throw new Error('Invalid invitation token');
+    }
+
+    const project = await this.projectRepo.findOneBy({ id: invitation.project_id });
+    if (!project) {
+      throw new Error('Project not found');
+    }
+
+    await this.sendInvitationEmail({
+      project,
+      invitedEmail: invitation.email!,
+      role: invitation.requested_role,
+      invitationToken: invitation.token!,
     });
 
-    if (!joinRequest) {
-      throw new Error('Join request not found');
-    }
-
-    await this.ensureReviewerCanManage(joinRequest.project_id, reviewerId);
-
-    if (joinRequest.status !== JoinRequestStatus.PENDING) {
-      throw new Error('Join request already processed');
-    }
-
-    joinRequest.status = JoinRequestStatus.APPROVED;
-    joinRequest.reviewed_by = reviewerId;
-    joinRequest.reviewed_at = new Date();
-    joinRequest.approval_token = null;
-    joinRequest.token_expired_at = null;
-
-    const saved = await this.joinRequestRepo.save(joinRequest);
-
-    const existingMember = await this.projectMemberRepo.findOne({
-      where: { projectId: joinRequest.project_id, userId: joinRequest.user_id },
-    });
-
-    if (!existingMember) {
-      const newMember = this.projectMemberRepo.create({
-        projectId: joinRequest.project_id,
-        userId: joinRequest.user_id,
-        role: joinRequest.requested_role,
-      });
-
-      await this.projectMemberRepo.save(newMember);
-      await this.tryAddGitlabMember(joinRequest.project_id, joinRequest.user_id, joinRequest.requested_role);
-      await notificationService.createNotification({
-        userId: joinRequest.user_id,
-        type: NotificationType.JOIN_REQUEST_APPROVED,
-        title: 'Join request approved',
-        content: 'Your join request has been approved',
-        refId: String(joinRequest.project_id),
-        refTable: null,
-      });
-    }
-
-    return saved;
+    return invitation;
   }
 
-  async rejectById(requestId: number, reviewerId: number) {
-    const joinRequest = await this.joinRequestRepo.findOne({
-      where: { id: requestId },
+  // ============ Private Methods ============
+
+  private async findInvitationByToken(token: string) {
+    const invitation = await this.joinRequestRepo.findOne({ 
+      where: { token } 
     });
 
-    if (!joinRequest) {
-      throw new Error('Join request not found');
+    if (!invitation) {
+      throw new Error('Invalid invitation token');
     }
 
-    await this.ensureReviewerCanManage(joinRequest.project_id, reviewerId);
-
-    if (joinRequest.status !== JoinRequestStatus.PENDING) {
-      throw new Error('Join request already processed');
+    if (invitation.status !== JoinRequestStatus.PENDING) {
+      throw new Error('Invitation is not pending');
     }
 
-    joinRequest.status = JoinRequestStatus.REJECTED;
-    joinRequest.reviewed_by = reviewerId;
-    joinRequest.reviewed_at = new Date();
-    joinRequest.approval_token = null;
-    joinRequest.token_expired_at = null;
+    if (invitation.expired_at && invitation.expired_at.getTime() < Date.now()) {
+      throw new Error('Invitation token expired');
+    }
 
-    const saved = await this.joinRequestRepo.save(joinRequest);
-    return saved;
+    return invitation;
   }
 
-  private async findByToken(token: string) {
-    const joinRequest = await this.joinRequestRepo.findOne({
-      where: { approval_token: token },
-    });
-
-    if (!joinRequest) {
-      throw new Error('Invalid approval token');
-    }
-
-    if (joinRequest.token_expired_at && joinRequest.token_expired_at.getTime() < Date.now()) {
-      throw new Error('Approval token expired');
-    }
-
-    return joinRequest;
-  }
-
-  private async ensureReviewerCanManage(projectId: number, reviewerId: number) {
+  private async ensureCanManage(projectId: number, userId: number) {
     const member = await this.projectMemberRepo.findOne({
-      where: { projectId, userId: reviewerId },
+      where: { projectId, userId },
     });
 
     if (!member) {
@@ -273,6 +268,53 @@ export class JoinRequestService {
     }
   }
 
+  private async sendInvitationEmail(input: {
+    project: Project;
+    invitedEmail: string;
+    role: ProjectRole;
+    invitationToken: string;
+  }) {
+    if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS) {
+      return;
+    }
+
+    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+    const cleanFrontendUrl = frontendUrl.replace(/\/$/, '');
+    const acceptLink = `${cleanFrontendUrl}/invite/${input.invitationToken}`;
+
+    const subject = `You're invited to join "${input.project.name}"`;
+    const text = [
+      `You have been invited to join project "${input.project.name}"`,
+      `Role: ${input.role}`,
+      '',
+      `Accept invitation: ${acceptLink}`,
+    ].join('\n');
+
+    const html = `
+      <div style="font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; padding: 24px; background: #f5f5f7;">
+        <div style="max-width: 640px; margin: 0 auto; background: #ffffff; border-radius: 12px; padding: 30px 24px;">
+          <h2 style="margin: 0 0 16px 0; font-size: 24px;">You're invited!</h2>
+          <p style="margin: 0 0 12px 0; font-size: 16px;">You have been invited to join project <strong>"${input.project.name}"</strong></p>
+          <p style="margin: 0 0 12px 0; font-size: 14px;"><strong>Role:</strong> ${input.role}</p>
+          <div style="margin: 24px 0; text-align: center;">
+            <a href="${acceptLink}" style="display: inline-block; padding: 12px 32px; background-color: #0066cc; color: white; text-decoration: none; border-radius: 6px; font-weight: 500;">Accept Invitation</a>
+          </div>
+          <p style="margin: 16px 0 0 0; font-size: 12px; color: #666;">Or copy this link: ${acceptLink}</p>
+        </div>
+      </div>
+    `;
+
+    const from = process.env.MAIL_FROM || process.env.SMTP_USER || 'no-reply@example.com';
+
+    await mailerTransporter.sendMail({
+      from,
+      to: input.invitedEmail,
+      subject,
+      text,
+      html,
+    });
+  }
+
   private async tryAddGitlabMember(projectId: number, userId: number, role: ProjectRole) {
     try {
       const project = await this.projectRepo.findOneBy({ id: projectId });
@@ -284,13 +326,11 @@ export class JoinRequestService {
 
       const gitlabProjectId = project.gitlabProjectId ?? (await this.getGitlabProjectIdFromConfig(projectId));
       if (!gitlabProjectId) {
-        console.warn('[gitlab] Missing GitLab project id for project', projectId);
         return;
       }
 
       const gitlabUserId = await this.resolveGitlabUserId(user);
       if (!gitlabUserId) {
-        console.warn('[gitlab] Missing GitLab user id for user', userId);
         return;
       }
 
@@ -325,112 +365,19 @@ export class JoinRequestService {
     return config?.repo_id ?? null;
   }
 
-  async getProjectJoinRequests(projectId: number, requesterId: number) {
-    // Verify project exists before checking membership-based permissions
-    const project = await this.projectRepo.findOneBy({ id: projectId });
-
-    if (!project) {
-      throw new Error('Project not found');
-    }
-
-    await this.ensureReviewerCanManage(projectId, requesterId);
-
-    // Get all join requests with user details
-    const requests = await this.joinRequestRepo.find({
-      where: { project_id: projectId },
-      relations: ['user', 'reviewer'],
-      order: { created_at: 'DESC' },
-    });
-
-    return requests.map(req => ({
-      id: req.id,
-      projectId: req.project_id,
-      userId: req.user_id,
-      requestedRole: req.requested_role,
-      message: req.message,
-      status: req.status,
-      createdAt: req.created_at,
-      reviewedAt: req.reviewed_at,
-      reviewedBy: req.reviewed_by,
-      user: req.user ? {
-        id: req.user.id,
-        email: req.user.email,
-        fullName: req.user.full_name,
-        avatarUrl: req.user.avatar_url,
-      } : null,
-      reviewer: req.reviewer ? {
-        id: req.reviewer.id,
-        email: req.reviewer.email,
-        fullName: req.reviewer.full_name,
-      } : null,
-    }));
-  }
-
   private generateToken(): string {
     return randomBytes(32).toString('hex');
   }
 
   private getTokenExpiryDate(): Date {
-    const hours = Number(process.env.JOIN_REQUEST_TOKEN_TTL_HOURS || 48);
+    const hours = Number(process.env.INVITE_TOKEN_TTL_HOURS || 7 * 24);
     const ttlMs = Math.max(hours, 1) * 60 * 60 * 1000;
     return new Date(Date.now() + ttlMs);
   }
 
-  private async sendOwnerEmail(input: {
-    owner: User;
-    requester: User;
-    project: Project;
-    requestedRole: ProjectRole;
-    approvalToken: string;
-  }) {
-    if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS) {
-      return;
-    }
-
-    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
-    const cleanFrontendUrl = frontendUrl.replace(/\/$/, '');
-    const reviewLink = `${cleanFrontendUrl}/projects/${input.project.id}/join-requests?token=${input.approvalToken}`;
-
-    const subject = 'New Join Request for Project';
-    const text = [
-      'A user has requested to join your project.',
-      '',
-      `User: ${input.requester.full_name}`,
-      `Email: ${input.requester.email}`,
-      `Project: ${input.project.name}`,
-      `Requested Role: ${input.requestedRole}`,
-      '',
-      'Click the link below to review this request:',
-      '',
-      `View Request: ${reviewLink}`,
-    ].join('\n');
-
-    const html = `
-      <div style="font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; padding: 24px; background: #f5f5f7;">
-        <div style="max-width: 640px; margin: 0 auto; background: #ffffff; border-radius: 12px; padding: 20px 24px;">
-          <h2 style="margin: 0 0 12px 0;">New Join Request for Project</h2>
-          <p style="margin: 0 0 12px 0;">A user has requested to join your project.</p>
-          <p style="margin: 0 0 6px 0;"><strong>User:</strong> ${input.requester.full_name}</p>
-          <p style="margin: 0 0 6px 0;"><strong>Email:</strong> ${input.requester.email}</p>
-          <p style="margin: 0 0 6px 0;"><strong>Project:</strong> ${input.project.name}</p>
-          <p style="margin: 0 0 16px 0;"><strong>Requested Role:</strong> ${input.requestedRole}</p>
-          <p style="margin: 0 0 16px 0;">Click the button below to review this request:</p>
-          <div style="text-align: center; margin: 24px 0;">
-            <a href="${reviewLink}" style="display: inline-block; background: #007aff; color: #ffffff; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: 600;">View Join Request</a>
-          </div>
-        </div>
-      </div>
-    `;
-
-    const from = process.env.MAIL_FROM || process.env.SMTP_USER || 'no-reply@example.com';
-
-    await mailerTransporter.sendMail({
-      from,
-      to: input.owner.email,
-      subject,
-      text,
-      html,
-    });
+  private isValidEmail(email: string): boolean {
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    return emailRegex.test(email);
   }
 }
 

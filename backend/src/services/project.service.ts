@@ -1,5 +1,5 @@
 import { AppDataSource } from "../config/database";
-import { Project, ProjectStatus, ProjectVisibility } from "../models/project.model";
+import { Project, ProjectStatus } from "../models/project.model";
 import { ProjectMember, ProjectRole } from "../models/project-member.model";
 import { ProjectMemberPermission, ProjectPermission } from "../models/project-member-permission.model";
 import { ProjectActivity } from "../models/project-activity.model";
@@ -101,84 +101,35 @@ export class ProjectService {
   }
 
   async getAllProjects(userId?: number) {
-    // If user is not logged in, only show PUBLIC projects
+    // If user is not logged in, return empty array (no public projects anymore)
     if (!userId) {
-      return this.projectRepo.find({
-        where: { visibility: ProjectVisibility.PUBLIC },
-        order: { createdAt: "DESC" },
-      });
+      return [];
     }
 
-    // For logged-in users, show PUBLIC + INTERNAL + PRIVATE projects they are members of
-    const allProjects = await this.projectRepo.find({
-      order: { createdAt: "DESC" },
-    });
-
-    // Get all projects where user is a member
+    // For logged-in users, show all projects where they are members
     const userMemberships = await this.projectMemberRepo.find({
       where: { userId },
-      select: ['projectId'],
-    });
-    const memberProjectIds = userMemberships.map(m => m.projectId);
-
-    // Filter projects based on visibility
-    const visibleProjects = allProjects.filter(project => {
-      // PUBLIC: everyone can see
-      if (project.visibility === ProjectVisibility.PUBLIC) {
-        return true;
-      }
-      // INTERNAL: only logged-in users can see
-      if (project.visibility === ProjectVisibility.INTERNAL) {
-        return true;
-      }
-      // PRIVATE: only members can see
-      if (project.visibility === ProjectVisibility.PRIVATE) {
-        return memberProjectIds.includes(project.id);
-      }
-      return false;
+      relations: ['project'],
     });
 
-    return visibleProjects;
+    return userMemberships.map(m => m.project);
   }
 
   async getProjectById(id: number, userId?: number) {
     const project = await this.projectRepo.findOneBy({ id });
     if (!project) return null;
 
-    // Check visibility
-    const canView = await this.canViewProject(project, userId);
-    if (!canView) {
-      throw new Error("You don't have permission to view this project");
-    }
-
-    return project;
-  }
-
-  private async canViewProject(project: Project, userId?: number): Promise<boolean> {
-    // PUBLIC: everyone can view
-    if (project.visibility === ProjectVisibility.PUBLIC) {
-      return true;
-    }
-
-    // For INTERNAL and PRIVATE, user must be logged in
-    if (!userId) {
-      return false;
-    }
-
-    // INTERNAL: any logged-in user can view
-    if (project.visibility === ProjectVisibility.INTERNAL) {
-      return true;
-    }
-
-    // PRIVATE: only members can view
-    if (project.visibility === ProjectVisibility.PRIVATE) {
+    // If userId provided, check if they are a member
+    if (userId) {
       const membership = await this.projectMemberRepo.findOne({
         where: { projectId: project.id, userId },
       });
-      return !!membership;
+      if (!membership) {
+        throw new Error("You don't have permission to view this project");
+      }
     }
 
-    return false;
+    return project;
   }
 
   async updateProject(id: number, data: UpdateProjectDto) {
