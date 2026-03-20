@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState, type DragEvent } from 'react';
 import { taskService } from '../../services/task.service';
 import TaskModal from './TaskModal';
 
@@ -10,135 +10,315 @@ const columns = [
   { key: 'DONE', label: 'Done' },
 ];
 
-export default function TaskBoard({ sprintId }: { sprintId: number }) {
+export default function TaskBoard({ sprintId, projectId }: { sprintId: number; projectId?: number }) {
   const [tasks, setTasks] = useState<any[]>([]);
   const [selectedTask, setSelectedTask] = useState<any>(null);
   const [newTitle, setNewTitle] = useState('');
+  const [draggingTaskId, setDraggingTaskId] = useState<number | null>(null);
+  const [hoverStatus, setHoverStatus] = useState<string | null>(null);
+  const [lockedColumns, setLockedColumns] = useState<Record<string, boolean>>({});
+  const [editingTaskId, setEditingTaskId] = useState<number | null>(null);
+  const [editingTaskTitle, setEditingTaskTitle] = useState('');
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const [confirmDialog, setConfirmDialog] = useState<{ message: string; onConfirm: () => void } | null>(null);
 
+  const showToast = (message: string, type: 'success' | 'error' = 'success') => {
+    setToast({ message, type });
+    setTimeout(() => setToast(null), 3000);
+  };
+
+  const showConfirm = (message: string, onConfirm: () => void) => {
+    setConfirmDialog({ message, onConfirm });
+  };
+
+  const tasksByStatus = useMemo(() => {
+    return columns.reduce((acc, col) => {
+      acc[col.key] = tasks.filter((t) => t.status === col.key);
+      return acc;
+    }, {} as Record<string, any[]>);
+  }, [tasks]);
+
+  // ================= LOAD =================
   const loadTasks = async () => {
-    const res = await taskService.getBySprint(sprintId);
-    setTasks(res.data || []);
+    try {
+      const res = await taskService.getBySprint(sprintId);
+      setTasks(res.data || []);
+    } catch (err) {
+      console.error('Failed to load tasks:', err);
+      showToast('Unable to load tasks. Please reload.', 'error');
+    }
+  };
+
+  const handleDragStart = (e: DragEvent<HTMLDivElement>, task: any) => {
+    setDraggingTaskId(task.id);
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', String(task.id));
+  };
+
+  const handleDragEnd = () => {
+    setDraggingTaskId(null);
+    setHoverStatus(null);
+  };
+
+  const toggleColumnLock = (status: string) => {
+    setLockedColumns((prev) => ({
+      ...prev,
+      [status]: !prev[status],
+    }));
+  };
+
+  const startEditingTask = (task: any) => {
+    setEditingTaskId(task.id);
+    setEditingTaskTitle(task.title);
+  };
+
+  const cancelEditingTask = () => {
+    setEditingTaskId(null);
+    setEditingTaskTitle('');
+  };
+
+  const saveEditingTask = async (id: number) => {
+    const newTitle = editingTaskTitle.trim();
+    if (!newTitle) {
+      showToast('Task title cannot be empty', 'error');
+      return;
+    }
+
+    try {
+      await taskService.update(id, { title: newTitle });
+      await loadTasks();
+      cancelEditingTask();
+      showToast('Task updated successfully', 'success');
+    } catch (err) {
+      console.error('Update task title failed:', err);
+      showToast('Update failed', 'error');
+    }
+  };
+
+  const handleDrop = async (status: string) => {
+    if (!draggingTaskId) return;
+
+    const task = tasks.find((item) => item.id === draggingTaskId);
+    if (!task || task.status === status) return;
+
+    try {
+      await taskService.changeStatus(task.id, status);
+      loadTasks();
+      showToast('Task moved successfully', 'success');
+    } catch (err) {
+      console.error('Failed to change status:', err);
+      showToast('Unable to move task', 'error');
+    } finally {
+      handleDragEnd();
+    }
   };
 
   useEffect(() => {
     if (sprintId) loadTasks();
   }, [sprintId]);
 
+  // ================= CREATE =================
   const handleCreate = async () => {
-    if (!newTitle) return;
-    await taskService.create({
-      title: newTitle,
-      sprint_id: sprintId,
-    });
-    setNewTitle('');
-    loadTasks();
-  };
-
-  const handleUpdate = async (id: number) => {
-    const title = prompt('New title');
+    const title = newTitle.trim();
     if (!title) return;
 
-    await taskService.update(id, { title });
-    loadTasks();
+    if (!projectId) {
+      showToast('Project ID not available', 'error');
+      return;
+    }
+
+    try {
+      await taskService.create({
+        title,
+        sprint_id: sprintId,
+        project_id: projectId,
+      });
+
+      setNewTitle('');
+      loadTasks();
+      showToast('Task created successfully', 'success');
+    } catch (err: any) {
+      console.error('Create failed:', err);
+      const backendMsg = err?.response?.data?.message || 'Create failed';
+      showToast(`Create failed: ${backendMsg}`, 'error');
+    }
   };
 
-  const handleMove = async (id: number) => {
-    const sprint_id = prompt('Move to sprint id?');
-    if (!sprint_id) return;
-
-    await taskService.moveToSprint(id, Number(sprint_id));
-    loadTasks();
-  };
-
+  // ================= DELETE =================
   const handleDelete = async (id: number) => {
-    await taskService.delete(id);
-    loadTasks();
+    showConfirm('Delete this task?', async () => {
+      try {
+        await taskService.delete(id);
+        loadTasks();
+        showToast('Task deleted', 'success');
+        setConfirmDialog(null);
+      } catch (err) {
+        console.error(err);
+        showToast('Delete failed', 'error');
+      }
+    });
   };
 
+  // ================= CHANGE STATUS =================
   const handleChangeStatus = async (id: number, status: string) => {
-    await taskService.changeStatus(id, status);
-    loadTasks();
+    try {
+      await taskService.changeStatus(id, status);
+      loadTasks();
+      showToast('Status updated', 'success');
+    } catch (err) {
+      console.error('Update status failed:', err);
+      showToast('Update status failed', 'error');
+    }
   };
 
   return (
-    <>
-      {/* CREATE TASK */}
-      <div className="mb-3 flex gap-2">
+    <div className="dashboard-section">
+      {/* ===== CREATE ===== */}
+      <div className="form-actions">
         <input
-          value={newTitle}
-          onChange={(e) => setNewTitle(e.target.value)}
+          className="input-field"
           placeholder="New task..."
-          className="border p-2"
+          value={newTitle}
+          maxLength={255}
+          onChange={(e) => setNewTitle(e.target.value)}
         />
         <button onClick={handleCreate} className="btn btn-primary">
           Add
         </button>
-        
       </div>
 
-      <div className="grid grid-cols-5 gap-4">
+      {/* ===== BOARD ===== */}
+      <div className="project-grid">
         {columns.map((col) => {
-          const colTasks = tasks.filter((t) => t.status === col.key);
+          const colTasks = tasksByStatus[col.key] || [];
 
           return (
-            <div key={col.key} className="bg-gray-50 p-3 rounded-2xl">
-              <h3>{col.label}</h3>
-
-              {colTasks.map((task) => (
-                <div
-                  key={task.id}
-                  className="bg-white p-2 mb-2 cursor-pointer"
-                  onClick={() => setSelectedTask(task)}
-                >
-                  <div>{task.title}</div>
-
-                  <div className="flex gap-1 mt-2">
-                    <button onClick={(e) => {
+            <div
+              key={col.key}
+              className={`project-card column-card ${hoverStatus === col.key ? 'drag-over' : ''} ${lockedColumns[col.key] ? 'column-locked' : ''}`}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setHoverStatus(col.key);
+              }}
+              onDragLeave={() => setHoverStatus(null)}
+              onDrop={async (e) => {
+                e.preventDefault();
+                setHoverStatus(null);
+                if (lockedColumns[col.key]) {
+                  showToast('Column is locked', 'error');
+                  return;
+                }
+                await handleDrop(col.key);
+              }}
+            >
+              {/* HEADER */}
+              <div className="project-card__header">
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <h3>{col.label}</h3>
+                  <button
+                    className={`icon-button ${lockedColumns[col.key] ? 'danger' : 'secondary'}`}
+                    title={lockedColumns[col.key] ? 'Unlock column' : 'Lock column'}
+                    onClick={(e) => {
                       e.stopPropagation();
-                      handleDelete(task.id);
-                    }}>
-                      🗑
-                    </button>
-                    <button onClick={(e) => {
-  e.stopPropagation();
-  handleUpdate(task.id);
-}}>
-✏️
-</button>
-
-<button onClick={(e) => {
-  e.stopPropagation();
-  handleMove(task.id);
-}}>
-📦
-</button>
-
-                    {columns.map((c) => (
-                      <button
-                        key={c.key}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleChangeStatus(task.id, c.key);
-                        }}
-                      >
-                        {c.label}
-                      </button>
-                    ))}
-                  </div>
+                      toggleColumnLock(col.key);
+                    }}
+                  >
+                    {lockedColumns[col.key] ? '🔒' : '🔓'}
+                  </button>
                 </div>
-              ))}
+                <span className="status-pill">{colTasks.length}</span>
+              </div>
+
+              {/* TASK LIST */}
+              <div className="notification-list">
+                {colTasks.length === 0 ? (
+                  <div className="empty-card">Add tasks to this column or drag one here</div>
+                ) : (
+                  colTasks.map((task) => (
+                    <div
+                      key={task.id}
+                      className={`notification-card cursor-pointer ${draggingTaskId === task.id ? 'dragging' : ''}`}
+                      draggable={!lockedColumns[task.status]}
+                      onClick={() => setSelectedTask(task)}
+                      onDragStart={(e) => handleDragStart(e, task)}
+                      onDragEnd={handleDragEnd}
+                    >
+                      <div>
+                        {editingTaskId === task.id ? (
+                          <input
+                            className="input-field"
+                            value={editingTaskTitle}
+                            onChange={(e) => setEditingTaskTitle(e.target.value)}
+                            onBlur={() => saveEditingTask(task.id)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') saveEditingTask(task.id);
+                              if (e.key === 'Escape') cancelEditingTask();
+                            }}
+                            autoFocus
+                          />
+                        ) : (
+                          <h4
+                            onDoubleClick={(e) => {
+                              e.stopPropagation();
+                              if (!lockedColumns[task.status]) startEditingTask(task);
+                            }}
+                          >
+                            {task.title}
+                          </h4>
+                        )}
+                        <span className="muted">#{task.id}</span>
+                      </div>
+
+                      {/* ACTIONS */}
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          className="icon-button danger"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDelete(task.id);
+                          }}
+                        >
+                          🗑
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
             </div>
           );
         })}
       </div>
 
-      {/* MODAL */}
+      {/* ===== MODAL ===== */}
       {selectedTask && (
         <TaskModal
           task={selectedTask}
           onClose={() => setSelectedTask(null)}
         />
       )}
-    </>
+
+      {toast && (
+        <div className={`toast-box toast-${toast.type}`}>
+          {toast.message}
+        </div>
+      )}
+
+      {confirmDialog && (
+        <div className="modal-overlay" onClick={() => setConfirmDialog(null)}>
+          <div className="notification-modal" onClick={(e) => e.stopPropagation()}>
+            <p>{confirmDialog.message}</p>
+            <div className="flex gap-2" style={{ marginTop: 12 }}>
+              <button className="btn btn-primary" onClick={() => confirmDialog.onConfirm()}>
+                Yes
+              </button>
+              <button className="btn btn-secondary" onClick={() => setConfirmDialog(null)}>
+                No
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

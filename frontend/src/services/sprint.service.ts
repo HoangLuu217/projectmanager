@@ -5,6 +5,10 @@ export const sprintService = {
     return api.get(`/sprints/project/${projectId}`);
   },
 
+  getById(id: number) {
+    return api.get(`/sprints/${id}`);
+  },
+
   create(data: any) {
     return api.post('/sprints', data);
   },

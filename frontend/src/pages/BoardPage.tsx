@@ -16,7 +16,7 @@ export default function BoardPage() {
       {selectedSprint && (
         <TaskBoard
           sprintId={selectedSprint.id}
-          onSelectTask={setSelectedTask}
+          projectId={projectId}
         />
       )}
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { sprintService } from '../services/sprint.service';
 import { useParams, useNavigate } from 'react-router-dom';
 
@@ -10,77 +10,162 @@ export default function SprintPage() {
   const [sprints, setSprints] = useState<any[]>([]);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editData, setEditData] = useState<any>({});
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'PLANNING' | 'ACTIVE' | 'DONE'>('ALL');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [toast, setToast] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
+  const [confirmDialog, setConfirmDialog] = useState<{ open: boolean; message: string; onConfirm: () => void } | null>(null);
+  const [taskCountBySprint, setTaskCountBySprint] = useState<Record<number, number>>({});
 
-  const [form, setForm] = useState({
+  const defaultForm = {
     name: '',
     goal: '',
     start_date: '',
     end_date: '',
-  });
+  };
 
-  // ================= LOAD =================
-  const load = async () => {
-    const res = await sprintService.getByProject(projectId);
-    setSprints(res.data || []);
+  const [form, setForm] = useState(defaultForm);
+
+  const showToast = (message: string, type: 'success' | 'error' | 'info' = 'info') => {
+    setToast({ message, type });
+    window.setTimeout(() => setToast(null), 3000);
+  };
+
+  const showConfirm = (message: string, onConfirm: () => void) => {
+    setConfirmDialog({ open: true, message, onConfirm });
+  };
+
+  const loadSprints = async () => {
+    try {
+      const res = await sprintService.getByProject(projectId);
+      const data = res.data || [];
+      setSprints(data);
+
+      // Load task counts per sprint
+      const counts = await Promise.all(
+        data.map(async (s: any) => {
+          const tRes = await fetch(`/api/tasks/sprint/${s.id}`);
+          if (!tRes.ok) return [s.id, 0] as [number, number];
+          const tJson = await tRes.json();
+          return [s.id, (tJson.data || []).length] as [number, number];
+        })
+      );
+      setTaskCountBySprint(Object.fromEntries(counts));
+    } catch (err: any) {
+      console.error('Failed to load sprints', err);
+      showToast('Không tải được sprint. Vui lòng thử lại.', 'error');
+    }
   };
 
   useEffect(() => {
-    if (projectId) load();
+    if (projectId) loadSprints();
   }, [projectId]);
 
-  // ================= VALIDATE =================
-  const validate = () => {
+  const validateForm = () => {
     if (!form.name.trim()) return 'Name is required';
     if (!form.start_date || !form.end_date)
       return 'Start & End date required';
 
-    if (form.end_date < form.start_date)
-      return 'End date must be after start date';
+    const start = new Date(form.start_date).getTime();
+    const end = new Date(form.end_date).getTime();
+    if (end <= start) return 'End date must be strictly after start date';
+
+    if (form.name.trim().length > 255) return 'Name is too long';
 
     return null;
   };
 
+  const filteredSprints = useMemo(() => {
+    let list = [...sprints];
+    if (statusFilter !== 'ALL') {
+      list = list.filter((s) => s.status === statusFilter);
+    }
+    if (searchTerm.trim()) {
+      const lower = searchTerm.trim().toLowerCase();
+      list = list.filter((s) =>
+        s.name.toLowerCase().includes(lower) ||
+        (s.goal || '').toLowerCase().includes(lower)
+      );
+    }
+    return list.sort((a, b) => new Date(a.start_date).getTime() - new Date(b.start_date).getTime());
+  }, [sprints, statusFilter, searchTerm]);
+
   // ================= CREATE =================
+  const resetForm = () => setForm(defaultForm);
+
   const handleCreate = async () => {
-    const error = validate();
+    const error = validateForm();
     if (error) {
-      alert(error);
+      showToast(error, 'error');
       return;
     }
 
     try {
       await sprintService.create({
         name: form.name.trim(),
-        goal: form.goal || '',
+        goal: form.goal.trim(),
         start_date: form.start_date,
         end_date: form.end_date,
         project_id: projectId,
         status: 'PLANNING',
       });
 
-      setForm({
-        name: '',
-        goal: '',
-        start_date: '',
-        end_date: '',
-      });
-
-      load();
+      resetForm();
+      await loadSprints();
+      showToast('Sprint created', 'success');
     } catch (err: any) {
-      console.log(err.response?.data);
-      alert('Create failed');
+      const backendMsg =
+        err?.response?.data?.message ||
+        err?.response?.data?.error ||
+        err?.message ||
+        'Create failed';
+      console.error('Create sprint failed:', err.response?.data || err);
+      showToast(`Create sprint failed: ${backendMsg}`, 'error');
     }
   };
 
   // ================= UPDATE =================
+  const handleStart = async (id: number) => {
+    try {
+      await sprintService.start(id);
+      await loadSprints();
+      showToast('Sprint started', 'success');
+    } catch (err: any) {
+      console.error('Start sprint failed:', err);
+      showToast('Unable to start sprint.', 'error');
+    }
+  };
+
+  const handleComplete = async (id: number) => {
+    try {
+      await sprintService.complete(id);
+      await loadSprints();
+      showToast('Sprint completed', 'success');
+    } catch (err: any) {
+      console.error('Complete sprint failed:', err);
+      showToast('Unable to complete sprint.', 'error');
+    }
+  };
+
+  const startEditing = (sprint: any) => {
+    setEditingId(sprint.id);
+    setEditData({ ...sprint });
+  };
+
+  const cancelEditing = () => {
+    setEditingId(null);
+    setEditData({});
+  };
+
   const handleSave = async (id: number) => {
     if (!editData.name?.trim()) {
-      alert('Name is required');
+      showToast('Name is required', 'error');
       return;
     }
 
-    if (editData.end_date < editData.start_date) {
-      alert('Invalid date');
+    const start = new Date(editData.start_date).getTime();
+    const end = new Date(editData.end_date).getTime();
+    if (end <= start) {
+      showToast('End date must be strictly after start date', 'error');
       return;
     }
 
@@ -92,29 +177,28 @@ export default function SprintPage() {
         end_date: editData.end_date,
       });
 
-      setEditingId(null);
-      load();
+      cancelEditing();
+      await loadSprints();
+      showToast('Sprint updated', 'success');
     } catch (err: any) {
-      console.log(err.response?.data);
-      alert('Update failed');
+      console.error('Update sprint failed:', err.response?.data || err);
+      showToast('Update failed', 'error');
     }
   };
 
-  // ================= DELETE =================
-  const handleDelete = async (id: number) => {
-    if (!confirm('Delete sprint?')) return;
-    await sprintService.delete(id);
-    load();
-  };
-
-  const handleStart = async (id: number) => {
-    await sprintService.start(id);
-    load();
-  };
-
-  const handleComplete = async (id: number) => {
-    await sprintService.complete(id);
-    load();
+  const handleDelete = (id: number) => {
+    showConfirm('Delete sprint?', async () => {
+      try {
+        await sprintService.delete(id);
+        await loadSprints();
+        showToast('Sprint deleted', 'success');
+      } catch (err: any) {
+        console.error('Delete sprint failed:', err);
+        showToast('Delete failed', 'error');
+      } finally {
+        setConfirmDialog(null);
+      }
+    });
   };
 
   return (
@@ -173,10 +257,45 @@ export default function SprintPage() {
         </div>
       </div>
 
+      {/* FILTER PANEL */}
+      <div className="table-shell" style={{ padding: '12px 16px', marginTop: 16 }}>
+        <div className="form-actions" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
+          <div>
+            <label style={{ marginRight: 8 }}>Status</label>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as any)}
+              className="input-field"
+              style={{ width: 160 }}
+            >
+              <option value="ALL">All</option>
+              <option value="PLANNING">Planning</option>
+              <option value="ACTIVE">Active</option>
+              <option value="DONE">Done</option>
+            </select>
+          </div>
+
+          <div>
+            <input
+              className="input-field"
+              style={{ width: 260 }}
+              placeholder="Search sprint name or goal"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
+          </div>
+
+          <div>
+            <span className="muted">{filteredSprints.length} sprints found</span>
+          </div>
+        </div>
+      </div>
+
       {/* TABLE */}
-      <div className="table-shell">
+      <div className="table-shell" style={{ maxHeight: 520, overflowY: 'auto' }}>
         <div className="table-header">
           <div>Name</div>
+          <div>Tasks</div>
           <div>Goal</div>
           <div>Start</div>
           <div>End</div>
@@ -184,12 +303,13 @@ export default function SprintPage() {
           <div>Actions</div>
         </div>
 
-        {sprints.map((s) => (
+        {filteredSprints.map((s) => (
           <div key={s.id} className="table-row">
             {/* NAME */}
             <div
               className="cursor-pointer text-blue-600"
-              onClick={() => navigate(`/sprint/${s.id}/tasks`)}
+              onDoubleClick={() => navigate(`/sprint/${s.id}/tasks`)}
+              title="Double click to open tasks"
             >
               {editingId === s.id ? (
                 <input
@@ -206,6 +326,9 @@ export default function SprintPage() {
                 s.name
               )}
             </div>
+
+            {/* TASKS */}
+            <div>{taskCountBySprint[s.id] ?? 0}</div>
 
             {/* GOAL */}
             <div>
@@ -280,7 +403,7 @@ export default function SprintPage() {
                   </button>
 
                   <button
-                    onClick={() => setEditingId(null)}
+                    onClick={cancelEditing}
                     className="btn btn-secondary"
                   >
                     Cancel
@@ -289,10 +412,7 @@ export default function SprintPage() {
               ) : (
                 <>
                   <button
-                    onClick={() => {
-                      setEditingId(s.id);
-                      setEditData(s);
-                    }}
+                    onClick={() => startEditing(s)}
                     className="btn btn-secondary"
                   >
                     Edit
@@ -324,6 +444,28 @@ export default function SprintPage() {
           </div>
         ))}
       </div>
+
+      {toast && (
+        <div className={`toast-box toast-${toast.type}`}>
+          {toast.message}
+        </div>
+      )}
+
+      {confirmDialog?.open && (
+        <div className="modal-overlay" onClick={() => setConfirmDialog(null)}>
+          <div className="notification-modal" onClick={(e) => e.stopPropagation()}>
+            <p>{confirmDialog.message}</p>
+            <div className="flex gap-2" style={{ marginTop: 12 }}>
+              <button className="btn btn-primary" onClick={() => confirmDialog.onConfirm()}>
+                Yes
+              </button>
+              <button className="btn btn-secondary" onClick={() => setConfirmDialog(null)}>
+                No
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
