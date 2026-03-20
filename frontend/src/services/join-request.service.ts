@@ -40,9 +40,34 @@ export type JoinRequestWithDetails = JoinRequest & {
   };
 };
 
+export type JoinRequestListItem = {
+  id: number;
+  username: string;
+  requested_role: ProjectRole;
+  status: JoinRequestStatus;
+  created_at: string;
+};
+
+export type JoinRequestTokenDetails = {
+  id: number;
+  status: JoinRequestStatus;
+  requested_role: ProjectRole;
+  created_at: string;
+  user: {
+    id: number;
+    full_name: string;
+    email: string;
+    avatar_url?: string | null;
+  } | null;
+  project: {
+    id: number;
+    name: string;
+  } | null;
+};
+
 class JoinRequestService {
-  async getProjectJoinRequests(projectId: number): Promise<JoinRequestWithDetails[]> {
-    const response = await api.get<JoinRequestWithDetails[]>(`/projects/${projectId}/join-requests`);
+  async getProjectJoinRequests(projectId: number): Promise<JoinRequestListItem[]> {
+    const response = await api.get<JoinRequestListItem[]>(`/projects/${projectId}/join-requests`);
     return response.data;
   }
 
@@ -52,6 +77,11 @@ class JoinRequestService {
 
   async rejectByToken(token: string): Promise<void> {
     await api.get(`/join-request/reject?token=${token}`);
+  }
+
+  async getJoinRequestByToken(token: string): Promise<JoinRequestTokenDetails> {
+    const response = await api.get<JoinRequestTokenDetails>(`/join-request/by-token?token=${token}`);
+    return response.data;
   }
 
   async approveById(projectId: number, requestId: number): Promise<void> {

@@ -15,7 +15,7 @@ router.post('/projects/:id/teams', (req, res) => teamController.createTeam(req, 
 router.get('/projects/:id/teams', (req, res) => teamController.getTeamsByProject(req, res));
 
 router.get('/teams/:id/intern-performance', (req, res) => internTrackingController.getTeamInternPerformance(req as any, res));
-router.get('/teams/:id/intern-performance/stream', (req, res) => internTrackingController.streamTeamInternPerformance(req as any, res));
+router.get('/teams/:id/intern-performance/:userId', (req, res) => internTrackingController.getInternReportByTeam(req as any, res));
 
 // Update team (phải chỉ định project)
 router.put('/projects/:projectId/teams/:id', (req, res) => teamController.updateTeam(req, res));

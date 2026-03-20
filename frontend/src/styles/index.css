@@ -699,43 +699,82 @@ body::before {
   letter-spacing: 0.04em;
 }
 
-.task-chart {
+.team-alert-list {
   display: grid;
   gap: 10px;
 }
 
-.task-chart-row {
+.team-alert-item {
   display: grid;
-  grid-template-columns: minmax(140px, 1fr) minmax(180px, 3fr) 50px;
-  gap: 10px;
+  grid-template-columns: 8px auto 1fr;
   align-items: center;
+  gap: 10px;
 }
 
-.task-chart-label {
-  font-size: 13px;
-  color: var(--ink);
-}
-
-.task-chart-track {
-  background: #f1f5f9;
-  height: 10px;
+.team-alert-dot {
+  width: 7px;
+  height: 7px;
   border-radius: 999px;
-  overflow: hidden;
+  background: var(--muted);
 }
 
-.task-chart-bar {
-  height: 100%;
-  background: linear-gradient(90deg, var(--accent), var(--glow));
+.team-alert-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 58px;
+  padding: 3px 8px;
   border-radius: 999px;
+  border: 1px solid var(--line);
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  font-weight: 700;
 }
 
-.task-chart-value {
-  text-align: right;
+.team-alert-badge.low {
+  color: var(--muted);
+  background: #ffffff;
+}
+
+.team-alert-badge.medium {
+  color: var(--accent-strong);
+  background: rgba(15, 118, 110, 0.1);
+  border-color: rgba(15, 118, 110, 0.2);
+}
+
+.team-alert-badge.high {
+  color: #b91c1c;
+  background: rgba(185, 28, 28, 0.08);
+  border-color: rgba(185, 28, 28, 0.2);
+}
+
+.team-alert-text {
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.movement-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 78px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-size: 12px;
   font-weight: 600;
 }
 
-.stats-grid--five {
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+.movement-action.join {
+  color: var(--accent-strong);
+  background: rgba(15, 118, 110, 0.1);
+  border-color: rgba(15, 118, 110, 0.24);
+}
+
+.movement-action.leave {
+  color: #b91c1c;
+  background: rgba(185, 28, 28, 0.08);
+  border-color: rgba(185, 28, 28, 0.2);
 }
 
 .label {

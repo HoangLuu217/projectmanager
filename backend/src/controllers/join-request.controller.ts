@@ -1,15 +1,19 @@
 import { Request, Response } from 'express';
-import { CreateJoinRequestDto } from '../dtos/join-request.dto';
+import { AuthenticatedRequest } from '../middlewares/auth.middleware';
+import { CreateInvitationDto } from '../dtos/join-request.dto';
 import { joinRequestService } from '../services/join-request.service';
-import { ProjectRole } from '../models/project-member.model';
 
 export class JoinRequestController {
-  async create(req: Request, res: Response) {
+  /**
+   * Create an invitation to join a project
+   * POST /projects/{id}/invite
+   */
+  async createInvitation(req: AuthenticatedRequest, res: Response) {
     try {
-      const projectId = Number(req.params.id || req.params.projectId);
-      const userId = req.user?.sub;
+      const projectId = Number(req.params.projectId || req.params.id);
+      const inviterId = req.user?.sub;
 
-      if (!userId) {
+      if (!inviterId) {
         return res.status(401).json({ message: 'Unauthorized' });
       }
 
@@ -17,91 +21,38 @@ export class JoinRequestController {
         return res.status(400).json({ message: 'Invalid project id' });
       }
 
-      const data = req.body as CreateJoinRequestDto;
+      const data = req.body as CreateInvitationDto;
 
-      if (!data?.requested_role) {
-        return res.status(400).json({ message: 'requested_role is required' });
+      if (!data?.email || !data?.role) {
+        return res.status(400).json({ message: 'email and role are required' });
       }
 
-      const allowedRoles = [ProjectRole.MENTOR, ProjectRole.DEVELOPER, ProjectRole.VIEWER];
-      if (!allowedRoles.includes(data.requested_role)) {
-        return res.status(400).json({ message: 'requested_role is invalid' });
-      }
-
-      const created = await joinRequestService.createJoinRequest(projectId, userId, data);
-      return res.status(201).json(created);
+      const invitation = await joinRequestService.createInvitation(projectId, inviterId, data);
+      return res.status(201).json(invitation);
     } catch (error: any) {
-      if (error?.message === 'Join request already pending' || error?.message === 'User is already a member of this project') {
-        return res.status(409).json({ message: error.message });
+      if (error?.message === 'Forbidden') {
+        return res.status(403).json({ message: 'Forbidden' });
       }
 
       if (error?.message?.includes('not found')) {
         return res.status(404).json({ message: error.message });
       }
 
-      return res.status(400).json({ message: error?.message || 'Failed to create join request' });
+      if (error?.message === 'Invitation already pending for this email' || error?.message === 'User is already a member of this project') {
+        return res.status(409).json({ message: error.message });
+      }
+
+      return res.status(400).json({ message: error?.message || 'Failed to create invitation' });
     }
   }
 
-  async approve(req: Request, res: Response) {
+  /**
+   * Get all invitations for a project
+   * GET /projects/{id}/invitations
+   */
+  async getProjectInvitations(req: AuthenticatedRequest, res: Response) {
     try {
-      const token = typeof req.query.token === 'string' ? req.query.token : '';
-      const reviewerId = req.user?.sub;
-
-      if (!reviewerId) {
-        return res.status(401).json({ message: 'Unauthorized' });
-      }
-
-      if (!token) {
-        return res.status(400).json({ message: 'token is required' });
-      }
-
-      const result = await joinRequestService.approveByToken(token, reviewerId);
-      return res.json({ message: 'Join request approved', data: result });
-    } catch (error: any) {
-      if (error?.message === 'Forbidden') {
-        return res.status(403).json({ message: 'Forbidden' });
-      }
-
-      if (error?.message?.includes('expired')) {
-        return res.status(410).json({ message: error.message });
-      }
-
-      return res.status(400).json({ message: error?.message || 'Failed to approve join request' });
-    }
-  }
-
-  async reject(req: Request, res: Response) {
-    try {
-      const token = typeof req.query.token === 'string' ? req.query.token : '';
-      const reviewerId = req.user?.sub;
-
-      if (!reviewerId) {
-        return res.status(401).json({ message: 'Unauthorized' });
-      }
-
-      if (!token) {
-        return res.status(400).json({ message: 'token is required' });
-      }
-
-      const result = await joinRequestService.rejectByToken(token, reviewerId);
-      return res.json({ message: 'Join request rejected', data: result });
-    } catch (error: any) {
-      if (error?.message === 'Forbidden') {
-        return res.status(403).json({ message: 'Forbidden' });
-      }
-
-      if (error?.message?.includes('expired')) {
-        return res.status(410).json({ message: error.message });
-      }
-
-      return res.status(400).json({ message: error?.message || 'Failed to reject join request' });
-    }
-  }
-
-  async getProjectRequests(req: Request, res: Response) {
-    try {
-      const projectId = Number(req.params.id || req.params.projectId);
+      const projectId = Number(req.params.projectId || req.params.id);
       const requesterId = req.user?.sub;
 
       if (!requesterId) {
@@ -112,8 +63,8 @@ export class JoinRequestController {
         return res.status(400).json({ message: 'Invalid project id' });
       }
 
-      const requests = await joinRequestService.getProjectJoinRequests(projectId, requesterId);
-      return res.json(requests);
+      const invitations = await joinRequestService.getProjectInvitations(projectId, requesterId);
+      return res.json(invitations);
     } catch (error: any) {
       if (error?.message === 'Forbidden') {
         return res.status(403).json({ message: 'Forbidden' });
@@ -123,53 +74,65 @@ export class JoinRequestController {
         return res.status(404).json({ message: error.message });
       }
 
-      return res.status(400).json({ message: error?.message || 'Failed to get join requests' });
+      return res.status(400).json({ message: error?.message || 'Failed to get invitations' });
     }
   }
 
-  async approveById(req: Request, res: Response) {
+  /**
+   * Accept an invitation via token
+   * POST /invite/{token}/accept
+   */
+  async acceptInvitation(req: AuthenticatedRequest, res: Response) {
     try {
-      const requestId = Number(req.params.requestId);
-      const reviewerId = req.user?.sub;
+      const token = typeof req.params.token === 'string' ? req.params.token : '';
+      const userId = req.user?.sub;
 
-      if (!reviewerId) {
+      if (!userId) {
         return res.status(401).json({ message: 'Unauthorized' });
       }
 
-      if (!Number.isFinite(requestId)) {
-        return res.status(400).json({ message: 'Invalid request id' });
+      if (!token) {
+        return res.status(400).json({ message: 'Invalid invitation token' });
       }
 
-      const result = await joinRequestService.approveById(requestId, reviewerId);
-      return res.json({ message: 'Join request approved', data: result });
+      const result = await joinRequestService.acceptInvitationByToken(token, userId);
+      return res.status(200).json({ message: 'Invitation accepted', data: result });
     } catch (error: any) {
-      if (error?.message === 'Forbidden') {
-        return res.status(403).json({ message: 'Forbidden' });
-      }
-
-      if (error?.message?.includes('not found')) {
+      if (error?.message === 'Invalid invitation token') {
         return res.status(404).json({ message: error.message });
       }
 
-      return res.status(400).json({ message: error?.message || 'Failed to approve join request' });
+      if (error?.message?.includes('expired')) {
+        return res.status(410).json({ message: error.message });
+      }
+
+      if (error?.message?.includes('not pending')) {
+        return res.status(409).json({ message: error.message });
+      }
+
+      return res.status(400).json({ message: error?.message || 'Failed to accept invitation' });
     }
   }
 
-  async rejectById(req: Request, res: Response) {
+  /**
+   * Cancel an invitation
+   * DELETE /invitations/{id}
+   */
+  async cancelInvitation(req: AuthenticatedRequest, res: Response) {
     try {
-      const requestId = Number(req.params.requestId);
-      const reviewerId = req.user?.sub;
+      const invitationId = Number(req.params.invitationId);
+      const requesterId = req.user?.sub;
 
-      if (!reviewerId) {
+      if (!requesterId) {
         return res.status(401).json({ message: 'Unauthorized' });
       }
 
-      if (!Number.isFinite(requestId)) {
-        return res.status(400).json({ message: 'Invalid request id' });
+      if (!Number.isFinite(invitationId)) {
+        return res.status(400).json({ message: 'Invalid invitation id' });
       }
 
-      const result = await joinRequestService.rejectById(requestId, reviewerId);
-      return res.json({ message: 'Join request rejected', data: result });
+      const result = await joinRequestService.cancelInvitation(invitationId, requesterId);
+      return res.json({ message: 'Invitation cancelled', data: result });
     } catch (error: any) {
       if (error?.message === 'Forbidden') {
         return res.status(403).json({ message: 'Forbidden' });
@@ -179,7 +142,39 @@ export class JoinRequestController {
         return res.status(404).json({ message: error.message });
       }
 
-      return res.status(400).json({ message: error?.message || 'Failed to reject join request' });
+      return res.status(400).json({ message: error?.message || 'Failed to cancel invitation' });
+    }
+  }
+
+  /**
+   * Resend invitation email
+   * POST /invitations/{id}/resend
+   */
+  async resendInvitation(req: AuthenticatedRequest, res: Response) {
+    try {
+      const invitationId = Number(req.params.invitationId);
+      const requesterId = req.user?.sub;
+
+      if (!requesterId) {
+        return res.status(401).json({ message: 'Unauthorized' });
+      }
+
+      if (!Number.isFinite(invitationId)) {
+        return res.status(400).json({ message: 'Invalid invitation id' });
+      }
+
+      const result = await joinRequestService.resendInvitation(invitationId, requesterId);
+      return res.json({ message: 'Invitation resent', data: result });
+    } catch (error: any) {
+      if (error?.message === 'Forbidden') {
+        return res.status(403).json({ message: 'Forbidden' });
+      }
+
+      if (error?.message?.includes('not found')) {
+        return res.status(404).json({ message: error.message });
+      }
+
+      return res.status(400).json({ message: error?.message || 'Failed to resend invitation' });
     }
   }
 }

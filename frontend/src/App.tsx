@@ -1,9 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AuthCallback } from './pages/AuthCallback';
 import { HomePage } from './pages/HomePage';
-import { ProjectsPage } from './pages/ProjectsPage';
 import { MyProjectsPage } from './pages/MyProjectsPage';
-import { ProjectJoinRequestsPage } from './pages/ProjectJoinRequestsPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { TeamListPage } from './pages/TeamListPage';
 import { TeamDetailPage } from './pages/TeamDetailPage';
@@ -26,13 +24,26 @@ function App() {
           </ProtectedRoute>
         }
       >
-        <Route path="/home" element={<HomePage />} />
-        <Route path="/projects" element={<ProjectsPage />} />
-        <Route path="/my-projects" element={<MyProjectsPage />} />
-        <Route path="/projects/:id/join-requests" element={<ProjectJoinRequestsPage />} />
-        <Route path="/projects/:projectId/teams" element={<TeamListPage />} />
-        <Route path="/projects/:projectId/teams/:teamId" element={<TeamDetailPage />} />
-        <Route path="/profile" element={<ProfilePage />} />
+        <Route
+          path="/home"
+          element={<HomePage />}
+        />
+        <Route
+          path="/my-projects"
+          element={<MyProjectsPage />}
+        />
+        <Route
+          path="/projects/:projectId/teams"
+          element={<TeamListPage />}
+        />
+        <Route
+          path="/projects/:projectId/teams/:teamId"
+          element={<TeamDetailPage />}
+        />
+        <Route
+          path="/profile"
+          element={<ProfilePage />}
+        />
       </Route>
       <Route path="*" element={<Navigate to="/home" replace />} />
     </Routes>

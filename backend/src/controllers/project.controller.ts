@@ -3,6 +3,7 @@ import { ProjectService } from "../services/project.service";
 import { ProjectActivityService } from "../services/project-activity.service";
 import {
   CreateProjectDto,
+  CreateGitlabProjectDto,
   UpdateProjectDto,
   AddProjectMemberDto,
   UpdateProjectMemberRoleDto,
@@ -36,6 +37,39 @@ export class ProjectController {
       });
       res.status(201).json(project);
     } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  }
+
+  async createGitlabProject(req: Request, res: Response) {
+    try {
+      const data: CreateGitlabProjectDto = req.body;
+      const userId = req.user!.sub;
+
+      if (!data.name) {
+        res.status(400).json({ error: "Project name is required" });
+        return;
+      }
+
+      const project = await projectService.createGitlabProject(userId, data);
+      await ProjectActivityService.log({
+        projectId: project.id,
+        userId,
+        type: "CREATE_PROJECT",
+        entityType: "PROJECT",
+        entityId: project.id,
+        description: JSON.stringify({
+          name: project.name,
+          gitlabProjectId: project.gitlabProjectId,
+          gitlabProjectUrl: project.gitlabProjectUrl,
+        }),
+      });
+      res.status(201).json(project);
+    } catch (err: any) {
+      if (err.message.includes("GitLab account is not connected")) {
+        res.status(400).json({ error: err.message });
+        return;
+      }
       res.status(500).json({ error: err.message });
     }
   }

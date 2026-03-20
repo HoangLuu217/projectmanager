@@ -15,9 +15,6 @@ export const Sidebar = () => {
         <NavLink to="/home" className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
           Dashboard
         </NavLink>
-        <NavLink to="/projects" className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
-          Projects
-        </NavLink>
         <NavLink to="/my-projects" className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
           My Projects
         </NavLink>

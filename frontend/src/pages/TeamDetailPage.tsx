@@ -1,19 +1,26 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import type { AxiosError } from 'axios';
 import { projectService, type ProjectMember } from '../services/project.service';
 import { userService, type UserInfo } from '../services/user.service';
+import { useAuth } from '../auth/AuthContext';
 import {
   teamService,
   type Team,
   type TeamInternPerformance,
   type TeamMember,
+  type TrendBy,
 } from '../services/team.service';
+import {
+  connectTeamRealtimeSocket,
+  disconnectTeamRealtimeSocket,
+  subscribeTeamRealtime,
+} from '../services/team-realtime-socket.service';
 
 type TeamDetailTab = 'members' | 'permissions' | 'intern-tracking';
 
 export const TeamDetailPage = () => {
   const { projectId, teamId } = useParams();
+  const { accessToken } = useAuth();
   const parsedProjectId = Number(projectId);
   const parsedTeamId = Number(teamId);
 
@@ -22,59 +29,140 @@ export const TeamDetailPage = () => {
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [projectMembers, setProjectMembers] = useState<ProjectMember[]>([]);
   const [internPerformance, setInternPerformance] = useState<TeamInternPerformance | null>(null);
+  const [internLoading, setInternLoading] = useState(false);
   const [internError, setInternError] = useState<string | null>(null);
   const [removingUserId, setRemovingUserId] = useState<number | null>(null);
   const [confirmRemoveUserId, setConfirmRemoveUserId] = useState<number | null>(null);
+  const [addMemberNotice, setAddMemberNotice] = useState<string | null>(null);
   const [newMemberUserId, setNewMemberUserId] = useState('');
   const [addingMember, setAddingMember] = useState(false);
   const [activeTab, setActiveTab] = useState<TeamDetailTab>('members');
+  const [trendBy, setTrendBy] = useState<TrendBy>('week');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const loadRequestSeqRef = useRef(0);
+
+  const isProjectOwner = useMemo(() => {
+    if (!user) {
+      return false;
+    }
+
+    return projectMembers.some(
+      (projectMember) =>
+        projectMember.userId === user.id && String(projectMember.role || '').toLowerCase() === 'owner',
+    );
+  }, [projectMembers, user]);
+
+  const getDefaultInternPeriod = () => {
+    const to = new Date();
+    const from = new Date(to);
+    from.setDate(from.getDate() - 30);
+
+    return {
+      from: from.toISOString().slice(0, 10),
+      to: to.toISOString().slice(0, 10),
+    };
+  };
+
+  useEffect(() => {
+    if (fromDate && toDate) {
+      return;
+    }
+
+    const defaults = getDefaultInternPeriod();
+    if (!fromDate) {
+      setFromDate(defaults.from);
+    }
+
+    if (!toDate) {
+      setToDate(defaults.to);
+    }
+  }, [fromDate, toDate]);
+
+  useEffect(() => {
+    setLoading(true);
+    setError(null);
+    setTeam(null);
+    setMembers([]);
+    setProjectMembers([]);
+    setInternPerformance(null);
+    setInternError(null);
+    loadRequestSeqRef.current += 1;
+  }, [parsedProjectId, parsedTeamId]);
 
   useEffect(() => {
     void loadData();
   }, [parsedProjectId, parsedTeamId]);
 
   useEffect(() => {
-    if (Number.isNaN(parsedProjectId) || Number.isNaN(parsedTeamId)) {
+    if (Number.isNaN(parsedProjectId) || Number.isNaN(parsedTeamId) || !accessToken) {
       return;
     }
 
-    let isSyncing = false;
+    connectTeamRealtimeSocket(accessToken);
 
-    const syncLiveData = async () => {
-      if (isSyncing) {
-        return;
+    const off = subscribeTeamRealtime(parsedTeamId, () => {
+      const internQuery = {
+        from: fromDate || undefined,
+        to: toDate || undefined,
+        trendBy,
+      };
+
+      const tasks = [
+        teamService.getTeamMembers(parsedProjectId, parsedTeamId).then((data) => setMembers(data)),
+      ];
+
+      if (isProjectOwner) {
+        tasks.push(
+          teamService
+            .getTeamInternPerformance(parsedTeamId, internQuery)
+            .then((data) => {
+              setInternPerformance(data);
+              setInternError(null);
+            })
+            .catch(() => undefined),
+        );
       }
 
-      isSyncing = true;
-      try {
-        const [teamMembers, internResult] = await Promise.all([
-          teamService.getTeamMembers(parsedProjectId, parsedTeamId),
-          teamService.getTeamInternPerformance(parsedTeamId).catch(() => null),
-        ]);
-
-        setMembers(teamMembers);
-        if (internResult) {
-          setInternPerformance(internResult);
-          setInternError(null);
-        }
-      } catch {
-      } finally {
-        isSyncing = false;
-      }
-    };
-
-    const timer = setInterval(() => {
-      void syncLiveData();
-    }, 3000);
+      void Promise.all(tasks);
+    });
 
     return () => {
-      clearInterval(timer);
+      off();
+      disconnectTeamRealtimeSocket();
     };
-  }, [parsedProjectId, parsedTeamId]);
+  }, [accessToken, isProjectOwner, parsedProjectId, parsedTeamId, fromDate, toDate, trendBy]);
+
+  const loadInternTracking = async (canView = isProjectOwner) => {
+    if (Number.isNaN(parsedTeamId) || !canView) {
+      setInternPerformance(null);
+      setInternError(null);
+      return;
+    }
+
+    try {
+      setInternLoading(true);
+      setInternError(null);
+      const data = await teamService.getTeamInternPerformance(parsedTeamId, {
+        from: fromDate || undefined,
+        to: toDate || undefined,
+        trendBy,
+      });
+      setInternPerformance(data);
+    } catch (err) {
+      console.error('Failed to load intern tracking:', err);
+      setInternPerformance(null);
+      setInternError('Unable to load intern tracking data.');
+    } finally {
+      setInternLoading(false);
+    }
+  };
 
   const loadData = async () => {
+    const requestSeq = ++loadRequestSeqRef.current;
+
     try {
       if (Number.isNaN(parsedProjectId) || Number.isNaN(parsedTeamId)) {
         setError('Invalid project/team id.');
@@ -84,6 +172,7 @@ export const TeamDetailPage = () => {
 
       setLoading(true);
       setError(null);
+      setInternPerformance(null);
       setInternError(null);
 
       const [currentUser, teams, teamMembers, membersOfProject] = await Promise.all([
@@ -93,31 +182,36 @@ export const TeamDetailPage = () => {
         projectService.getProjectMembers(parsedProjectId),
       ]);
 
+      if (requestSeq !== loadRequestSeqRef.current) {
+        return;
+      }
+
+      const requesterIsOwner = membersOfProject.some(
+        (projectMember) =>
+          projectMember.userId === currentUser.id &&
+          String(projectMember.role || '').toLowerCase() === 'owner',
+      );
+
       setUser(currentUser);
       setTeam(teams.find((item) => item.id === parsedTeamId) ?? null);
       setMembers(teamMembers);
       setProjectMembers(membersOfProject);
+      await loadInternTracking(requesterIsOwner);
 
-      const [internResult] = await Promise.allSettled([
-        teamService.getTeamInternPerformance(parsedTeamId),
-      ]);
-
-      if (internResult.status === 'fulfilled') {
-        setInternPerformance(internResult.value);
-      } else {
-        setInternPerformance(null);
-        const err = internResult.reason as AxiosError;
-        if (err?.response?.status === 403) {
-          setInternError('You do not have permission to view intern tracking.');
-        } else {
-          setInternError('Unable to load intern tracking data.');
-        }
+      if (requestSeq !== loadRequestSeqRef.current) {
+        return;
       }
     } catch (err) {
+      if (requestSeq !== loadRequestSeqRef.current) {
+        return;
+      }
+
       console.error('Failed to load team detail:', err);
       setError('Unable to load team details.');
     } finally {
-      setLoading(false);
+      if (requestSeq === loadRequestSeqRef.current) {
+        setLoading(false);
+      }
     }
   };
 
@@ -160,98 +254,92 @@ export const TeamDetailPage = () => {
 
       const parsedUserId = Number(newMemberUserId);
       if (Number.isNaN(parsedUserId) || parsedUserId <= 0) {
-        window.alert('Vui lòng nhập user id hợp lệ.');
+        setAddMemberNotice('Vui lòng nhập user id hợp lệ.');
         return;
       }
 
       if (members.some((member) => member.user_id === parsedUserId)) {
-        window.alert('User đã có trong team.');
+        setAddMemberNotice('User đã có trong team.');
         return;
       }
 
       setAddingMember(true);
       await teamService.addTeamMember(parsedProjectId, parsedTeamId, parsedUserId);
       setNewMemberUserId('');
+      setAddMemberNotice('Thêm user vào team thành công.');
       await loadData();
     } catch (err) {
       console.error('Failed to add team member:', err);
-      window.alert('Không thể thêm user vào team. Hãy kiểm tra user đã là member của project chưa.');
+      setAddMemberNotice('Không thể thêm user vào team. Hãy kiểm tra user đã là member của project chưa.');
     } finally {
       setAddingMember(false);
     }
   };
 
-  const permissionByRole: Record<string, string[]> = {
-    owner: [
-      'VIEW_PROJECT',
-      'VIEW_MEMBERS',
-      'MANAGE_PERMISSIONS',
-      'VIEW_TASK',
-      'CREATE_TASK',
-      'UPDATE_TASK',
-      'DELETE_TASK',
-      'CREATE_SPRINT',
-      'UPDATE_SPRINT',
-      'DELETE_SPRINT',
-      'REVIEW_MR',
-      'MERGE_MR',
-      'VIEW_QUALITY_SCORE',
-      'VIEW_SECURITY',
-    ],
-    mentor: [
-      'VIEW_PROJECT',
-      'VIEW_MEMBERS',
-      'VIEW_TASK',
-      'CREATE_TASK',
-      'UPDATE_TASK',
-      'DELETE_TASK',
-      'REVIEW_MR',
-      'MERGE_MR',
-      'VIEW_QUALITY_SCORE',
-      'VIEW_SECURITY',
-    ],
-    developer: ['VIEW_PROJECT', 'VIEW_MEMBERS', 'VIEW_TASK', 'UPDATE_TASK', 'VIEW_QUALITY_SCORE'],
-    viewer: ['VIEW_PROJECT', 'VIEW_TASK', 'VIEW_QUALITY_SCORE'],
-  };
-
   const permissionRows = useMemo(() => {
     const memberIdSet = new Set(members.map((member) => member.user_id));
+    const currentProjectId = team?.project_id ?? parsedProjectId;
 
     return projectMembers
-      .filter((projectMember) => memberIdSet.has(projectMember.userId))
+      .filter(
+        (projectMember) =>
+          projectMember.projectId === currentProjectId &&
+          memberIdSet.has(projectMember.userId),
+      )
       .map((projectMember) => {
         const role = String(projectMember.role || '').toLowerCase();
         return {
           user_id: projectMember.userId,
           role,
-          permissions: permissionByRole[role] ?? [],
         };
-      });
-  }, [members, projectMembers]);
+      })
+      .sort((a, b) => a.user_id - b.user_id);
+  }, [members, parsedProjectId, projectMembers, team?.project_id]);
 
-  const internRows = internPerformance?.interns ?? [];
+  const timelineRows = useMemo(() => {
+    if (!internPerformance) {
+      return [];
+    }
 
-  const maxTaskDone = Math.max(1, ...internRows.map((row) => row.metrics.completed_tasks));
-  const totalCommits = internRows.reduce((sum, row) => sum + row.metrics.commits, 0);
-  const totalMrReviews = internRows.reduce((sum, row) => sum + row.metrics.mr_reviews, 0);
-  const avgBuildFailRate =
-    internRows.length > 0
-      ? Number(
-          (
-            internRows.reduce((sum, row) => sum + row.metrics.build_fail_rate, 0) /
-            internRows.length
-          ).toFixed(2),
-        )
-      : 0;
-  const avgQualityScore =
-    internRows.length > 0
-      ? Number(
-          (
-            internRows.reduce((sum, row) => sum + (row.weekly_quality_scores[0]?.total_score ?? 0), 0) /
-            internRows.length
-          ).toFixed(2),
-        )
-      : 0;
+    return internPerformance.leaderboard
+      .flatMap((item) =>
+        item.activity_timeline.map((timeline) => ({
+          user_id: item.user_id,
+          intern_name: item.intern.full_name || item.intern.email || `User #${item.user_id}`,
+          ...timeline,
+        })),
+      )
+      .sort((a, b) => (a.changed_at > b.changed_at ? -1 : 1))
+      .slice(0, 30);
+  }, [internPerformance]);
+
+  const getAlertLevel = (alert: string): 'high' | 'medium' | 'low' => {
+    const normalized = alert.toLowerCase();
+
+    if (
+      normalized.includes('overdue') ||
+      normalized.includes('stuck') ||
+      normalized.includes('backtrack')
+    ) {
+      return 'high';
+    }
+
+    if (
+      normalized.includes('no update') ||
+      normalized.includes('no activity') ||
+      normalized.includes('low contribution')
+    ) {
+      return 'medium';
+    }
+
+    return 'low';
+  };
+
+  useEffect(() => {
+    if (!isProjectOwner && activeTab === 'intern-tracking') {
+      setActiveTab('members');
+    }
+  }, [activeTab, isProjectOwner]);
 
   if (loading) {
     return (
@@ -303,13 +391,15 @@ export const TeamDetailPage = () => {
           >
             Permissions
           </button>
-          <button
-            type="button"
-            className={`team-tab ${activeTab === 'intern-tracking' ? 'active' : ''}`}
-            onClick={() => setActiveTab('intern-tracking')}
-          >
-            Intern Tracking
-          </button>
+          {isProjectOwner && (
+            <button
+              type="button"
+              className={`team-tab ${activeTab === 'intern-tracking' ? 'active' : ''}`}
+              onClick={() => setActiveTab('intern-tracking')}
+            >
+              Intern Tracking
+            </button>
+          )}
         </div>
 
         {activeTab === 'members' && (
@@ -384,7 +474,6 @@ export const TeamDetailPage = () => {
                   <tr>
                     <th>User ID</th>
                     <th>Role</th>
-                    <th>Permissions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -392,7 +481,6 @@ export const TeamDetailPage = () => {
                       <tr key={row.user_id}>
                       <td>{row.user_id}</td>
                       <td>{row.role}</td>
-                      <td>{row.permissions.join(', ') || 'No permissions'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -406,84 +494,297 @@ export const TeamDetailPage = () => {
             {internError && (
               <div className="panel-card">
                 <p className="muted">{internError}</p>
+                <div className="project-actions" style={{ marginTop: '8px' }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => void loadInternTracking()}
+                    disabled={internLoading}
+                  >
+                    {internLoading ? 'Loading...' : 'Retry'}
+                  </button>
+                </div>
               </div>
             )}
-            <div className="stats-grid stats-grid--five">
-              <div className="stat-card">
-                <span className="stat-label">Task Done</span>
-                <strong>{internRows.reduce((sum, row) => sum + row.metrics.completed_tasks, 0)}</strong>
-              </div>
-              <div className="stat-card">
-                <span className="stat-label">Commits</span>
-                <strong>{totalCommits}</strong>
-              </div>
-              <div className="stat-card">
-                <span className="stat-label">MR Reviews</span>
-                <strong>{totalMrReviews}</strong>
-              </div>
-              <div className="stat-card">
-                <span className="stat-label">Quality Score</span>
-                <strong>{avgQualityScore}</strong>
-              </div>
-              <div className="stat-card">
-                <span className="stat-label">Build Fail</span>
-                <strong>{avgBuildFailRate}%</strong>
-              </div>
-            </div>
 
-            <div className="panel-card">
-              <h3 className="panel-title">Task Done Chart</h3>
-              {internRows.length === 0 ? (
-                <p className="muted">No intern metrics available.</p>
-              ) : (
-                <div className="task-chart">
-                  {internRows.map((row) => {
-                    const width = `${(row.metrics.completed_tasks / maxTaskDone) * 100}%`;
-                    return (
-                      <div key={row.user_id} className="task-chart-row">
-                        <div className="task-chart-label">{row.intern.full_name || `User #${row.user_id}`}</div>
-                        <div className="task-chart-track">
-                          <div className="task-chart-bar" style={{ width }} />
-                        </div>
-                        <div className="task-chart-value">{row.metrics.completed_tasks}</div>
-                      </div>
-                    );
-                  })}
+            {!internPerformance && !internError && (
+              <div className="panel-card">
+                <p className="muted">{internLoading ? 'Loading intern tracking...' : 'No intern data.'}</p>
+              </div>
+            )}
+
+            {internPerformance && (
+              <>
+                <div className="panel-card">
+                  <h3 className="panel-title">Tracking Filters</h3>
+                  <div className="project-actions" style={{ alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <input
+                      type="date"
+                      className="role-select"
+                      value={fromDate}
+                      onChange={(event) => setFromDate(event.target.value)}
+                    />
+                    <input
+                      type="date"
+                      className="role-select"
+                      value={toDate}
+                      onChange={(event) => setToDate(event.target.value)}
+                    />
+                    <select
+                      className="role-select"
+                      value={trendBy}
+                      onChange={(event) => setTrendBy(event.target.value as TrendBy)}
+                    >
+                      <option value="week">Week</option>
+                      <option value="month">Month</option>
+                    </select>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => void loadInternTracking()}
+                      disabled={internLoading || Boolean(fromDate && toDate && fromDate > toDate)}
+                    >
+                      {internLoading ? 'Loading...' : 'Apply'}
+                    </button>
+                  </div>
+                  {fromDate && toDate && fromDate > toDate && (
+                    <p className="muted" style={{ marginTop: '8px' }}>
+                      From date must be less than or equal to To date.
+                    </p>
+                  )}
                 </div>
-              )}
-            </div>
 
-            <div className="panel-card">
-              <h3 className="panel-title">Intern Metrics</h3>
-              {internRows.length === 0 ? (
-                <p className="muted">No intern data.</p>
-              ) : (
-                <table className="simple-table">
-                  <thead>
-                    <tr>
-                      <th>Intern</th>
-                      <th>Task Done</th>
-                      <th>Commits</th>
-                      <th>MR Reviews</th>
-                      <th>Quality Score</th>
-                      <th>Build Fail</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {internRows.map((row) => (
-                      <tr key={row.user_id}>
-                        <td>{row.intern.full_name || row.intern.email || `User #${row.user_id}`}</td>
-                        <td>{row.metrics.completed_tasks}</td>
-                        <td>{row.metrics.commits}</td>
-                        <td>{row.metrics.mr_reviews}</td>
-                        <td>{row.weekly_quality_scores[0]?.total_score ?? 0}</td>
-                        <td>{row.metrics.build_fail_rate}%</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
+                <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
+                  <div className="stat-card">
+                    <span className="muted">Active Interns</span>
+                    <strong>{internPerformance.summary.active_interns}</strong>
+                  </div>
+                  <div className="stat-card">
+                    <span className="muted">Assigned Tasks</span>
+                    <strong>{internPerformance.summary.assigned_task_count}</strong>
+                  </div>
+                  <div className="stat-card">
+                    <span className="muted">Done Tasks</span>
+                    <strong>{internPerformance.summary.done_task_count}</strong>
+                  </div>
+                  <div className="stat-card">
+                    <span className="muted">In Progress</span>
+                    <strong>{internPerformance.summary.in_progress_task_count}</strong>
+                  </div>
+                  <div className="stat-card">
+                    <span className="muted">Overdue</span>
+                    <strong>{internPerformance.summary.delayed_task_count}</strong>
+                  </div>
+                  <div className="stat-card">
+                    <span className="muted">On-time %</span>
+                    <strong>{internPerformance.summary.on_time_completion_rate_percent}%</strong>
+                  </div>
+                  <div className="stat-card">
+                    <span className="muted">Updates</span>
+                    <strong>{internPerformance.summary.update_count}</strong>
+                  </div>
+                  <div className="stat-card">
+                    <span className="muted">Status Changes</span>
+                    <strong>{internPerformance.summary.status_change_count}</strong>
+                  </div>
+                  <div className="stat-card">
+                    <span className="muted">Done Transitions</span>
+                    <strong>{internPerformance.summary.done_transition_count}</strong>
+                  </div>
+                  <div className="stat-card">
+                    <span className="muted">Avg Completion (h)</span>
+                    <strong>{internPerformance.summary.avg_completion_time_hours}</strong>
+                  </div>
+                </div>
+
+                <div className="panel-card">
+                  <h3 className="panel-title">Team Mentors</h3>
+                  {internPerformance.mentors.length === 0 ? (
+                    <p className="muted">No mentor/owner found in project members.</p>
+                  ) : (
+                    <table className="simple-table">
+                      <thead>
+                        <tr>
+                          <th>Name</th>
+                          <th>Email</th>
+                          <th>Role</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {internPerformance.mentors.map((mentor) => (
+                          <tr key={`${mentor.id}-${mentor.role}`}>
+                            <td>{mentor.full_name}</td>
+                            <td>{mentor.email}</td>
+                            <td>{mentor.role}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+
+                <div className="panel-card">
+                  <h3 className="panel-title">Team Member Movements</h3>
+                  {internPerformance.member_movements.length === 0 ? (
+                    <p className="muted">No join/leave records.</p>
+                  ) : (
+                    <table className="simple-table">
+                      <thead>
+                        <tr>
+                          <th>User</th>
+                          <th>Action</th>
+                          <th>Date Time</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {internPerformance.member_movements.map((movement, index) => (
+                          <tr key={`${movement.user_id}-${movement.action}-${movement.occurred_at}-${index}`}>
+                            <td>{movement.full_name || movement.email || `User #${movement.user_id}`}</td>
+                            <td>
+                              <span
+                                className={`movement-action ${movement.action === 'JOIN' ? 'join' : 'leave'}`}
+                              >
+                                {movement.action === 'JOIN' ? 'Vào team' : 'Rời team'}
+                              </span>
+                            </td>
+                            <td>{new Date(movement.occurred_at).toLocaleString()}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+
+                <div className="panel-card">
+                  <h3 className="panel-title">Team Alerts</h3>
+                  {internPerformance.team_alerts.length === 0 ? (
+                    <p className="muted">No alert at the moment.</p>
+                  ) : (
+                    <div className="team-alert-list">
+                      {internPerformance.team_alerts.map((alert) => (
+                        <div key={alert} className="team-alert-item">
+                          <span className="team-alert-dot" aria-hidden="true" />
+                          <span className={`team-alert-badge ${getAlertLevel(alert)}`}>
+                            {getAlertLevel(alert).toUpperCase()}
+                          </span>
+                          <span className="team-alert-text">{alert}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="panel-card">
+                  <h3 className="panel-title">Intern Leaderboard</h3>
+                  {internPerformance.leaderboard.length === 0 ? (
+                    <p className="muted">No activity in selected period.</p>
+                  ) : (
+                    <table className="simple-table">
+                      <thead>
+                        <tr>
+                          <th>Intern</th>
+                          <th>Assigned</th>
+                          <th>Done</th>
+                          <th>In Progress</th>
+                          <th>Overdue</th>
+                          <th>On-time %</th>
+                          <th>Updates</th>
+                          <th>Status Changes</th>
+                          <th>Done Events</th>
+                          <th>Stuck</th>
+                          <th>No Update (day)</th>
+                          <th>Avg Completion (h)</th>
+                          <th>Contribution</th>
+                          <th>Alerts</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {internPerformance.leaderboard.map((row) => (
+                          <tr key={row.user_id}>
+                            <td>{row.intern.full_name || row.intern.email || `User #${row.user_id}`}</td>
+                            <td>{row.metrics.assigned_task_count}</td>
+                            <td>{row.metrics.done_task_count}</td>
+                            <td>{row.metrics.in_progress_task_count}</td>
+                            <td>{row.metrics.delayed_task_count}</td>
+                            <td>{row.metrics.on_time_completion_rate_percent}%</td>
+                            <td>{row.metrics.update_count}</td>
+                            <td>{row.metrics.status_change_count}</td>
+                            <td>{row.metrics.done_transition_count}</td>
+                            <td>{row.metrics.stuck_task_count}</td>
+                            <td>{row.metrics.no_update_days}</td>
+                            <td>{row.metrics.avg_completion_time_hours}</td>
+                            <td>{row.metrics.contribution_rate_percent}%</td>
+                            <td>{row.alerts.join(', ') || '-'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+
+                <div className="panel-card">
+                  <h3 className="panel-title">Team Trend ({internPerformance.period.trend_by})</h3>
+                  {internPerformance.trend.length === 0 ? (
+                    <p className="muted">No trend data.</p>
+                  ) : (
+                    <table className="simple-table">
+                      <thead>
+                        <tr>
+                          <th>Period Start</th>
+                          <th>Updates</th>
+                          <th>Status Changes</th>
+                          <th>Done</th>
+                          <th>Contributors</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {internPerformance.trend.map((point) => (
+                          <tr key={point.period_start}>
+                            <td>{point.period_start}</td>
+                            <td>{point.updates}</td>
+                            <td>{point.status_changes}</td>
+                            <td>{point.done_transitions}</td>
+                            <td>{point.unique_contributors}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+
+                <div className="panel-card">
+                  <h3 className="panel-title">Activity Timeline</h3>
+                  {timelineRows.length === 0 ? (
+                    <p className="muted">No activity timeline in selected period.</p>
+                  ) : (
+                    <table className="simple-table">
+                      <thead>
+                        <tr>
+                          <th>Time</th>
+                          <th>Intern</th>
+                          <th>Task</th>
+                          <th>Field</th>
+                          <th>Old</th>
+                          <th>New</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {timelineRows.map((row, index) => (
+                          <tr key={`${row.user_id}-${row.task_id}-${row.changed_at}-${index}`}>
+                            <td>{new Date(row.changed_at).toLocaleString()}</td>
+                            <td>{row.intern_name}</td>
+                            <td>{row.task_title}</td>
+                            <td>{row.field_name}</td>
+                            <td>{row.old_value ?? '-'}</td>
+                            <td>{row.new_value ?? '-'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+              </>
+            )}
           </div>
         )}
       </section>
@@ -513,6 +814,26 @@ export const TeamDetailPage = () => {
                 disabled={removingUserId === confirmRemoveUserId}
               >
                 {removingUserId === confirmRemoveUserId ? 'Removing...' : 'Confirm'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {addMemberNotice !== null && (
+        <div className="modal-overlay" onClick={() => setAddMemberNotice(null)}>
+          <div className="notification-modal" onClick={(event) => event.stopPropagation()}>
+            <div className="notification-modal__header">
+              <h3>Thông báo</h3>
+            </div>
+            <p className="notification-modal__content">{addMemberNotice}</p>
+            <div className="project-actions" style={{ justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => setAddMemberNotice(null)}
+              >
+                OK
               </button>
             </div>
           </div>

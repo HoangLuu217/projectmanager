@@ -1,10 +1,17 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { useAuth } from '../auth/AuthContext';
 import { userService } from '../services/user.service';
 import { teamService, type Team } from '../services/team.service';
+import {
+  connectTeamRealtimeSocket,
+  disconnectTeamRealtimeSocket,
+  subscribeProjectRealtime,
+} from '../services/team-realtime-socket.service';
 
 export const TeamListPage = () => {
   const { projectId } = useParams();
+  const { accessToken } = useAuth();
   const parsedProjectId = Number(projectId);
 
   const [teams, setTeams] = useState<Team[]>([]);
@@ -14,6 +21,32 @@ export const TeamListPage = () => {
   useEffect(() => {
     void loadData();
   }, [parsedProjectId]);
+
+  useEffect(() => {
+    if (Number.isNaN(parsedProjectId) || !accessToken) {
+      return;
+    }
+
+    connectTeamRealtimeSocket(accessToken);
+
+    const off = subscribeProjectRealtime(parsedProjectId, async (event) => {
+      if (event.source !== 'team' || event.project_id !== parsedProjectId) {
+        return;
+      }
+
+      try {
+        const teamList = await teamService.getTeamsByProject(parsedProjectId);
+        setTeams(teamList);
+      } catch (err) {
+        console.error('Failed to refresh team list from realtime event:', err);
+      }
+    });
+
+    return () => {
+      off();
+      disconnectTeamRealtimeSocket();
+    };
+  }, [accessToken, parsedProjectId]);
 
   const loadData = async () => {
     try {

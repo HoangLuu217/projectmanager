@@ -7,6 +7,11 @@ import {
   UpdateTeamDto, 
   AddTeamMemberDto
 } from '../dtos/team.dto';
+import {
+  emitInternTrackingChanged,
+  emitTeamMemberUpdated,
+  emitTeamUpdated,
+} from '../socket/team-realtime.socket';
 
 export class TeamService {
   private teamRepository = AppDataSource.getRepository(Team);
@@ -20,7 +25,20 @@ export class TeamService {
       project_id: projectId,
       name: data.name,
     });
-    return await this.teamRepository.save(team);
+    const created = await this.teamRepository.save(team);
+
+    emitTeamUpdated({
+      type: 'created',
+      team_id: created.id,
+      project_id: created.project_id,
+      source: 'team',
+      occurred_at: new Date().toISOString(),
+      data: {
+        name: created.name,
+      },
+    });
+
+    return created;
   }
 
   async updateTeam(teamId: number, data: UpdateTeamDto, projectId: number): Promise<Team> {
@@ -38,7 +56,20 @@ export class TeamService {
       team.name = data.name;
     }
 
-    return await this.teamRepository.save(team);
+    const updated = await this.teamRepository.save(team);
+
+    emitTeamUpdated({
+      type: 'updated',
+      team_id: updated.id,
+      project_id: updated.project_id,
+      source: 'team',
+      occurred_at: new Date().toISOString(),
+      data: {
+        name: updated.name,
+      },
+    });
+
+    return updated;
   }
 
   async deleteTeam(teamId: number, projectId: number): Promise<void> {
@@ -57,6 +88,17 @@ export class TeamService {
 
     // 2. Xóa team
     await this.teamRepository.remove(team);
+
+    emitTeamUpdated({
+      type: 'deleted',
+      team_id: teamId,
+      project_id: team.project_id,
+      source: 'team',
+      occurred_at: new Date().toISOString(),
+      data: {
+        name: team.name,
+      },
+    });
   }
 
   async getTeamsByProject(projectId: number): Promise<Team[]> {
@@ -117,7 +159,32 @@ export class TeamService {
       status: TeamMemberStatus.ACTIVE,
     });
 
-    return await this.teamMemberRepository.save(teamMember);
+    const created = await this.teamMemberRepository.save(teamMember);
+
+    emitTeamMemberUpdated({
+      type: 'added',
+      team_id: teamId,
+      project_id: team.project_id,
+      source: 'team-member',
+      occurred_at: new Date().toISOString(),
+      data: {
+        user_id: data.user_id,
+      },
+    });
+
+    emitInternTrackingChanged({
+      type: 'changed',
+      team_id: teamId,
+      project_id: team.project_id,
+      source: 'intern-tracking',
+      occurred_at: new Date().toISOString(),
+      data: {
+        reason: 'team-member-added',
+        user_id: data.user_id,
+      },
+    });
+
+    return created;
   }
 
   async removeTeamMember(projectId: number, teamId: number, userId: number): Promise<TeamMember> {
@@ -147,7 +214,32 @@ export class TeamService {
 
     teamMember.status = TeamMemberStatus.REMOVED;
     teamMember.left_at = new Date();
-    return await this.teamMemberRepository.save(teamMember);
+    const updated = await this.teamMemberRepository.save(teamMember);
+
+    emitTeamMemberUpdated({
+      type: 'removed',
+      team_id: teamId,
+      project_id: team.project_id,
+      source: 'team-member',
+      occurred_at: new Date().toISOString(),
+      data: {
+        user_id: userId,
+      },
+    });
+
+    emitInternTrackingChanged({
+      type: 'changed',
+      team_id: teamId,
+      project_id: team.project_id,
+      source: 'intern-tracking',
+      occurred_at: new Date().toISOString(),
+      data: {
+        reason: 'team-member-removed',
+        user_id: userId,
+      },
+    });
+
+    return updated;
   }
 
   async getTeamMembers(projectId: number, teamId: number): Promise<TeamMember[]> {

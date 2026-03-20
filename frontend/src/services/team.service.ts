@@ -29,7 +29,22 @@ export type ProjectMemberPermissionView = {
   permissions: string[];
 };
 
-export type InternReport = {
+export type TrendBy = 'week' | 'month';
+
+export type InternTrackingSummary = {
+  update_count: number;
+  status_change_count: number;
+  done_transition_count: number;
+  assigned_task_count: number;
+  done_task_count: number;
+  in_progress_task_count: number;
+  delayed_task_count: number;
+  on_time_completion_rate_percent: number;
+  avg_completion_time_hours: number;
+  active_interns: number;
+};
+
+export type InternTrackingRow = {
   user_id: number;
   intern: {
     id: number;
@@ -37,26 +52,72 @@ export type InternReport = {
     email: string;
   };
   metrics: {
-    completed_tasks: number;
-    commits: number;
-    mr_reviews: number;
-    build_fail_rate: number;
+    update_count: number;
+    status_change_count: number;
+    done_transition_count: number;
+    assigned_task_count: number;
+    done_task_count: number;
+    in_progress_task_count: number;
+    delayed_task_count: number;
+    stuck_task_count: number;
+    status_backtrack_count: number;
+    no_update_days: number;
+    on_time_completion_rate_percent: number;
+    avg_completion_time_hours: number;
+    status_change_frequency_per_day: number;
+    contribution_rate_percent: number;
+    last_activity_at: string | null;
   };
-  weekly_quality_scores: Array<{
-    project_id: number;
-    week_start_date: string;
-    total_score: number;
-    coverage_score: number;
-    build_pass_rate: number;
-    avg_mr_review_time_hours: number;
+  activity_timeline: Array<{
+    task_id: number;
+    task_title: string;
+    field_name: string;
+    old_value: string | null;
+    new_value: string | null;
+    changed_at: string;
   }>;
+  alerts: string[];
+};
+
+export type InternTrackingTrendPoint = {
+  period_start: string;
+  updates: number;
+  status_changes: number;
+  done_transitions: number;
+  unique_contributors: number;
 };
 
 export type TeamInternPerformance = {
   team_id: number;
   project_id: number;
-  intern_count: number;
-  interns: InternReport[];
+  period: {
+    from: string;
+    to: string;
+    trend_by: TrendBy;
+  };
+  summary: InternTrackingSummary;
+  mentors: Array<{
+    id: number;
+    full_name: string;
+    email: string;
+    role: string;
+  }>;
+  member_movements: Array<{
+    user_id: number;
+    full_name: string;
+    email: string;
+    action: 'JOIN' | 'LEAVE';
+    occurred_at: string;
+  }>;
+  leaderboard: InternTrackingRow[];
+  trend: InternTrackingTrendPoint[];
+  team_alerts: string[];
+};
+
+export type InternTrackingQuery = {
+  from?: string;
+  to?: string;
+  trendBy?: TrendBy;
 };
 
 class TeamService {
@@ -86,14 +147,51 @@ class TeamService {
     return response.data;
   }
 
-  async getTeamInternPerformance(teamId: number): Promise<TeamInternPerformance> {
-    const response = await api.get<TeamInternPerformance>(`/teams/${teamId}/intern-performance`);
+  async getTeamInternPerformance(teamId: number, query: InternTrackingQuery = {}): Promise<TeamInternPerformance> {
+    const params = new URLSearchParams();
+
+    if (query.from) {
+      params.set('from', query.from);
+    }
+
+    if (query.to) {
+      params.set('to', query.to);
+    }
+
+    if (query.trendBy) {
+      params.set('trendBy', query.trendBy);
+    }
+
+    const queryString = params.toString();
+    const endpoint = queryString
+      ? `/teams/${teamId}/intern-performance?${queryString}`
+      : `/teams/${teamId}/intern-performance`;
+
+    const response = await api.get<TeamInternPerformance>(endpoint);
     return response.data;
   }
 
-  async getUserInternReport(userId: number, projectId?: number): Promise<InternReport> {
-    const query = typeof projectId === 'number' ? `?projectId=${projectId}` : '';
-    const response = await api.get<InternReport>(`/users/${userId}/intern-report${query}`);
+  async getTeamInternReport(teamId: number, userId: number, query: InternTrackingQuery = {}): Promise<InternTrackingRow> {
+    const params = new URLSearchParams();
+
+    if (query.from) {
+      params.set('from', query.from);
+    }
+
+    if (query.to) {
+      params.set('to', query.to);
+    }
+
+    if (query.trendBy) {
+      params.set('trendBy', query.trendBy);
+    }
+
+    const queryString = params.toString();
+    const endpoint = queryString
+      ? `/teams/${teamId}/intern-performance/${userId}?${queryString}`
+      : `/teams/${teamId}/intern-performance/${userId}`;
+
+    const response = await api.get<InternTrackingRow>(endpoint);
     return response.data;
   }
 }
