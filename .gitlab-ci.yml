@@ -73,6 +73,8 @@ neon_migrate:
 deploy_render:
   stage: deploy
   image: curlimages/curl:latest
+  tags:
+    - docker
   before_script:
     - echo "Triggering Render deploy..."
   script:
@@ -94,7 +96,9 @@ deploy_render:
 
 sast:
   stage: security
-  image: registry.gitlab.com/gitlab-org/security-products/analyzers/sast:latest 
+  image: registry.gitlab.com/gitlab-org/security-products/analyzers/sast:latest
+  tags:
+    - docker
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
   variables:
@@ -106,6 +110,8 @@ sast:
 semgrep_scan:
   stage: security
   image: returntocorp/semgrep:latest
+  tags:
+    - docker
   script:
     - cd backend
     - semgrep scan --config=auto --gitlab-sast --output gl-sast-report.json .   
