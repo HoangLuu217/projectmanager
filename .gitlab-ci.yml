@@ -69,8 +69,6 @@ neon_migrate:
     - npm run migration:run
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
-  only:
-    - main
 
 deploy_render:
   stage: deploy
