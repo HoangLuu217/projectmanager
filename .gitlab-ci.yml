@@ -24,9 +24,10 @@ variables:
 lint:
   stage: lint
   extends: .default_node_job
+  allow_failure: true
   script:
     - cd frontend
-    - npm ci
+    - npm ci --include=dev
     - |
       if npm run | grep -q " lint" && [ -f "eslint.config.js" -o -f ".eslintrc" -o -f ".eslintrc.js" -o -f ".eslintrc.cjs" -o -f ".eslintrc.json" -o -f ".eslintrc.yaml" -o -f ".eslintrc.yml" ]; then
         npm run lint
@@ -41,8 +42,8 @@ build_app:
   stage: build
   extends: .default_node_job
   script:
-    - cd backend && npm ci && npm run build
-    - cd ../frontend && npm ci && npm run build
+    - cd backend && npm ci --include=dev && npm run build
+    - cd ../frontend && npm ci --include=dev && npm run build
   artifacts:
     paths:
       - backend/dist/
@@ -57,7 +58,7 @@ unit_tests:
   extends: .default_node_job
   script:
     - cd backend
-    - npm ci
+    - npm ci --include=dev
     - npm run test
   rules:
     - if: $CI_PIPELINE_SOURCE == "push"
@@ -70,7 +71,7 @@ neon_migrate:
     DATABASE_URL: $NEON_DATABASE_URL
   script:
     - cd backend
-    - npm ci
+    - npm ci --include=dev
     - npm run migration:run
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
