@@ -76,6 +76,8 @@ neon_migrate:
     - npx typeorm migration:run -d dist/config/database.js
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "fix-ci-cd-migration"'
+    - if: '$CI_PIPELINE_SOURCE == "push"'
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
 
 deploy_render:
