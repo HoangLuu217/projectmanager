@@ -101,6 +101,7 @@ deploy_render:
         -d '{"clearCache":true}'
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "fix-ci-cd-migration"'
   when: manual
   allow_failure: false
 
@@ -111,6 +112,7 @@ sast:
     - docker
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "fix-ci-cd-migration"'
   variables:
     SAST_DISABLE_DIND: "true"
   script:
