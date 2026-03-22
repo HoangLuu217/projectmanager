@@ -134,4 +134,7 @@ semgrep_scan:
       - backend/gl-sast-report.json
     when: always
   allow_failure: true
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "push"
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
   
