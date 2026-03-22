@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, Request, Response } from 'express';
 import { GitlabController } from '../controllers/gitlab.controller';
 import { authenticateAccessToken } from '../middlewares/auth.middleware';
 import { validateGitlabWebhook } from '../middlewares/webhook.middleware';
@@ -7,7 +7,7 @@ const controller = new GitlabController();
 
 router.post('/webhook/:projectId', 
   validateGitlabWebhook,  // ← Middleware sẽ check token trước
-  (req, res) => controller.handleWebhook(req, res)  // ← Sau đó mới gọi controller
+  (req: Request, res: Response) => controller.handleWebhook(req, res)  // ← Sau đó mới gọi controller
 );
 
 // Route không cần JWT để test dễ hơn (XÓA SAU KHI PRODUCTION)
