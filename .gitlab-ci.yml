@@ -101,23 +101,8 @@ deploy_render:
         -d '{"clearCache":true}'
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
-    - if: '$CI_COMMIT_BRANCH == "fix-ci-cd-migration"'
   when: manual
   allow_failure: false
-
-sast:
-  stage: security
-  image: registry.gitlab.com/gitlab-org/security-products/analyzers/sast:latest
-  tags:
-    - docker
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "main"'
-    - if: '$CI_COMMIT_BRANCH == "fix-ci-cd-migration"'
-  variables:
-    SAST_DISABLE_DIND: "true"
-  script:
-    - /analyzer run
-  allow_failure: true
 
 semgrep_scan:
   stage: security
@@ -134,7 +119,4 @@ semgrep_scan:
       - backend/gl-sast-report.json
     when: always
   allow_failure: true
-  rules:
-    - if: $CI_PIPELINE_SOURCE == "push"
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
   
