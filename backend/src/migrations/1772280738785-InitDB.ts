@@ -4,6 +4,9 @@ export class InitDB1772280738785 implements MigrationInterface {
     name = 'InitDB1772280738785'
 
     public async up(queryRunner: QueryRunner): Promise<void> {
+        if (await queryRunner.hasTable('users')) {
+            return;
+        }
         await queryRunner.query(`CREATE TYPE "public"."vulnerabilities_severity_enum" AS ENUM('CRITICAL', 'HIGH', 'MEDIUM', 'LOW')`);
         await queryRunner.query(`CREATE TYPE "public"."vulnerabilities_status_enum" AS ENUM('OPEN', 'IN_PROGRESS', 'FIXED', 'VERIFIED')`);
         await queryRunner.query(`CREATE TABLE "vulnerabilities" ("id" SERIAL NOT NULL, "gitlab_config_id" integer NOT NULL, "title" character varying(500) NOT NULL, "description" text, "severity" "public"."vulnerabilities_severity_enum" NOT NULL, "status" "public"."vulnerabilities_status_enum" NOT NULL DEFAULT 'OPEN', "assigned_to" integer, "due_date" date, "detected_at" TIMESTAMP NOT NULL DEFAULT now(), "updated_at" TIMESTAMP NOT NULL DEFAULT now(), CONSTRAINT "PK_ee96a1a8d70c431bc2d86485502" PRIMARY KEY ("id"))`);

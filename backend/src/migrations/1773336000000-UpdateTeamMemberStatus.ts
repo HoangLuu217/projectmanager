@@ -4,6 +4,10 @@ export class UpdateTeamMemberStatus1773336000000 implements MigrationInterface {
     name = 'UpdateTeamMemberStatus1773336000000'
 
     public async up(queryRunner: QueryRunner): Promise<void> {
+        const hasStatusColumn = await queryRunner.hasColumn('team_members', 'status');
+        if (hasStatusColumn) {
+            return;
+        }
         // 1. Drop UNIQUE constraint on (team_id, user_id)
         await queryRunner.query(`ALTER TABLE "team_members" DROP CONSTRAINT IF EXISTS "UQ_1d3c06a8217a8785e2af0ec4ab8"`);
 
