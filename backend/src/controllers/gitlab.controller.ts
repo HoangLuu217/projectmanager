@@ -8,10 +8,17 @@ export class GitlabController {
     async saveConfig(req: Request, res: Response): Promise<Response> {
     try{
         const projectID = Number(req.params.projectId);
-      const {gitlab_repo_url, access_token, repo_id, token_expires_at} = (req.body ?? {}) as any;
+      const body = (req.body ?? {}) as any;
+        const gitlab_repo_url = body.gitlab_repo_url ?? body.gitlabRepoUrl;
+        const access_token = body.access_token ?? body.accessToken;
+        const repo_id = body.repo_id ?? body.repoId;
+        const token_expires_at = body.token_expires_at ?? body.tokenExpiresAt;
+
+        console.log('GitLab config save request', { projectID, gitlab_repo_url, access_token: access_token ? '***' : null, repo_id, token_expires_at });
+
         // Validate input
         if (!gitlab_repo_url || !access_token || !repo_id) {
-            return res.status(400).json({ message: 'bắt buộc có gitlab_repo_url, access_token và repo_id ' });
+            return res.status(400).json({ message: 'bắt buộc có gitlab_repo_url, access_token và repo_id' });
         }
 
         let parsedTokenExpiresAt: Date | null = null;
