@@ -5,6 +5,7 @@ import { MyProjectsPage } from './pages/MyProjectsPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { Login } from './pages/Login';
 import { OAuthCallback } from './pages/OAuthCallback';
+import { ProjectDetailPage } from './pages/ProjectDetailPage';
 import { ProtectedRoute } from './auth/ProtectedRoute';
 import { AppLayout } from './components/layout/AppLayout';
 import SprintPage from './pages/SprintPage';
@@ -43,6 +44,10 @@ function App() {
 
         <Route path="/sprint/:id/tasks" element={<TaskPage />} />
 
+        <Route
+          path="/projects/:id"
+          element={<ProjectDetailPage />}
+        />
       </Route>
         <Route
         path="*"
