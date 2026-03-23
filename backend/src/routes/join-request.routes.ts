@@ -1,33 +1,33 @@
 import { Router } from 'express';
 import { JoinRequestController } from '../controllers/join-request.controller';
-import { AuthenticatedRequest, authenticateAccessToken } from '../middlewares/auth.middleware';
+import { authenticateAccessToken } from '../middlewares/auth.middleware';
 
 const router = Router();
 const controller = new JoinRequestController();
 
 // Invitation creation by project owner/manager
 router.post('/projects/:projectId/invite', authenticateAccessToken, (req, res) => 
-  controller.createInvitation(req as AuthenticatedRequest, res)
+  controller.createInvitation(req, res)
 );
 
 // Get invitations for a project
 router.get('/projects/:projectId/invitations', authenticateAccessToken, (req, res) => 
-  controller.getProjectInvitations(req as AuthenticatedRequest, res)
+  controller.getProjectInvitations(req, res)
 );
 
 // Accept invitation via token (user clicks link in email)
 router.post('/invite/:token/accept', authenticateAccessToken, (req, res) => 
-  controller.acceptInvitation(req as AuthenticatedRequest, res)
+  controller.acceptInvitation(req, res)
 );
 
 // Cancel/revoke an invitation
 router.delete('/invitations/:invitationId', authenticateAccessToken, (req, res) => 
-  controller.cancelInvitation(req as AuthenticatedRequest, res)
+  controller.cancelInvitation(req, res)
 );
 
 // Resend invitation email
 router.post('/invitations/:invitationId/resend', authenticateAccessToken, (req, res) => 
-  controller.resendInvitation(req as AuthenticatedRequest, res)
+  controller.resendInvitation(req, res)
 );
 
 export default router;
