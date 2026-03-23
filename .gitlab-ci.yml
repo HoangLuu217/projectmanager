@@ -67,9 +67,14 @@ unit_tests:
 neon_migrate:
   stage: migrate
   extends: .default_node_job
-  variables:
-    DATABASE_URL: $NEON_DATABASE_URL
   script:
+    - |
+      if [ -z "$NEON_DATABASE_URL" ]; then
+        echo "NEON_DATABASE_URL is missing. Set it in GitLab CI/CD Variables.";
+        exit 1;
+      fi
+    - export DATABASE_URL="$NEON_DATABASE_URL"
+    - export DB_URL="$NEON_DATABASE_URL"
     - cd backend
     - npm ci --include=dev
     - npm run build

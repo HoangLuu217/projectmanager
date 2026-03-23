@@ -3,22 +3,58 @@ import { AppDataSource } from '../config/database'
 import { GitlabConfig } from '../models/gitlab-config.model'
 import { Vulnerability, VulnerabilityStatus, VulnerabilitySeverity, VulnerabilityScanner } from '../models/vulnerability.model'
 import * as gitlabService from '../services/gitlab.service'
+
+function extractLocationFromFingerprint(fingerprint: string | null): { file: string | null; line: number | null } {
+  if (!fingerprint) return { file: null, line: null };
+  const [file, line] = fingerprint.split(':');
+  return {
+    file: file ?? null,
+    line: Number.isFinite(Number(line)) ? Number(line) : null,
+  };
+}
+
+function detectIssueType(text: string): string {
+  const lower = text.toLowerCase();
+  if (lower.includes('path traversal') || lower.includes('path.join') || lower.includes('path.resolve')) return 'Path Traversal';
+  if (lower.includes('sql injection')) return 'SQL Injection';
+  if (lower.includes('cross-site scripting') || lower.includes('xss')) return 'Cross-Site Scripting (XSS)';
+  if (lower.includes('tls') || lower.includes('rejectunauthorized') || lower.includes('node_tls_reject_unauthorized')) return 'Insecure TLS Configuration';
+  if (lower.includes('prototype') || lower.includes('remote-property-injection') || lower.includes('object notation')) return 'Property Injection / Prototype Pollution';
+  return 'Security Misconfiguration';
+}
+
+function getRiskSummary(issueType: string): string {
+  if (issueType === 'Path Traversal') return 'Nguoi tan cong co the truy cap file ngoai thu muc cho phep.';
+  if (issueType === 'SQL Injection') return 'Du lieu nhap vao co the thao tac cau lenh SQL.';
+  if (issueType === 'Cross-Site Scripting (XSS)') return 'Co the chen script doc hai vao giao dien nguoi dung.';
+  if (issueType === 'Insecure TLS Configuration') return 'Ket noi ma hoa co the bi nghe len hoac gia mao (MITM).';
+  if (issueType === 'Property Injection / Prototype Pollution') return 'User co the sua thuoc tinh ngoai y muon va gay loi logic he thong.';
+  return 'Ton tai rui ro bao mat can duoc xu ly som.';
+}
+
+function getFixHint(issueType: string): string {
+  if (issueType === 'Path Traversal') return 'Validate ten file, chuan hoa duong dan va chan truy cap ra ngoai thu muc upload.';
+  if (issueType === 'SQL Injection') return 'Dung query parameterized, khong noi chuoi SQL truc tiep tu input.';
+  if (issueType === 'Cross-Site Scripting (XSS)') return 'Escape/sanitize input output va dung CSP khi can.';
+  if (issueType === 'Insecure TLS Configuration') return 'Khong tat TLS verification trong production; loai bo rejectUnauthorized=false.';
+  if (issueType === 'Property Injection / Prototype Pollution') return 'Chi map cac field whitelist, khong gan key dong truc tiep tu request vao object.';
+  return 'Raf soat code tai vi tri canh bao va ap dung secure coding guideline.';
+}
+
+function shortText(value: string, max = 120): string {
+  if (!value) return '';
+  if (value.length <= max) return value;
+  return `${value.slice(0, max - 3)}...`;
+}
 export class GitlabController {
     // POST /api/gitlab/config/:projectID
     async saveConfig(req: Request, res: Response): Promise<Response> {
     try{
         const projectID = Number(req.params.projectId);
-      const body = (req.body ?? {}) as any;
-        const gitlab_repo_url = body.gitlab_repo_url ?? body.gitlabRepoUrl;
-        const access_token = body.access_token ?? body.accessToken;
-        const repo_id = body.repo_id ?? body.repoId;
-        const token_expires_at = body.token_expires_at ?? body.tokenExpiresAt;
-
-        console.log('GitLab config save request', { projectID, gitlab_repo_url, access_token: access_token ? '***' : null, repo_id, token_expires_at });
-
+      const {gitlab_repo_url, access_token, repo_id, token_expires_at} = (req.body ?? {}) as any;
         // Validate input
         if (!gitlab_repo_url || !access_token || !repo_id) {
-            return res.status(400).json({ message: 'bắt buộc có gitlab_repo_url, access_token và repo_id' });
+            return res.status(400).json({ message: 'bắt buộc có gitlab_repo_url, access_token và repo_id ' });
         }
 
         let parsedTokenExpiresAt: Date | null = null;
@@ -191,7 +227,25 @@ export class GitlabController {
       if (req.query.status) where.status = req.query.status;
 
       const data = await vulnRepo.find({ where, order: { detected_at: 'DESC' } });
-      return res.status(200).json(data);
+      const formatted = data.map((v) => {
+        const location = extractLocationFromFingerprint(v.fingerprint);
+        const fullText = `${v.title ?? ''} ${v.description ?? ''}`;
+        const issueType = detectIssueType(fullText);
+
+        return {
+          ...v,
+          short_title: shortText(v.title, 110),
+          issue_type: issueType,
+          severity_label: v.severity,
+          status_label: v.status,
+          scanner_label: v.scanner ?? VulnerabilityScanner.SAST,
+          location,
+          risk_summary: getRiskSummary(issueType),
+          fix_hint: getFixHint(issueType),
+        };
+      });
+
+      return res.status(200).json(formatted);
     } catch (error) {
       return res.status(500).json({ message: 'Lỗi lấy vulnerabilities' });
     }
