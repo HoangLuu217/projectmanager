@@ -29,6 +29,34 @@ class AuthService {
 	private readonly userRepository = AppDataSource.getRepository(User);
 	private readonly providerRepository = AppDataSource.getRepository(UserProvider);
 
+	private async findAuthProvider(
+		providerType: AuthProvider,
+		providerId: string | undefined,
+		providerEmail: string,
+	): Promise<UserProvider | null> {
+		if (providerId) {
+			const byProviderId = await this.providerRepository.findOne({
+				where: {
+					provider: providerType,
+					provider_id: providerId,
+				},
+				relations: ['user'],
+			});
+
+			if (byProviderId) {
+				return byProviderId;
+			}
+		}
+
+		return await this.providerRepository.findOne({
+			where: {
+				provider: providerType,
+				provider_email: providerEmail,
+			},
+			relations: ['user'],
+		});
+	}
+
 	private isLocalAvatar(avatarUrl?: string | null): boolean {
 		return Boolean(avatarUrl && avatarUrl.startsWith('/uploads/'));
 	}
@@ -168,14 +196,8 @@ class AuthService {
 			? new Date(tokens.expiry_date)
 			: undefined;
 
-		// Tìm provider Google hiện tại
-		let provider = await this.providerRepository.findOne({
-			where: {
-				provider: AuthProvider.GOOGLE,
-				provider_id: providerId,
-			},
-			relations: ['user'],
-		});
+		// Tìm provider Google hiện tại, fallback theo email để tránh miss sau deploy/data migrate
+		let provider = await this.findAuthProvider(AuthProvider.GOOGLE, providerId, providerEmail);
 
 		let user: User;
 
@@ -212,7 +234,7 @@ class AuthService {
 			}
 
 			// Tạo provider
-			const newProvider = this.providerRepository.create({
+			let newProvider = this.providerRepository.create({
 				user_id: user.id,
 				provider: AuthProvider.GOOGLE,
 				provider_id: providerId,
@@ -223,7 +245,29 @@ class AuthService {
 				token_expires_at: refreshToken.expiresAt,
 			});
 
-			await this.providerRepository.save(newProvider);
+			try {
+				newProvider = await this.providerRepository.save(newProvider);
+			} catch {
+				const existingProvider = await this.providerRepository.findOne({
+					where: {
+						user_id: user.id,
+						provider: AuthProvider.GOOGLE,
+					},
+					relations: ['user'],
+				});
+
+				if (!existingProvider) {
+					throw new Error('Failed to create Google provider');
+				}
+
+				existingProvider.provider_id = providerId;
+				existingProvider.provider_email = providerEmail;
+				existingProvider.access_token = accessToken;
+				existingProvider.access_token_expires_at = accessTokenExpiresAt;
+				existingProvider.refresh_token = refreshToken.token;
+				existingProvider.token_expires_at = refreshToken.expiresAt;
+				newProvider = await this.providerRepository.save(existingProvider);
+			}
 
 			// Load lại user với providers
 			user = await this.userRepository.findOne({
@@ -287,14 +331,8 @@ class AuthService {
 		const gitlabProviderId = String(profile.id);
 		const fullName = profile.name || profile.username || profile.email;
 
-		// Tìm GitLab provider
-		let provider = await this.providerRepository.findOne({
-			where: {
-				provider: AuthProvider.GITLAB,
-				provider_id: gitlabProviderId,
-			},
-			relations: ['user'],
-		});
+		// Tìm GitLab provider, fallback theo email để tránh miss sau deploy/data migrate
+		let provider = await this.findAuthProvider(AuthProvider.GITLAB, gitlabProviderId, profile.email);
 
 		let user: User;
 
@@ -324,7 +362,7 @@ class AuthService {
 			}
 
 			// Tạo GitLab provider mới
-			const newProvider = this.providerRepository.create({
+			let newProvider = this.providerRepository.create({
 				user_id: user.id,
 				provider: AuthProvider.GITLAB,
 				provider_id: gitlabProviderId,
@@ -335,7 +373,29 @@ class AuthService {
 				token_expires_at: refreshToken.expiresAt,
 			});
 
-			await this.providerRepository.save(newProvider);
+			try {
+				newProvider = await this.providerRepository.save(newProvider);
+			} catch {
+				const existingProvider = await this.providerRepository.findOne({
+					where: {
+						user_id: user.id,
+						provider: AuthProvider.GITLAB,
+					},
+					relations: ['user'],
+				});
+
+				if (!existingProvider) {
+					throw new Error('Failed to create GitLab provider');
+				}
+
+				existingProvider.provider_id = gitlabProviderId;
+				existingProvider.provider_email = profile.email;
+				existingProvider.access_token = token.access_token;
+				existingProvider.access_token_expires_at = expiresAt;
+				existingProvider.refresh_token = refreshToken.token;
+				existingProvider.token_expires_at = refreshToken.expiresAt;
+				newProvider = await this.providerRepository.save(existingProvider);
+			}
 
 			// Load lại user với providers
 			user = await this.userRepository.findOne({

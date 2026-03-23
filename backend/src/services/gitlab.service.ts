@@ -41,6 +41,48 @@ type CreateGitlabProjectResponse = {
 	name: string;
 	description: string | null;
 };
+
+type CreateProjectAccessTokenPayload = {
+	name: string;
+	scopes: string[];
+	access_level: number;
+	expires_at?: string;
+};
+
+type CreateProjectAccessTokenResponse = {
+	token?: string;
+	name?: string;
+	expires_at?: string | null;
+};
+
+type ProjectAccessTokenOptions = {
+	scopes?: string[];
+	access_level?: number;
+	expires_days?: number | null;
+};
+
+function getAxiosErrorMessage(error: unknown): string {
+	const axiosError = error as any;
+	const status = axiosError?.response?.status;
+	const data = axiosError?.response?.data;
+
+	if (!status) {
+		return axiosError?.message ?? 'Unknown GitLab API error';
+	}
+
+	let details = '';
+	if (typeof data === 'string') {
+		details = data;
+	} else if (data?.message) {
+		details = typeof data.message === 'string' ? data.message : JSON.stringify(data.message);
+	} else if (data?.error) {
+		details = String(data.error);
+	} else {
+		details = JSON.stringify(data ?? {});
+	}
+
+	return `GitLab API error (${status}): ${details}`;
+}
  
  class GitlabService {
      private readonly baseUrl = process.env.GITLAB_BASE_URL ?? 'https://gitlab.com';
@@ -111,15 +153,99 @@ type CreateGitlabProjectResponse = {
 		accessToken: string,
 		payload: CreateGitlabProjectPayload,
 	): Promise<CreateGitlabProjectResponse> {
-		const response = await axios.post<CreateGitlabProjectResponse>(
-			`${this.apiBaseUrl}/projects`,
-			payload,
-			{
-				headers: { Authorization: `Bearer ${accessToken}` },
-			},
-		);
+		try {
+			const response = await axios.post<CreateGitlabProjectResponse>(
+				`${this.apiBaseUrl}/projects`,
+				payload,
+				{
+					headers: { Authorization: `Bearer ${accessToken}` },
+				},
+			);
 
-		return response.data;
+			return response.data;
+		} catch (error: unknown) {
+			throw new Error(getAxiosErrorMessage(error));
+		}
+	}
+
+	async createProjectAccessToken(
+		accessToken: string,
+		projectId: number,
+		options?: ProjectAccessTokenOptions,
+	): Promise<{ token: string; expiresAt: Date | null }> {
+		const name = `pmp-auto-${Date.now()}`;
+		const scopesFromEnv = (process.env.GITLAB_PROJECT_TOKEN_SCOPES ?? 'api')
+			.split(',')
+			.map((scope) => scope.trim())
+			.filter(Boolean);
+		const scopesFromRequest = (options?.scopes ?? [])
+			.map((scope) => scope.trim())
+			.filter(Boolean);
+		const scopes = scopesFromRequest.length > 0 ? scopesFromRequest : scopesFromEnv;
+
+		const accessLevel = Number(options?.access_level ?? process.env.GITLAB_PROJECT_TOKEN_ACCESS_LEVEL ?? 40);
+		const expiresDaysInput = options?.expires_days;
+		const expiresDays =
+			expiresDaysInput === null
+				? 0
+				: Number(expiresDaysInput ?? process.env.GITLAB_PROJECT_TOKEN_EXPIRES_DAYS ?? 90);
+
+		const payload: CreateProjectAccessTokenPayload = {
+			name,
+			scopes: scopes.length > 0 ? scopes : ['api'],
+			access_level: Number.isFinite(accessLevel) ? accessLevel : 40,
+		};
+
+		if (Number.isFinite(expiresDays) && expiresDays > 0) {
+			const expiresAt = new Date(Date.now() + expiresDays * 24 * 60 * 60 * 1000);
+			payload.expires_at = expiresAt.toISOString().slice(0, 10);
+		}
+
+		let response;
+		try {
+			response = await axios.post<CreateProjectAccessTokenResponse>(
+				`${this.apiBaseUrl}/projects/${projectId}/access_tokens`,
+				payload,
+				{
+					headers: { Authorization: `Bearer ${accessToken}` },
+				},
+			);
+		} catch (firstError: unknown) {
+			const axiosError = firstError as any;
+			const isBadRequest = axiosError?.response?.status === 400;
+			const hasExpiresAt = Boolean(payload.expires_at);
+
+			if (!isBadRequest || !hasExpiresAt) {
+				throw new Error(getAxiosErrorMessage(firstError));
+			}
+
+			const retryPayload: CreateProjectAccessTokenPayload = {
+				name: payload.name,
+				scopes: payload.scopes,
+				access_level: payload.access_level,
+			};
+
+			try {
+				response = await axios.post<CreateProjectAccessTokenResponse>(
+					`${this.apiBaseUrl}/projects/${projectId}/access_tokens`,
+					retryPayload,
+					{
+						headers: { Authorization: `Bearer ${accessToken}` },
+					},
+				);
+			} catch (retryError: unknown) {
+				throw new Error(getAxiosErrorMessage(retryError));
+			}
+		}
+
+		if (!response.data?.token) {
+			throw new Error('GitLab không trả về Project Access Token. Vui lòng kiểm tra quyền Maintainer và scope api.');
+		}
+
+		return {
+			token: response.data.token,
+			expiresAt: response.data.expires_at ? new Date(response.data.expires_at) : null,
+		};
 	}
  }
  

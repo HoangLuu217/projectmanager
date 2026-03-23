@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import type { UserInfo } from '../../services/user.service';
 import { useAuth } from '../../auth/AuthContext';
 import { notificationService, type NotificationItem } from '../../services/notification.service';
+import type { Project } from '../../services/project.service';
+import { CreateProjectModal } from '../project/CreateProjectModal';
+import { emitProjectsRefresh } from '../../utils/project-events';
 import {
   connectNotificationSocket,
   disconnectNotificationSocket,
@@ -14,6 +18,7 @@ type TopBarProps = {
 };
 
 export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
+  const navigate = useNavigate();
   const { logout, accessToken } = useAuth();
   const [isAvatarMenuOpen, setIsAvatarMenuOpen] = useState(false);
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
@@ -21,6 +26,9 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
   const [hasLoadedNotifications, setHasLoadedNotifications] = useState(false);
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [expandedNotificationId, setExpandedNotificationId] = useState<number | null>(null);
+  const [detailModalItem, setDetailModalItem] = useState<NotificationItem | null>(null);
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const initials = useMemo(() => {
     const name = user?.full_name?.trim();
@@ -66,6 +74,20 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
       disconnectNotificationSocket();
     };
   }, [user?.id, accessToken]);
+
+  useEffect(() => {
+    if (!toastMessage) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      setToastMessage(null);
+    }, 2800);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [toastMessage]);
 
   const loadNotifications = async () => {
     if (!user?.id) return;
@@ -140,6 +162,19 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
     }
   };
 
+  const handleOpenCreate = () => {
+    setIsCreateOpen(true);
+    setIsAvatarMenuOpen(false);
+    setIsNotificationOpen(false);
+  };
+
+  const handleProjectCreated = (project: Project, mode: 'local' | 'gitlab') => {
+    emitProjectsRefresh({ projectId: project.id, mode });
+    setToastMessage(mode === 'gitlab' ? 'Project created from GitLab successfully.' : 'Project created successfully.');
+    setIsCreateOpen(false);
+    navigate(`/projects/${project.id}`);
+  };
+
   return (
     <header className="topbar">
       <div className="topbar-left">
@@ -208,7 +243,7 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
             </div>
           )}
         </div>
-        <button type="button" className="btn btn-primary">Create</button>
+        <button type="button" className="btn btn-primary" onClick={handleOpenCreate}>Create</button>
         <button
           type="button"
           className="avatar-button"
@@ -228,6 +263,31 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
           </div>
         )}
       </div>
+      {detailModalItem && (
+        <div className="modal-overlay" onClick={() => setDetailModalItem(null)}>
+          <div className="notification-modal" onClick={(event) => event.stopPropagation()}>
+            <div className="notification-modal__header">
+              <h3>{detailModalItem.title}</h3>
+              <button type="button" className="icon-button" onClick={() => setDetailModalItem(null)} aria-label="Close modal">
+                <i className="bi bi-x-lg" aria-hidden="true" />
+              </button>
+            </div>
+            <p className="notification-modal__meta">{new Date(detailModalItem.created_at).toLocaleString()}</p>
+            <p className="notification-modal__content">{detailModalItem.content}</p>
+          </div>
+        </div>
+      )}
+      <CreateProjectModal
+        isOpen={isCreateOpen}
+        onClose={() => setIsCreateOpen(false)}
+        onCreated={handleProjectCreated}
+      />
+      {toastMessage && (
+        <div className="app-toast app-toast--success" role="status" aria-live="polite">
+          <i className="bi bi-check-circle-fill" aria-hidden="true" />
+          <span>{toastMessage}</span>
+        </div>
+      )}
     </header>
   );
 };
