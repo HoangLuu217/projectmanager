@@ -119,7 +119,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }
   }, [refreshToken]);
 
-  useMemo(() => {
+  useEffect(() => {
     setAuthHandlers({
       getAccessToken: () => accessToken,
       setAccessToken: (token) => setAccessToken(token),
