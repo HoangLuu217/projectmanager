@@ -1,5 +1,4 @@
 import { Request, Response } from 'express';
-import { AuthenticatedRequest } from '../middlewares/auth.middleware';
 import { CreateInvitationDto } from '../dtos/join-request.dto';
 import { joinRequestService } from '../services/join-request.service';
 
@@ -8,7 +7,7 @@ export class JoinRequestController {
    * Create an invitation to join a project
    * POST /projects/{id}/invite
    */
-  async createInvitation(req: AuthenticatedRequest, res: Response) {
+  async createInvitation(req: Request, res: Response) {
     try {
       const projectId = Number(req.params.projectId || req.params.id);
       const inviterId = req.user?.sub;
@@ -50,7 +49,7 @@ export class JoinRequestController {
    * Get all invitations for a project
    * GET /projects/{id}/invitations
    */
-  async getProjectInvitations(req: AuthenticatedRequest, res: Response) {
+  async getProjectInvitations(req: Request, res: Response) {
     try {
       const projectId = Number(req.params.projectId || req.params.id);
       const requesterId = req.user?.sub;
@@ -82,7 +81,7 @@ export class JoinRequestController {
    * Accept an invitation via token
    * POST /invite/{token}/accept
    */
-  async acceptInvitation(req: AuthenticatedRequest, res: Response) {
+  async acceptInvitation(req: Request, res: Response) {
     try {
       const token = typeof req.params.token === 'string' ? req.params.token : '';
       const userId = req.user?.sub;
@@ -118,7 +117,7 @@ export class JoinRequestController {
    * Cancel an invitation
    * DELETE /invitations/{id}
    */
-  async cancelInvitation(req: AuthenticatedRequest, res: Response) {
+  async cancelInvitation(req: Request, res: Response) {
     try {
       const invitationId = Number(req.params.invitationId);
       const requesterId = req.user?.sub;
@@ -150,7 +149,7 @@ export class JoinRequestController {
    * Resend invitation email
    * POST /invitations/{id}/resend
    */
-  async resendInvitation(req: AuthenticatedRequest, res: Response) {
+  async resendInvitation(req: Request, res: Response) {
     try {
       const invitationId = Number(req.params.invitationId);
       const requesterId = req.user?.sub;

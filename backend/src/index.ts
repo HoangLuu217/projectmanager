@@ -19,6 +19,7 @@ import teamRoutes from './routes/team.routes';
 import gitlabRoutes from './routes/gitlab.routes';
 import notificationRoutes from './routes/notification.routes';
 import { initNotificationSocket } from './socket/notification.socket';
+import { initTeamRealtimeSocket } from './socket/team-realtime.socket';
 dotenv.config();
 
 const app = express();
@@ -91,6 +92,7 @@ AppDataSource.initialize()
       },
     });
     initNotificationSocket(io);
+    initTeamRealtimeSocket(io);
 
     httpServer.listen(PORT, () => {
       console.log(`🚀 Server chạy tại http://localhost:${PORT}`);

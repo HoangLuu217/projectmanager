@@ -10,6 +10,7 @@ import { gitlabService } from "./gitlab.service";
 import {
   CreateProjectDto,
   CreateGitlabProjectDto,
+  RotateProjectAccessTokenDto,
   UpdateProjectDto,
   AddProjectMemberDto,
   UpdateProjectMemberRoleDto,
@@ -80,24 +81,70 @@ export class ProjectService {
     localProject.gitlabProjectUrl = gitlabProject.web_url;
     await this.projectRepo.save(localProject);
 
-    let config = await this.gitlabConfigRepo.findOneBy({ project_id: localProject.id });
+    return localProject;
+  }
+
+  async rotateGitlabProjectAccessToken(
+    userId: number,
+    projectId: number,
+    options?: RotateProjectAccessTokenDto,
+  ) {
+    const provider = await this.userProviderRepo.findOne({
+      where: {
+        user_id: userId,
+        provider: AuthProvider.GITLAB,
+      },
+    });
+
+    if (!provider?.access_token) {
+      throw new Error("GitLab account is not connected or token is missing");
+    }
+
+    const project = await this.projectRepo.findOneBy({ id: projectId });
+    if (!project) {
+      throw new Error("Project not found");
+    }
+
+    const repoId = project.gitlabProjectId;
+    if (!repoId) {
+      throw new Error("GitLab project is not linked for this project");
+    }
+
+    const repoIdNumber = Number(repoId);
+    if (!Number.isFinite(repoIdNumber)) {
+      throw new Error("GitLab repo_id is invalid");
+    }
+
+    const token = await gitlabService.createProjectAccessToken(
+      provider.access_token,
+      repoIdNumber,
+      options,
+    );
+
+    let config = await this.gitlabConfigRepo.findOneBy({ project_id: projectId });
     if (!config) {
       config = this.gitlabConfigRepo.create({
-        project_id: localProject.id,
-        gitlab_repo_url: gitlabProject.web_url,
-        access_token: provider.access_token,
-        token_expires_at: null,
-        repo_id: String(gitlabProject.id),
+        project_id: projectId,
+        gitlab_repo_url: project.gitlabProjectUrl ?? `${process.env.GITLAB_BASE_URL ?? 'https://gitlab.com'}/${repoId}`,
+        access_token: token.token,
+        token_expires_at: token.expiresAt,
+        repo_id: repoId,
       });
     } else {
-      config.gitlab_repo_url = gitlabProject.web_url;
-      config.access_token = provider.access_token;
-      config.token_expires_at = null;
-      config.repo_id = String(gitlabProject.id);
+      config.gitlab_repo_url = project.gitlabProjectUrl ?? config.gitlab_repo_url;
+      config.access_token = token.token;
+      config.token_expires_at = token.expiresAt;
+      config.repo_id = repoId;
     }
+
     await this.gitlabConfigRepo.save(config);
 
-    return localProject;
+    return {
+      project_id: projectId,
+      repo_id: repoId,
+      token_expires_at: config.token_expires_at,
+      message: 'Project Access Token created successfully',
+    };
   }
 
   async getAllProjects(userId?: number) {
@@ -337,5 +384,54 @@ export class ProjectService {
     );
 
     await this.projectMemberPermissionRepo.save(toSave);
+  }
+
+  // Sync permissions with current role - removes extra permissions and adds missing ones
+  private async syncPermissionsWithRole(member: ProjectMember) {
+    const desired = this.getDefaultPermissionsForRole(member.role);
+    const existing = await this.projectMemberPermissionRepo.find({
+      where: { project_member_id: member.id },
+    });
+
+    const existingSet = new Set(existing.map((p) => p.permission));
+    const desiredSet = new Set(desired);
+
+    // Find permissions to add (in desired but not in existing)
+    const toAdd = desired.filter((p) => !existingSet.has(p));
+
+    // Find permissions to remove (in existing but not in desired)
+    const toRemove = existing.filter((p) => !desiredSet.has(p.permission));
+
+    // Add missing permissions
+    if (toAdd.length > 0) {
+      const permissionsToAdd = toAdd.map((permission) =>
+        this.projectMemberPermissionRepo.create({
+          project_member_id: member.id,
+          permission,
+        }),
+      );
+      await this.projectMemberPermissionRepo.save(permissionsToAdd);
+    }
+
+    // Remove extra permissions
+    if (toRemove.length > 0) {
+      await this.projectMemberPermissionRepo.remove(toRemove);
+    }
+  }
+
+  async getMyPermissions(projectId: number, userId: number) {
+    const member = await this.projectMemberRepo.findOne({
+      where: { projectId, userId },
+    });
+
+    if (!member) {
+      throw new Error("User is not a member of this project");
+    }
+
+    const perms = await this.projectMemberPermissionRepo.find({
+      where: { project_member_id: member.id },
+    });
+
+    return perms.map((p) => p.permission);
   }
 }

@@ -4,6 +4,7 @@ import { ProjectActivityService } from "../services/project-activity.service";
 import {
   CreateProjectDto,
   CreateGitlabProjectDto,
+  RotateProjectAccessTokenDto,
   UpdateProjectDto,
   AddProjectMemberDto,
   UpdateProjectMemberRoleDto,
@@ -70,14 +71,47 @@ export class ProjectController {
         res.status(400).json({ error: err.message });
         return;
       }
+      if (err.message.includes("GitLab API error")) {
+        res.status(400).json({ error: err.message });
+        return;
+      }
+      res.status(500).json({ error: err.message });
+    }
+  }
+
+  async rotateGitlabProjectAccessToken(req: Request, res: Response) {
+    try {
+      const projectId = parseInt(req.params.id as string, 10);
+      const userId = req.user!.sub;
+      const payload: RotateProjectAccessTokenDto = req.body ?? {};
+
+      if (!Number.isFinite(projectId)) {
+        res.status(400).json({ error: "Invalid project id" });
+        return;
+      }
+
+      const result = await projectService.rotateGitlabProjectAccessToken(userId, projectId, payload);
+      res.status(200).json(result);
+    } catch (err: any) {
+      if (err.message.includes("GitLab account is not connected")) {
+        res.status(400).json({ error: err.message });
+        return;
+      }
+      if (err.message.includes("Project not found") || err.message.includes("not linked")) {
+        res.status(404).json({ error: err.message });
+        return;
+      }
+      if (err.message.includes("GitLab API error") || err.message.includes("invalid")) {
+        res.status(400).json({ error: err.message });
+        return;
+      }
       res.status(500).json({ error: err.message });
     }
   }
 
   async getAllProjects(req: Request, res: Response) {
     try {
-      // userId is optional (undefined if not authenticated)
-      const userId = req.user?.sub;
+      const userId = req.user!.sub;
       const projects = await projectService.getAllProjects(userId);
       res.json(projects);
     } catch (err: any) {
@@ -88,18 +122,13 @@ export class ProjectController {
   async getProjectById(req: Request, res: Response) {
     try {
       const projectId = parseInt(req.params.id as string);
-      const userId = req.user?.sub;
-      const project = await projectService.getProjectById(projectId, userId);
+      const project = await projectService.getProjectById(projectId);
       if (!project) {
         res.status(404).json({ error: "Project not found" });
         return;
       }
       res.json(project);
     } catch (err: any) {
-      if (err.message === "You don't have permission to view this project") {
-        res.status(403).json({ error: err.message });
-        return;
-      }
       res.status(500).json({ error: err.message });
     }
   }
@@ -351,6 +380,23 @@ export class ProjectController {
       res.json(perms);
     } catch (err: any) {
       res.status(500).json({ error: err.message });
+    }
+  }
+
+  async getMyPermissions(req: Request, res: Response) {
+    try {
+      const projectId = parseInt(req.params.id as string);
+      const userId = req.user?.sub;
+
+      if (!userId) {
+        res.status(401).json({ error: "Not authenticated" });
+        return;
+      }
+
+      const perms = await projectService.getMyPermissions(projectId, userId);
+      res.json(perms);
+    } catch (err: any) {
+      res.status(403).json({ error: err.message });
     }
   }
 

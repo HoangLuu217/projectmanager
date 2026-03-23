@@ -3,10 +3,15 @@ import { AuthCallback } from './pages/AuthCallback';
 import { HomePage } from './pages/HomePage';
 import { MyProjectsPage } from './pages/MyProjectsPage';
 import { ProfilePage } from './pages/ProfilePage';
+import { TeamListPage } from './pages/TeamListPage';
+import { TeamDetailPage } from './pages/TeamDetailPage';
 import { Login } from './pages/Login';
 import { OAuthCallback } from './pages/OAuthCallback';
+import { ProjectDetailPage } from './pages/ProjectDetailPage';
 import { ProtectedRoute } from './auth/ProtectedRoute';
 import { AppLayout } from './components/layout/AppLayout';
+import SprintPage from './pages/SprintPage';
+import TaskPage from './pages/TasksPage';
 
 function App() {
   return (
@@ -30,17 +35,31 @@ function App() {
           path="/my-projects"
           element={<MyProjectsPage />}
         />
+      
+        <Route path="/projects/:id/sprints" 
+        element={<SprintPage />} 
+        />
+        <Route
+          path="/projects/:projectId/teams"
+          element={<TeamListPage />}
+        />
+        <Route
+          path="/projects/:projectId/teams/:teamId"
+          element={<TeamDetailPage />}
+        />
         <Route
           path="/profile"
           element={<ProfilePage />}
         />
-      </Route>
+
+        <Route path="/sprint/:id/tasks" element={<TaskPage />} />
+
         <Route
-        path="*"
-        element={
-          <Navigate to="/home" replace />
-        }
-      />
+          path="/projects/:id"
+          element={<ProjectDetailPage />}
+        />
+      </Route>
+      <Route path="*" element={<Navigate to="/home" replace />} />
     </Routes>
   );
 }
