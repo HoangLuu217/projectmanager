@@ -69,12 +69,23 @@ neon_migrate:
   extends: .default_node_job
   script:
     - |
-      if [ -z "$NEON_DATABASE_URL" ]; then
-        echo "NEON_DATABASE_URL is missing. Set it in GitLab CI/CD Variables.";
+      DB_CONN="${NEON_DATABASE_URL:-$DATABASE_URL}"
+      if [ -z "$DB_CONN" ]; then
+        echo "Missing DB connection string. Set NEON_DATABASE_URL (preferred) or DATABASE_URL in GitLab CI/CD Variables.";
         exit 1;
       fi
-    - export DATABASE_URL="$NEON_DATABASE_URL"
-    - export DB_URL="$NEON_DATABASE_URL"
+      DB_HOSTNAME=$(node -e "try { console.log(new URL(process.env.DB_CONN).hostname) } catch { console.log('invalid-url') }")
+      if [ "$DB_HOSTNAME" = "invalid-url" ]; then
+        echo "Database URL is invalid. Expected format: postgresql://user:pass@host:5432/db?sslmode=require";
+        exit 1;
+      fi
+      if [ "$DB_HOSTNAME" = "base" ] || [ "$DB_HOSTNAME" = "localhost" ] || [ "$DB_HOSTNAME" = "127.0.0.1" ]; then
+        echo "Database URL points to '$DB_HOSTNAME' inside CI container, which is unreachable for Neon.";
+        echo "Update NEON_DATABASE_URL to Neon host (*.neon.tech), not local/dev host.";
+        exit 1;
+      fi
+    - export DATABASE_URL="${NEON_DATABASE_URL:-$DATABASE_URL}"
+    - export DB_URL="${NEON_DATABASE_URL:-$DATABASE_URL}"
     - cd backend
     - npm ci --include=dev
     - npm run build
