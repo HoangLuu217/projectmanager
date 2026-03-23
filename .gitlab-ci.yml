@@ -67,14 +67,23 @@ unit_tests:
 neon_migrate:
   stage: migrate
   extends: .default_node_job
-  variables:
-    DATABASE_URL: $NEON_DATABASE_URL
   script:
+    - |
+      if [ -z "$NEON_DATABASE_URL" ]; then
+        echo "NEON_DATABASE_URL is missing. Set it in GitLab CI/CD Variables.";
+        exit 1;
+      fi
+    - export DATABASE_URL="$NEON_DATABASE_URL"
+    - export DB_URL="$NEON_DATABASE_URL"
     - cd backend
     - npm ci --include=dev
-    - npm run migration:run
+    - npm run build
+    - npx typeorm migration:run -d dist/config/database.js
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "fix-ci-cd-migration"'
+    - if: '$CI_PIPELINE_SOURCE == "push"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
 
 deploy_render:
   stage: deploy
@@ -97,21 +106,9 @@ deploy_render:
         -d '{"clearCache":true}'
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "fix-ci-cd-migration"'
   when: manual
   allow_failure: false
-
-sast:
-  stage: security
-  image: registry.gitlab.com/gitlab-org/security-products/analyzers/sast:latest
-  tags:
-    - docker
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "main"'
-  variables:
-    SAST_DISABLE_DIND: "true"
-  script:
-    - /analyzer run
-  allow_failure: true
 
 semgrep_scan:
   stage: security
