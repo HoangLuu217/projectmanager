@@ -393,7 +393,10 @@ body::before {
   border-radius: 12px;
   border: 1px solid #e5e7eb;
   box-shadow: 0 20px 100px rgba(15, 23, 42, 0.2);
-  display: flex;
+  width: min(640px, calc(100vw - 32px));
+  display: grid;
+  gap: 12px;
+  padding: 16px;
 }
 
 .notification-modal__header {
@@ -404,6 +407,7 @@ body::before {
 }
 
 .notification-modal__header h3 {
+  margin: 0;
   font-size: 18px;
   line-height: 1.35;
 }
@@ -414,6 +418,7 @@ body::before {
 }
 
 .notification-modal__content {
+  margin: 0;
   color: var(--ink);
   line-height: 1.6;
   white-space: pre-line;

@@ -18,9 +18,24 @@ export class TeamService {
   private teamMemberRepository = AppDataSource.getRepository(TeamMember);
   private projectMemberRepository = AppDataSource.getRepository(ProjectMember);
 
+  private async ensureProjectOwner(projectId: number, actorUserId: number, message: string): Promise<void> {
+    const actorMembership = await this.projectMemberRepository.findOne({
+      where: {
+        projectId,
+        userId: actorUserId,
+      },
+    });
+
+    if (!actorMembership || actorMembership.role !== ProjectRole.OWNER) {
+      throw new Error(message);
+    }
+  }
+
   // ==================== TEAMS ====================
   
-  async createTeam(projectId: number, data: CreateTeamDto): Promise<Team> {
+  async createTeam(projectId: number, data: CreateTeamDto, actorUserId: number): Promise<Team> {
+    await this.ensureProjectOwner(projectId, actorUserId, 'Only project owner can create teams');
+
     const team = this.teamRepository.create({
       project_id: projectId,
       name: data.name,
@@ -72,7 +87,9 @@ export class TeamService {
     return updated;
   }
 
-  async deleteTeam(teamId: number, projectId: number): Promise<void> {
+  async deleteTeam(teamId: number, projectId: number, actorUserId: number): Promise<void> {
+    await this.ensureProjectOwner(projectId, actorUserId, 'Only project owner can delete teams');
+
     const team = await this.teamRepository.findOne({ where: { id: teamId } });
     if (!team) {
       throw new Error('Team not found');
@@ -148,6 +165,18 @@ export class TeamService {
 
     if (!projectMember) {
       throw new Error('User must be a project member before joining team');
+    }
+
+    // 5.1 Kiểm tra user đã active ở team khác chưa (rule: 1 user chỉ active trong 1 team)
+    const activeMembershipAnywhere = await this.teamMemberRepository.findOne({
+      where: {
+        user_id: data.user_id,
+        status: TeamMemberStatus.ACTIVE,
+      },
+    });
+
+    if (activeMembershipAnywhere && activeMembershipAnywhere.team_id !== teamId) {
+      throw new Error('User is already an active member of another team');
     }
 
     // 5. Kiểm tra user đã có trong team với status Active chưa
