@@ -6,6 +6,7 @@ import { GitlabMergeRequest, MergeRequestStatus } from '../models/gitlab-merge-r
 import { GitlabPipeline, PipelineStatus } from '../models/gitlab-pipeline.model';
 import { ProjectRole } from '../models/project-member.model';
 import { ProjectActivity } from '../models/project-activity.model';
+import { AuthProvider, UserProvider } from '../models/user-provider.model';
 import { Vulnerability,VulnerabilityScanner,VulnerabilitySeverity, VulnerabilityStatus } from '../models/vulnerability.model';
 const gitlabApiBaseUrl =
 	process.env.GITLAB_API_BASE_URL ?? `${process.env.GITLAB_BASE_URL ?? 'https://gitlab.com'}/api/v4`;
@@ -422,28 +423,58 @@ export async function syncProjectEvents(
   );
 
   const repo = AppDataSource.getRepository(ProjectActivity);
+  const userProviderRepo = AppDataSource.getRepository(UserProvider);
+  const gitlabUserIdToUserIdCache = new Map<string, number | null>();
   let saved = 0;
+
+  const resolveLocalUserId = async (gitlabAuthorId: string | null): Promise<number | null> => {
+    if (!gitlabAuthorId) {
+      return null;
+    }
+    if (gitlabUserIdToUserIdCache.has(gitlabAuthorId)) {
+      return gitlabUserIdToUserIdCache.get(gitlabAuthorId) ?? null;
+    }
+
+    const provider = await userProviderRepo.findOne({
+      where: {
+        provider: AuthProvider.GITLAB,
+        provider_id: gitlabAuthorId,
+      },
+      select: ['user_id'],
+    });
+
+    const userId = provider?.user_id ?? null;
+    gitlabUserIdToUserIdCache.set(gitlabAuthorId, userId);
+    return userId;
+  };
 
   for (const item of data ?? []) {
     // GitLab returns numeric id; store as string to avoid JS bigint issues
     const gitlabEventId = String(item.id);
+    const gitlabAuthorId = item.author?.id != null ? String(item.author.id) : null;
+    const mappedUserId = await resolveLocalUserId(gitlabAuthorId);
     const exists = await repo.findOne({
       where: { project_id: projectId, source: "GITLAB" as any, gitlab_event_id: gitlabEventId as any },
     });
     if (exists) {
+      // Backfill local user mapping for existing rows if available.
+      if (!exists.user_id && mappedUserId) {
+        exists.user_id = mappedUserId;
+        await repo.save(exists);
+      }
       continue;
     }
 
     await repo.save(
       repo.create({
         project_id: projectId,
-        user_id: null,
+        user_id: mappedUserId,
         source: "GITLAB",
         gitlab_event_id: gitlabEventId,
         gitlab_action_name: item.action_name ?? null,
         gitlab_target_type: item.target_type ?? null,
         gitlab_target_id: item.target_id != null ? String(item.target_id) : null,
-        gitlab_author_id: item.author?.id != null ? String(item.author.id) : null,
+        gitlab_author_id: gitlabAuthorId,
         gitlab_created_at: item.created_at ? new Date(item.created_at) : null,
         gitlab_payload: item,
         // map into existing activity columns for UI compatibility
