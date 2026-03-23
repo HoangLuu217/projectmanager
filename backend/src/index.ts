@@ -50,8 +50,7 @@ app.use('/api/projects', projectRoutes);
 app.use('/api/join-request', joinRequestRoutes);
 app.use('/api/sprints', sprintRoutes);
 app.use('/api/comments', commentRoutes);
-app.use('/api/tasks', taskRoutes);
-app.use('/api/gitlab', gitlabRoutes);
+app.use('/api/tasks', taskRoutes);app.use('/api/gitlab', gitlabRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api', teamRoutes);  // Keep this after specific routes to avoid auth blocking unrelated /api endpoints
 
