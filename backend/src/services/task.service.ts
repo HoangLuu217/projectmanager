@@ -251,7 +251,10 @@ async delete(id: number, userId: number) {
 
   const member = await this.checkProjectMember(task.project_id, userId);
 
-  await this.checkPermission(member.id, ProjectPermission.UPDATE_TASK);
+  // Chỉ tác giả hoặc người có quyền DELETE_TASK mới được xoá task
+  if (task.created_by !== userId) {
+    await this.checkPermission(member.id, ProjectPermission.DELETE_TASK);
+  }
 
   await this.repo.delete(id);
 }

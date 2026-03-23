@@ -1,9 +1,15 @@
 stages:
+  - lint
   - build
   - test
+  - migrate
+  - deploy
   - security
-build_app:
-  stage: build
+
+variables:
+  NODE_ENV: production
+
+.default_node_job:
   image: node:20
   tags:
     - docker
@@ -12,27 +18,87 @@ build_app:
     paths:
       - backend/node_modules/
       - frontend/node_modules/
+  before_script:
+    - cd $CI_PROJECT_DIR
+
+lint:
+  stage: lint
+  extends: .default_node_job
+  allow_failure: true
   script:
-    - cd backend && npm ci && npm run build
-    - cd ../frontend && npm ci && npm run build
+    - cd frontend
+    - npm ci --include=dev
+    - |
+      if npm run | grep -q " lint" && [ -f "eslint.config.js" -o -f ".eslintrc" -o -f ".eslintrc.js" -o -f ".eslintrc.cjs" -o -f ".eslintrc.json" -o -f ".eslintrc.yaml" -o -f ".eslintrc.yml" ]; then
+        npm run lint
+      else
+        echo "ESLint not configured in frontend yet. Skipping lint step."
+      fi
+  rules:
+    - if: $CI_MERGE_REQUEST_ID
+    - if: '$CI_COMMIT_BRANCH == "main"'
+
+build_app:
+  stage: build
+  extends: .default_node_job
+  script:
+    - cd backend && npm ci --include=dev && npm run build
+    - cd ../frontend && npm ci --include=dev && npm run build
   artifacts:
     paths:
       - backend/dist/
       - frontend/dist/
     expire_in: 1 hour
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "push"
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
 
 unit_tests:
   stage: test
-  image: node:20
+  extends: .default_node_job
+  script:
+    - cd backend
+    - npm ci --include=dev
+    - npm run test
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "push"
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+
+neon_migrate:
+  stage: migrate
+  extends: .default_node_job
+  variables:
+    DATABASE_URL: $NEON_DATABASE_URL
+  script:
+    - cd backend
+    - npm ci --include=dev
+    - npm run migration:run
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+
+deploy_render:
+  stage: deploy
+  image: curlimages/curl:latest
   tags:
     - docker
-  cache:
-    key: "$CI_COMMIT_REF_SLUG"
-    paths:
-      - backend/node_modules/
-    policy: pull
+  before_script:
+    - echo "Triggering Render deploy..."
   script:
-    - cd backend && npm ci && npm run test
+    - |
+      if [ -z "$RENDER_API_KEY" ] || [ -z "$RENDER_SERVICE_ID" ]; then
+        echo "Missing Render variables. Skipping deploy.";
+        exit 1;
+      fi
+    - |
+      curl -X POST "https://api.render.com/deploy/srv-$RENDER_SERVICE_ID" \
+        -H "Authorization: Bearer $RENDER_API_KEY" \
+        -H "Accept: application/json" \
+        -H "Content-Type: application/json" \
+        -d '{"clearCache":true}'
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+  when: manual
+  allow_failure: false
 
 sast:
   stage: security
@@ -40,7 +106,7 @@ sast:
   tags:
     - docker
   rules:
-    - when: never
+    - if: '$CI_COMMIT_BRANCH == "main"'
   variables:
     SAST_DISABLE_DIND: "true"
   script:
@@ -54,7 +120,7 @@ semgrep_scan:
     - docker
   script:
     - cd backend
-    - semgrep scan --config=auto --gitlab-sast --output gl-sast-report.json .
+    - semgrep scan --config=auto --gitlab-sast --output gl-sast-report.json .   
   artifacts:
     reports:
       sast: backend/gl-sast-report.json

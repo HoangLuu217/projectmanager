@@ -32,9 +32,6 @@ export const NavbarComponent = ({ user }: NavbarProps) => {
           <NavLink to="/home" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
             Home
           </NavLink>
-          <NavLink to="/projects" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
-            Projects
-          </NavLink>
           <NavLink to="/my-projects" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
             My Projects
           </NavLink>

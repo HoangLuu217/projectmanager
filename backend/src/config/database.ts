@@ -1,23 +1,33 @@
 import { DataSource } from 'typeorm';
 import * as dotenv from 'dotenv';
-import { User } from '../models/user.model';
-import { Project } from '../models/project.model';
-import { Task } from '../models/task.model';
-import { ProjectMember } from '../models/project-member.model';
-
 
 dotenv.config();
 
-export const AppDataSource = new DataSource({
-  type: 'postgres', 
-  host:     process.env.DB_HOST     || 'localhost',
-  port:     parseInt(process.env.DB_PORT || '5432'),
-  username: process.env.DB_USERNAME || 'postgres',
-  password: process.env.DB_PASSWORD || '1234',
-  database: process.env.DB_NAME     || 'ProjectManagementDB',
-  synchronize: true,
-  logging: process.env.NODE_ENV === 'development',
+const databaseUrl = process.env.DB_URL || process.env.DATABASE_URL;
+const useUrl = !!databaseUrl;
+const isDev = process.env.NODE_ENV === 'development';
 
-  entities:   ['src/models/*.model.ts'],
-  migrations: ['src/migrations/*.ts'],
-});
+const isCompiled = __dirname.endsWith('dist') || __dirname.includes('dist');
+const modelsPattern = isCompiled ? 'dist/models/*.model.js' : 'src/models/*.model.ts';
+const migrationsPattern = isCompiled ? 'dist/migrations/*.js' : 'src/migrations/*.ts';
+
+const dbConfig: any = {
+  type: 'postgres',
+  synchronize: true,
+  logging: isDev,
+  entities: [modelsPattern],
+  migrations: [migrationsPattern],
+};
+
+if (useUrl) {
+  dbConfig.url = databaseUrl;
+  dbConfig.ssl = { rejectUnauthorized: false };
+} else {
+  dbConfig.host = process.env.DB_HOST || 'localhost';
+  dbConfig.port = parseInt(process.env.DB_PORT || '5432', 10);
+  dbConfig.username = process.env.DB_USERNAME || 'postgres';
+  dbConfig.password = process.env.DB_PASSWORD || '1234';
+  dbConfig.database = process.env.DB_NAME || 'ProjectManagementDB';
+}
+
+export const AppDataSource = new DataSource(dbConfig);
