@@ -216,6 +216,11 @@ export const TeamDetailPage = () => {
   };
 
   const handleRemoveMember = async (userId: number) => {
+    if (!isProjectOwner) {
+      setAddMemberNotice('Chỉ owner mới được remove thành viên khỏi team.');
+      return;
+    }
+
     if (user?.id === userId) {
       window.alert('Bạn không thể tự remove chính mình khỏi team.');
       return;
@@ -248,6 +253,11 @@ export const TeamDetailPage = () => {
 
   const handleAddMember = async () => {
     try {
+      if (!isProjectOwner) {
+        setAddMemberNotice('Chỉ owner mới được thêm thành viên vào team.');
+        return;
+      }
+
       if (Number.isNaN(parsedProjectId) || Number.isNaN(parsedTeamId)) {
         return;
       }
@@ -404,23 +414,29 @@ export const TeamDetailPage = () => {
 
         {activeTab === 'members' && (
           <div className="panel-card">
-            <div className="project-actions" style={{ marginBottom: '12px' }}>
-              <input
-                type="number"
-                className="role-select"
-                placeholder="User ID"
-                value={newMemberUserId}
-                onChange={(event) => setNewMemberUserId(event.target.value)}
-              />
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => void handleAddMember()}
-                disabled={addingMember}
-              >
-                {addingMember ? 'Adding...' : 'Add User'}
-              </button>
-            </div>
+            {isProjectOwner ? (
+              <div className="project-actions" style={{ marginBottom: '12px' }}>
+                <input
+                  type="number"
+                  className="role-select"
+                  placeholder="User ID"
+                  value={newMemberUserId}
+                  onChange={(event) => setNewMemberUserId(event.target.value)}
+                />
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => void handleAddMember()}
+                  disabled={addingMember}
+                >
+                  {addingMember ? 'Adding...' : 'Add User'}
+                </button>
+              </div>
+            ) : (
+              <p className="muted" style={{ marginBottom: '12px' }}>
+                Chỉ owner mới được thêm/xóa thành viên trong team.
+              </p>
+            )}
 
             {members.length === 0 ? (
               <p className="muted">No members found in this team.</p>
@@ -447,9 +463,15 @@ export const TeamDetailPage = () => {
                           type="button"
                           className="btn btn-secondary"
                           onClick={() => void handleRemoveMember(member.user_id)}
-                          disabled={removingUserId === member.user_id || user?.id === member.user_id}
+                          disabled={
+                            !isProjectOwner ||
+                            removingUserId === member.user_id ||
+                            user?.id === member.user_id
+                          }
                         >
-                          {user?.id === member.user_id
+                          {!isProjectOwner
+                            ? 'Owner only'
+                            : user?.id === member.user_id
                             ? 'Current User'
                             : removingUserId === member.user_id
                               ? 'Removing...'

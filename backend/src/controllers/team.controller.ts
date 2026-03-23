@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { TeamService } from '../services/team.service';
+import { type AuthenticatedRequest } from '../middlewares/auth.middleware';
 import { 
   CreateTeamDto, 
   UpdateTeamDto, 
@@ -106,13 +107,14 @@ export class TeamController {
       const projectId = parseInt(req.params.projectId as string);
       const teamId = parseInt(req.params.teamId as string);
       const data: AddTeamMemberDto = req.body;
+      const actorUserId = (req as AuthenticatedRequest).user.sub;
 
       if (!data.user_id) {
         res.status(400).json({ error: 'user_id is required' });
         return;
       }
 
-      const teamMember = await teamService.addTeamMember(projectId, teamId, data);
+      const teamMember = await teamService.addTeamMember(projectId, teamId, data, actorUserId);
       res.status(201).json(teamMember);
     } catch (error: any) {
       if (error.message.includes('not found') || error.message.includes('must be')) {
@@ -121,6 +123,10 @@ export class TeamController {
       }
       if (error.message.includes('already a member')) {
         res.status(409).json({ error: error.message });
+        return;
+      }
+      if (error.message === 'Only project owner can add team members') {
+        res.status(403).json({ error: error.message });
         return;
       }
       if (error.message === 'Team does not belong to this project') {
@@ -140,10 +146,15 @@ export class TeamController {
       const projectId = parseInt(req.params.projectId as string);
       const teamId = parseInt(req.params.teamId as string);
       const userId = parseInt(req.params.userId as string);
+      const actorUserId = (req as AuthenticatedRequest).user.sub;
 
-      const teamMember = await teamService.removeTeamMember(projectId, teamId, userId);
+      const teamMember = await teamService.removeTeamMember(projectId, teamId, userId, actorUserId);
       res.json(teamMember);
     } catch (error: any) {
+      if (error.message === 'Only project owner can remove team members') {
+        res.status(403).json({ error: error.message });
+        return;
+      }
       if (error.message === 'Team member not found') {
         res.status(404).json({ error: error.message });
         return;
