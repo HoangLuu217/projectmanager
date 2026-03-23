@@ -77,6 +77,7 @@ app.get('/auth/gitlab/callback', (req, res) => {
 
 
 app.get('/health', (_, res) => res.json({ status: 'ok' }));
+app.get('/', (_, res) => res.status(200).json({ status: 'ok' }));
 
 /* ================= DATABASE ================= */
 
