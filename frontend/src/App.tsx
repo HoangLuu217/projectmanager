@@ -12,6 +12,7 @@ import { ProtectedRoute } from './auth/ProtectedRoute';
 import { AppLayout } from './components/layout/AppLayout';
 import SprintPage from './pages/SprintPage';
 import TaskPage from './pages/TasksPage';
+import GitlabPage from './pages/GitlabPage';
 
 function App() {
   return (
@@ -53,6 +54,8 @@ function App() {
         />
 
         <Route path="/sprint/:id/tasks" element={<TaskPage />} />
+
+        <Route path="/projects/:projectId/gitlab" element={<GitlabPage />} />
 
         <Route
           path="/projects/:id"

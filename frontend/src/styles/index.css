@@ -320,6 +320,201 @@ body::before {
   box-shadow: inset 0 0 0 1px rgba(15, 118, 110, 0.35);
 }
 
+.gitlab-page {
+  display: grid;
+  gap: 18px;
+}
+
+.gitlab-header {
+  align-items: center;
+}
+
+.gitlab-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.access-denied-card {
+  border: 1px solid rgba(185, 28, 28, 0.25);
+  background: rgba(254, 242, 242, 0.9);
+  border-radius: 16px;
+  padding: 18px;
+  display: grid;
+  gap: 8px;
+}
+
+.access-denied-card h2 {
+  font-family: 'Space Grotesk', sans-serif;
+  color: #991b1b;
+}
+
+.helper-text {
+  color: #475569;
+  font-size: 13px;
+}
+
+.info-banner,
+.error-banner {
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-size: 14px;
+}
+
+.info-banner {
+  border: 1px solid rgba(15, 118, 110, 0.25);
+  background: rgba(236, 253, 245, 0.85);
+}
+
+.error-banner {
+  border: 1px solid rgba(185, 28, 28, 0.25);
+  background: rgba(254, 242, 242, 0.9);
+}
+
+.gitlab-kpi-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+}
+
+.kpi-card {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px;
+  display: grid;
+  gap: 6px;
+}
+
+.kpi-card p {
+  color: #64748b;
+  font-size: 13px;
+}
+
+.kpi-card strong {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 26px;
+  line-height: 1;
+}
+
+.kpi-card.danger {
+  border-color: rgba(220, 38, 38, 0.25);
+  background: rgba(254, 242, 242, 0.8);
+}
+
+.gitlab-panel {
+  display: grid;
+  gap: 10px;
+}
+
+.gitlab-split-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.gitlab-commit-row {
+  grid-template-columns: 120px 1fr 190px;
+}
+
+.gitlab-mr-row {
+  grid-template-columns: 1fr 130px 190px;
+}
+
+.gitlab-pipeline-row {
+  grid-template-columns: 140px 120px 120px;
+}
+
+.gitlab-vuln-row {
+  grid-template-columns: 1fr 130px 180px 170px;
+  align-items: center;
+}
+
+.gitlab-vuln-row span {
+  display: grid;
+  gap: 4px;
+}
+
+.gitlab-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.gitlab-filters label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  color: #475569;
+}
+
+.gitlab-filters select,
+.gitlab-vuln-row select {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 10px;
+  background: #fff;
+}
+
+.status-pill,
+.severity-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  width: fit-content;
+}
+
+.status-open,
+.status-running,
+.severity-medium {
+  background: rgba(251, 191, 36, 0.2);
+  color: #92400e;
+}
+
+.status-merged,
+.status-success,
+.status-fixed,
+.status-verified,
+.severity-low {
+  background: rgba(16, 185, 129, 0.2);
+  color: #065f46;
+}
+
+.status-closed,
+.status-failed,
+.severity-high {
+  background: rgba(251, 113, 133, 0.2);
+  color: #9f1239;
+}
+
+.status-in_progress,
+.severity-critical {
+  background: rgba(239, 68, 68, 0.2);
+  color: #991b1b;
+}
+
+@media (max-width: 960px) {
+  .gitlab-split-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .gitlab-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .gitlab-commit-row,
+  .gitlab-mr-row,
+  .gitlab-pipeline-row,
+  .gitlab-vuln-row {
+    grid-template-columns: 1fr;
+  }
+}
+
 .notification-row__content {
   text-align: left;
   display: grid;

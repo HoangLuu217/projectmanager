@@ -70,6 +70,11 @@ class ProjectService {
     return response.data;
   }
 
+  async getMyPermissions(projectId: number): Promise<string[]> {
+    const response = await api.get<string[]>(`/projects/${projectId}/my-permissions`);
+    return response.data;
+  }
+
   async rotateGitlabAccessToken(projectId: number, payload: RotateProjectAccessTokenPayload = {}): Promise<RotateProjectAccessTokenResponse> {
     const response = await api.post<RotateProjectAccessTokenResponse>(`/projects/${projectId}/gitlab/access-token`, payload);
     return response.data;
