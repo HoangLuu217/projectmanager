@@ -20,7 +20,7 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
   const [loading, setLoading] = useState(false);
   const [hasLoadedNotifications, setHasLoadedNotifications] = useState(false);
   const [items, setItems] = useState<NotificationItem[]>([]);
-  const [detailModalItem, setDetailModalItem] = useState<NotificationItem | null>(null);
+  const [expandedNotificationId, setExpandedNotificationId] = useState<number | null>(null);
 
   const initials = useMemo(() => {
     const name = user?.full_name?.trim();
@@ -36,7 +36,7 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
     if (!user?.id) {
       setItems([]);
       setHasLoadedNotifications(false);
-      setDetailModalItem(null);
+      setExpandedNotificationId(null);
       return;
     }
     void loadNotifications();
@@ -74,9 +74,11 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
       const notifications = await notificationService.getByUser(user.id);
       setItems(notifications);
       setHasLoadedNotifications(true);
-      if (detailModalItem) {
-        const latestDetail = notifications.find((n) => n.id === detailModalItem.id) ?? null;
-        setDetailModalItem(latestDetail);
+      if (expandedNotificationId) {
+        const isStillExists = notifications.some((n) => n.id === expandedNotificationId);
+        if (!isStillExists) {
+          setExpandedNotificationId(null);
+        }
       }
     } finally {
       setLoading(false);
@@ -96,12 +98,11 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
   };
 
   const handleOpenDetail = async (notification: NotificationItem) => {
-    setDetailModalItem(notification);
+    setExpandedNotificationId((prev) => (prev === notification.id ? null : notification.id));
     if (notification.is_read) return;
 
     // Optimistic UI: mark as read immediately when user clicks notification.
     setItems((prev) => prev.map((item) => (item.id === notification.id ? { ...item, is_read: true } : item)));
-    setDetailModalItem((prev) => (prev && prev.id === notification.id ? { ...prev, is_read: true } : prev));
 
     try {
       await notificationService.markAsRead(notification.id, true);
@@ -117,7 +118,6 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
     // Optimistic update so UI changes immediately.
     const previousItems = items;
     setItems((prev) => prev.map((item) => ({ ...item, is_read: true })));
-    setDetailModalItem((prev) => (prev ? { ...prev, is_read: true } : prev));
 
     try {
       await notificationService.markAllAsRead(currentUserId);
@@ -134,7 +134,7 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
       const allIds = items.map((item) => item.id);
       await notificationService.deleteMany(allIds, user.id);
       setItems([]);
-      setDetailModalItem(null);
+      setExpandedNotificationId(null);
     } catch (error) {
       console.error('Failed to delete all notifications:', error);
     }
@@ -179,9 +179,10 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
                   {items.map((item) => (
                     <article
                       key={item.id}
-                      className={`notification-row${item.is_read ? '' : ' unread'}${detailModalItem?.id === item.id ? ' active' : ''}`}
+                      className={`notification-row${item.is_read ? '' : ' unread'}${expandedNotificationId === item.id ? ' active' : ''}`}
                       role="button"
                       tabIndex={0}
+                      aria-expanded={expandedNotificationId === item.id}
                       onClick={() => void handleOpenDetail(item)}
                       onKeyDown={(event) => {
                         if (event.key === 'Enter' || event.key === ' ') {
@@ -190,11 +191,16 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
                         }
                       }}
                     >
-                      <button type="button" className="notification-row__content">
+                      <div className="notification-row__content">
                         <strong>{item.title}</strong>
                         <span>{new Date(item.created_at).toLocaleString()}</span>
-                      </button>
+                      </div>
                       {!item.is_read && <span className="notification-unread-dot" aria-hidden="true" />}
+                      {expandedNotificationId === item.id && (
+                        <div className="notification-detail">
+                          <p>{item.content}</p>
+                        </div>
+                      )}
                     </article>
                   ))}
                 </div>
@@ -222,20 +228,6 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
           </div>
         )}
       </div>
-      {detailModalItem && (
-        <div className="modal-overlay" onClick={() => setDetailModalItem(null)}>
-          <div className="notification-modal" onClick={(event) => event.stopPropagation()}>
-            <div className="notification-modal__header">
-              <h3>{detailModalItem.title}</h3>
-              <button type="button" className="icon-button" onClick={() => setDetailModalItem(null)} aria-label="Close modal">
-                <i className="bi bi-x-lg" aria-hidden="true" />
-              </button>
-            </div>
-            <p className="notification-modal__meta">{new Date(detailModalItem.created_at).toLocaleString()}</p>
-            <p className="notification-modal__content">{detailModalItem.content}</p>
-          </div>
-        </div>
-      )}
     </header>
   );
 };

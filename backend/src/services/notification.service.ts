@@ -218,13 +218,6 @@ class NotificationService {
             <p style="margin: 0 0 12px 0;">Xin chào <strong>${(user as any).full_name || user.email}</strong>,</p>
             <p style="margin: 0 0 16px 0; white-space: pre-line;">${input.content}</p>
 
-            ${
-              input.refId && input.refTable
-                ? `<p style="margin: 16px 0 0 0; font-size: 12px; color: #6b7280;">
-                     Tham chiếu: <strong>${input.refTable}</strong> – ID: <code style="background: #f3f4f6; padding: 2px 4px; border-radius: 4px;">${input.refId}</code>
-                   </p>`
-                : ""
-            }
           </div>
 
           <div style="padding: 16px 24px; border-top: 1px solid #e5e7eb; background: #f9fafb; color: #6b7280; font-size: 12px;">
