@@ -25,6 +25,12 @@ export const Sidebar = () => {
           Sprints
         </NavLink>
 
+        <NavLink
+          to="/projects/14/gitlab"
+          className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
+          DevOps & Security
+        </NavLink>
+
         <NavLink to="/profile" className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
           Profile
         </NavLink>
