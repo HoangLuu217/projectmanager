@@ -19,6 +19,7 @@ import teamRoutes from './routes/team.routes';
 import gitlabRoutes from './routes/gitlab.routes';
 import notificationRoutes from './routes/notification.routes';
 import { initNotificationSocket } from './socket/notification.socket';
+import { initTeamRealtimeSocket } from './socket/team-realtime.socket';
 dotenv.config();
 
 const app = express();
@@ -50,9 +51,9 @@ app.use('/api/join-request', joinRequestRoutes);
 app.use('/api/sprints', sprintRoutes);
 app.use('/api/comments', commentRoutes);
 app.use('/api/tasks', taskRoutes);
-app.use('/api', teamRoutes);  // Mount at /api to support /api/projects/:id/teams and /api/teams/:id/...
 app.use('/api/gitlab', gitlabRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api', teamRoutes);  // Keep this after specific routes to avoid auth blocking unrelated /api endpoints
 
 /* ================= HEALTH CHECK ================= */
 
@@ -91,6 +92,7 @@ AppDataSource.initialize()
       },
     });
     initNotificationSocket(io);
+    initTeamRealtimeSocket(io);
 
     httpServer.listen(PORT, () => {
       console.log(`🚀 Server chạy tại http://localhost:${PORT}`);

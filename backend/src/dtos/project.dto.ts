@@ -7,7 +7,6 @@ export interface CreateProjectDto {
   name: string;
   description?: string;
   status?: ProjectStatus; // will default to ACTIVE if omitted
-  visibility?: 'private' | 'internal' | 'public';
 }
 
 export interface CreateGitlabProjectDto {
@@ -18,11 +17,18 @@ export interface CreateGitlabProjectDto {
   initialize_with_readme?: boolean;
 }
 
+export interface ProjectTokenOptionsDto {
+  scopes?: string[];
+  access_level?: number;
+  expires_days?: number | null;
+}
+
+export type RotateProjectAccessTokenDto = ProjectTokenOptionsDto;
+
 export interface UpdateProjectDto {
   name?: string;
   description?: string;
-  status?: string;
-  visibility?: 'private' | 'internal' | 'public';
+  status?: ProjectStatus;
 }
 
 // Project Member DTOs

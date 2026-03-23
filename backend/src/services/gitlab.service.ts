@@ -6,6 +6,7 @@ import { GitlabMergeRequest, MergeRequestStatus } from '../models/gitlab-merge-r
 import { GitlabPipeline, PipelineStatus } from '../models/gitlab-pipeline.model';
 import { ProjectRole } from '../models/project-member.model';
 import { ProjectActivity } from '../models/project-activity.model';
+import { AuthProvider, UserProvider } from '../models/user-provider.model';
 import { Vulnerability,VulnerabilityScanner,VulnerabilitySeverity, VulnerabilityStatus } from '../models/vulnerability.model';
 const gitlabApiBaseUrl =
 	process.env.GITLAB_API_BASE_URL ?? `${process.env.GITLAB_BASE_URL ?? 'https://gitlab.com'}/api/v4`;
@@ -40,6 +41,48 @@ type CreateGitlabProjectResponse = {
 	name: string;
 	description: string | null;
 };
+
+type CreateProjectAccessTokenPayload = {
+	name: string;
+	scopes: string[];
+	access_level: number;
+	expires_at?: string;
+};
+
+type CreateProjectAccessTokenResponse = {
+	token?: string;
+	name?: string;
+	expires_at?: string | null;
+};
+
+type ProjectAccessTokenOptions = {
+	scopes?: string[];
+	access_level?: number;
+	expires_days?: number | null;
+};
+
+function getAxiosErrorMessage(error: unknown): string {
+	const axiosError = error as any;
+	const status = axiosError?.response?.status;
+	const data = axiosError?.response?.data;
+
+	if (!status) {
+		return axiosError?.message ?? 'Unknown GitLab API error';
+	}
+
+	let details = '';
+	if (typeof data === 'string') {
+		details = data;
+	} else if (data?.message) {
+		details = typeof data.message === 'string' ? data.message : JSON.stringify(data.message);
+	} else if (data?.error) {
+		details = String(data.error);
+	} else {
+		details = JSON.stringify(data ?? {});
+	}
+
+	return `GitLab API error (${status}): ${details}`;
+}
  
  class GitlabService {
      private readonly baseUrl = process.env.GITLAB_BASE_URL ?? 'https://gitlab.com';
@@ -110,15 +153,99 @@ type CreateGitlabProjectResponse = {
 		accessToken: string,
 		payload: CreateGitlabProjectPayload,
 	): Promise<CreateGitlabProjectResponse> {
-		const response = await axios.post<CreateGitlabProjectResponse>(
-			`${this.apiBaseUrl}/projects`,
-			payload,
-			{
-				headers: { Authorization: `Bearer ${accessToken}` },
-			},
-		);
+		try {
+			const response = await axios.post<CreateGitlabProjectResponse>(
+				`${this.apiBaseUrl}/projects`,
+				payload,
+				{
+					headers: { Authorization: `Bearer ${accessToken}` },
+				},
+			);
 
-		return response.data;
+			return response.data;
+		} catch (error: unknown) {
+			throw new Error(getAxiosErrorMessage(error));
+		}
+	}
+
+	async createProjectAccessToken(
+		accessToken: string,
+		projectId: number,
+		options?: ProjectAccessTokenOptions,
+	): Promise<{ token: string; expiresAt: Date | null }> {
+		const name = `pmp-auto-${Date.now()}`;
+		const scopesFromEnv = (process.env.GITLAB_PROJECT_TOKEN_SCOPES ?? 'api')
+			.split(',')
+			.map((scope) => scope.trim())
+			.filter(Boolean);
+		const scopesFromRequest = (options?.scopes ?? [])
+			.map((scope) => scope.trim())
+			.filter(Boolean);
+		const scopes = scopesFromRequest.length > 0 ? scopesFromRequest : scopesFromEnv;
+
+		const accessLevel = Number(options?.access_level ?? process.env.GITLAB_PROJECT_TOKEN_ACCESS_LEVEL ?? 40);
+		const expiresDaysInput = options?.expires_days;
+		const expiresDays =
+			expiresDaysInput === null
+				? 0
+				: Number(expiresDaysInput ?? process.env.GITLAB_PROJECT_TOKEN_EXPIRES_DAYS ?? 90);
+
+		const payload: CreateProjectAccessTokenPayload = {
+			name,
+			scopes: scopes.length > 0 ? scopes : ['api'],
+			access_level: Number.isFinite(accessLevel) ? accessLevel : 40,
+		};
+
+		if (Number.isFinite(expiresDays) && expiresDays > 0) {
+			const expiresAt = new Date(Date.now() + expiresDays * 24 * 60 * 60 * 1000);
+			payload.expires_at = expiresAt.toISOString().slice(0, 10);
+		}
+
+		let response;
+		try {
+			response = await axios.post<CreateProjectAccessTokenResponse>(
+				`${this.apiBaseUrl}/projects/${projectId}/access_tokens`,
+				payload,
+				{
+					headers: { Authorization: `Bearer ${accessToken}` },
+				},
+			);
+		} catch (firstError: unknown) {
+			const axiosError = firstError as any;
+			const isBadRequest = axiosError?.response?.status === 400;
+			const hasExpiresAt = Boolean(payload.expires_at);
+
+			if (!isBadRequest || !hasExpiresAt) {
+				throw new Error(getAxiosErrorMessage(firstError));
+			}
+
+			const retryPayload: CreateProjectAccessTokenPayload = {
+				name: payload.name,
+				scopes: payload.scopes,
+				access_level: payload.access_level,
+			};
+
+			try {
+				response = await axios.post<CreateProjectAccessTokenResponse>(
+					`${this.apiBaseUrl}/projects/${projectId}/access_tokens`,
+					retryPayload,
+					{
+						headers: { Authorization: `Bearer ${accessToken}` },
+					},
+				);
+			} catch (retryError: unknown) {
+				throw new Error(getAxiosErrorMessage(retryError));
+			}
+		}
+
+		if (!response.data?.token) {
+			throw new Error('GitLab không trả về Project Access Token. Vui lòng kiểm tra quyền Maintainer và scope api.');
+		}
+
+		return {
+			token: response.data.token,
+			expiresAt: response.data.expires_at ? new Date(response.data.expires_at) : null,
+		};
 	}
  }
  
@@ -296,28 +423,58 @@ export async function syncProjectEvents(
   );
 
   const repo = AppDataSource.getRepository(ProjectActivity);
+  const userProviderRepo = AppDataSource.getRepository(UserProvider);
+  const gitlabUserIdToUserIdCache = new Map<string, number | null>();
   let saved = 0;
+
+  const resolveLocalUserId = async (gitlabAuthorId: string | null): Promise<number | null> => {
+    if (!gitlabAuthorId) {
+      return null;
+    }
+    if (gitlabUserIdToUserIdCache.has(gitlabAuthorId)) {
+      return gitlabUserIdToUserIdCache.get(gitlabAuthorId) ?? null;
+    }
+
+    const provider = await userProviderRepo.findOne({
+      where: {
+        provider: AuthProvider.GITLAB,
+        provider_id: gitlabAuthorId,
+      },
+      select: ['user_id'],
+    });
+
+    const userId = provider?.user_id ?? null;
+    gitlabUserIdToUserIdCache.set(gitlabAuthorId, userId);
+    return userId;
+  };
 
   for (const item of data ?? []) {
     // GitLab returns numeric id; store as string to avoid JS bigint issues
     const gitlabEventId = String(item.id);
+    const gitlabAuthorId = item.author?.id != null ? String(item.author.id) : null;
+    const mappedUserId = await resolveLocalUserId(gitlabAuthorId);
     const exists = await repo.findOne({
       where: { project_id: projectId, source: "GITLAB" as any, gitlab_event_id: gitlabEventId as any },
     });
     if (exists) {
+      // Backfill local user mapping for existing rows if available.
+      if (!exists.user_id && mappedUserId) {
+        exists.user_id = mappedUserId;
+        await repo.save(exists);
+      }
       continue;
     }
 
     await repo.save(
       repo.create({
         project_id: projectId,
-        user_id: null,
+        user_id: mappedUserId,
         source: "GITLAB",
         gitlab_event_id: gitlabEventId,
         gitlab_action_name: item.action_name ?? null,
         gitlab_target_type: item.target_type ?? null,
         gitlab_target_id: item.target_id != null ? String(item.target_id) : null,
-        gitlab_author_id: item.author?.id != null ? String(item.author.id) : null,
+        gitlab_author_id: gitlabAuthorId,
         gitlab_created_at: item.created_at ? new Date(item.created_at) : null,
         gitlab_payload: item,
         // map into existing activity columns for UI compatibility
@@ -456,4 +613,67 @@ function mapScanner(scannerName: string): VulnerabilityScanner | null {
   if (name.includes('secret')) return VulnerabilityScanner.SECRET;
   
   return null;
+}
+
+// Parse SAST report từ gl-sast-report.json file
+export async function syncVulnerabilitiesFromReport(projectId: number, reportContent: any): Promise<number> {
+	const config = await getConfig(projectId);
+	
+	try {
+		// Parse SAST report format
+		const report = typeof reportContent === 'string' ? JSON.parse(reportContent) : reportContent;
+		const vulnerabilities = report.vulnerabilities || [];
+		
+		const repo = AppDataSource.getRepository(Vulnerability);
+		let saved = 0;
+		
+		for (const item of vulnerabilities) {
+			// Tạo fingerprint từ file + line + rule id
+			const fingerprint = `${item.file}:${item.start_line}:${item.id || item.cwe?.split('/')[0] || 'unknown'}`;
+			
+			// Map severity
+			const severity = mapSeverity(item.severity || 'medium');
+			
+			// Map scanner type (Semgrep = SAST)
+			const scanner = item.scanner?.name ? mapScanner(item.scanner.name) : VulnerabilityScanner.SAST;
+			
+			// Lấy CWE/CVE nếu có
+			const cve = item.cwe ? item.cwe.split('/')[0] : null;
+			
+			// Check fingerprint đã tồn tại hay chưa
+			const exists = await repo.findOne({
+				where: { gitlab_config_id: config.id, fingerprint: fingerprint },
+			});
+			
+			if (exists) {
+				// Update existing
+				exists.title = item.title || item.message || 'SAST Finding';
+				exists.description = item.description || `File: ${item.file}, Lines: ${item.start_line}-${item.end_line}`;
+				exists.severity = severity;
+				exists.scanner = scanner;
+				exists.cve = cve;
+				await repo.save(exists);
+			} else {
+				// Create new
+				await repo.save({
+					gitlab_config_id: config.id,
+					fingerprint: fingerprint,
+					external_finding_id: item.id,
+					title: item.title || item.message || 'SAST Finding',
+					description: item.description || `File: ${item.file}, Lines: ${item.start_line}-${item.end_line}`,
+					severity: severity,
+					scanner: scanner,
+					cve: cve,
+					status: VulnerabilityStatus.OPEN,
+				});
+				saved++;
+			}
+		}
+		
+		console.log(`Synced ${saved} new vulnerabilities from SAST report for project ${projectId}`);
+		return saved;
+	} catch (error: any) {
+		console.error('Error syncing vulnerabilities from report:', error);
+		throw new Error(`Lỗi parse SAST report: ${error.message}`);
+	}
 }

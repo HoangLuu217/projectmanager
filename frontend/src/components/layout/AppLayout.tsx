@@ -29,7 +29,6 @@ export const AppLayout = ({ children, notificationsCount }: AppLayoutProps) => {
       isMounted = false;
     };
   }, []);
-
   return (
     <div className="app-layout">
       <Sidebar />

@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { GitlabController } from '../controllers/gitlab.controller';
 import { authenticateAccessToken } from '../middlewares/auth.middleware';
 import { validateGitlabWebhook } from '../middlewares/webhook.middleware';
+import { syncVulnerabilitiesFromReport } from '../services/gitlab-sast-parser';
 const router = Router();
 const controller = new GitlabController();
 
@@ -18,6 +19,21 @@ router.post('/webhook-mock/:projectId', (req, res) => controller.handleWebhookMo
 
 // Mock sync - sinh sample vulnerabilities và lưu vào DB
 router.post('/sync-mock/:projectId', (req, res) => controller.syncVulnerabilitiesMock(req, res));
+
+// Sync từ file gl-sast-report.json (không cần JWT để test)
+router.post('/sync-report/:projectId', async (req, res) => {
+  try {
+    const projectId = Number(req.params.projectId);
+    const saved = await syncVulnerabilitiesFromReport(projectId, req.body);
+    return res.status(200).json({
+      message: `Synced ${saved} new vulnerabilities from SAST report`,
+      count: saved,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Loi parse SAST report';
+    return res.status(500).json({ message });
+  }
+});
 
 // Áp dụng xác thực JWT cho toàn bộ routes trong file này
 router.use(authenticateAccessToken);

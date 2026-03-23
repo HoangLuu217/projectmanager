@@ -3,117 +3,159 @@ import { TaskService } from "../services/task.service";
 import { AuthenticatedRequest } from "../middlewares/auth.middleware";
 import { TaskHistoryService } from "../services/taskHistory.service";
 
-
 const service = new TaskService();
 const historyService = new TaskHistoryService();
 
 export class TaskController {
 
-  async create(req: AuthenticatedRequest, res: Response) {
-    try {
+async create(req: AuthenticatedRequest, res: Response) {
+try {
 
-      const task = await service.create(
-        req.user.sub,
-        req.body
-      );
 
-      res.json(task);
+  const task = await service.create(
+    req.user.sub,
+    req.body
+  );
 
-    } catch (err: any) {
-      res.status(400).json({ message: err.message });
-    }
+  res.json(task);
+
+} catch (err: any) {
+  res.status(400).json({ message: err.message });
+}
+
+
+}
+
+async changeStatus(req: AuthenticatedRequest, res: Response) {
+try {
+
+
+  const task = await service.changeStatus(
+    Number(req.params.id),
+    req.body.status,
+    req.user.sub
+  );
+
+  res.json(task);
+
+} catch (err: any) {
+  res.status(400).json({ message: err.message });
+}
+
+
+}
+
+async moveSprint(req: AuthenticatedRequest, res: Response) {
+try {
+
+
+  const task = await service.moveToSprint(
+    Number(req.params.id),
+    req.body.sprint_id ?? null,
+    req.user.sub
+  );
+
+  res.json(task);
+
+} catch (err: any) {
+  res.status(400).json({ message: err.message });
+}
+
+
+}
+
+async getHistory(req: Request, res: Response) {
+try {
+
+
+  const taskId = Number(req.params.id);
+
+  if (isNaN(taskId)) {
+    res.status(400).json({ message: "Invalid task ID" });
+    return;
   }
 
-  async changeStatus(req: AuthenticatedRequest, res: Response) {
-    try {
-      const task = await service.changeStatus(
-        Number(req.params.id),
-        req.body.status,
-        req.user.sub
-      );
+  const history = await historyService.getTaskHistory(taskId);
 
-      res.json(task);
+  res.json(history);
 
-    } catch (err: any) {
-      res.status(400).json({ message: err.message });
-    }
-  }
+} catch (err: any) {
+  res.status(400).json({ message: err.message });
+}
 
-  async moveSprint(req: AuthenticatedRequest, res: Response) {
-    try {
-      const task = await service.moveToSprint(
-        Number(req.params.id),
-        req.body.sprint_id ?? null,
-        req.user.sub
-      );
 
-      res.json(task);
+}
 
-    } catch (err: any) {
-      res.status(400).json({ message: err.message });
-    }
-  }
+async getById(req: AuthenticatedRequest, res: Response) {
+try {
 
-  async getHistory(req: Request, res: Response) {
-    try {
-      const taskId = Number(req.params.id);
-      
-      if (isNaN(taskId)) {
-        res.status(400).json({ message: "Invalid task ID" });
-        return;
-      }
 
-      const history = await historyService.getTaskHistory(taskId);
-      
-      res.json(history);
+  const task = await service.getById(
+    Number(req.params.id),
+    req.user.sub
+  );
 
-    } catch (err: any) {
-      res.status(400).json({ message: err.message });
-    }
-  }
+  res.json(task);
 
-  async getById(req: AuthenticatedRequest, res: Response) {
-  try {
+} catch (err: any) {
+  res.status(400).json({ message: err.message });
+}
 
-    const task = await service.getById(
-      Number(req.params.id),
-      req.user.sub
-    );
 
-    res.json(task);
+}
 
-  } catch (err: any) {
-    res.status(400).json({ message: err.message });
-  }
+async update(req: AuthenticatedRequest, res: Response) {
+try {
+
+
+  const task = await service.update(
+    Number(req.params.id),
+    req.body,
+    req.user.sub
+  );
+
+  res.json(task);
+
+} catch (err: any) {
+  res.status(400).json({ message: err.message });
+}
+
+
 }
 
 async delete(req: AuthenticatedRequest, res: Response) {
-  try {
+try {
 
-    await service.delete(
-      Number(req.params.id),
-      req.user.sub
-    );
 
-    res.json({ message: "Task deleted" });
+  await service.delete(
+    Number(req.params.id),
+    req.user.sub
+  );
 
-  } catch (err: any) {
-    res.status(400).json({ message: err.message });
-  }
+  res.json({ message: "Task deleted" });
+
+} catch (err: any) {
+  res.status(400).json({ message: err.message });
+}
+
+
 }
 
 async getBySprint(req: AuthenticatedRequest, res: Response) {
-  try {
+try {
 
-    const tasks = await service.getBySprint(
-      Number(req.params.sprintId),
-      req.user.sub
-    );
 
-    res.json(tasks);
+  const tasks = await service.getBySprint(
+    Number(req.params.sprintId),
+    req.user.sub
+  );
 
-  } catch (err: any) {
-    res.status(400).json({ message: err.message });
-  }
+  res.json(tasks);
+
+} catch (err: any) {
+  res.status(400).json({ message: err.message });
+}
+
+
 }
 }

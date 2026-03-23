@@ -1,0 +1,590 @@
+import { useEffect, useMemo, useState } from 'react';
+import { sprintService } from '../services/sprint.service';
+import { permissionService } from '../services/permission.service';
+import { useParams, useNavigate } from 'react-router-dom';
+
+export default function SprintPage() {
+  const { id } = useParams();
+  const projectId = Number(id);
+  const navigate = useNavigate();
+
+  const [sprints, setSprints] = useState<any[]>([]);
+  const [members, setMembers] = useState<any[]>([]);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editData, setEditData] = useState<any>({});
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'PLANNING' | 'ACTIVE' | 'DONE'>('ALL');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [toast, setToast] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
+  const [confirmDialog, setConfirmDialog] = useState<{ open: boolean; message: string; onConfirm: () => void } | null>(null);
+  const [taskCountBySprint, setTaskCountBySprint] = useState<Record<number, number>>({});
+  const [permissions, setPermissions] = useState<string[]>([]);
+  const [loadingPermissions, setLoadingPermissions] = useState(true);
+
+  const defaultForm = {
+    name: '',
+    goal: '',
+    start_date: '',
+    end_date: '',
+  };
+
+  const [form, setForm] = useState(defaultForm);
+
+  const showToast = (message: string, type: 'success' | 'error' | 'info' = 'info') => {
+    setToast({ message, type });
+    window.setTimeout(() => setToast(null), 3000);
+  };
+
+  const showConfirm = (message: string, onConfirm: () => void) => {
+    setConfirmDialog({ open: true, message, onConfirm });
+  };
+
+  const loadSprints = async () => {
+    try {
+      const res = await sprintService.getByProject(projectId);
+      const data = res.data || [];
+      setSprints(data);
+
+      // Load task counts per sprint
+      const counts = await Promise.all(
+        data.map(async (s: any) => {
+          const tRes = await fetch(`/api/tasks/sprint/${s.id}`);
+          if (!tRes.ok) return [s.id, 0] as [number, number];
+          const tJson = await tRes.json();
+          return [s.id, (tJson.data || []).length] as [number, number];
+        })
+      );
+      setTaskCountBySprint(Object.fromEntries(counts));
+    } catch (err: any) {
+      console.error('Failed to load sprints', err);
+      showToast('Không tải được sprint. Vui lòng thử lại.', 'error');
+    }
+  };
+
+  const loadMembers = async () => {
+    try {
+      const res = await fetch(`/api/projects/${projectId}/members`, {
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('accessToken')}`,
+        },
+      });
+      if (!res.ok) throw new Error('Failed to fetch members');
+      const json = await res.json();
+      setMembers(json.data || []);
+    } catch (err: any) {
+      console.error('Failed to load members', err);
+      // Don't show error toast, just continue
+    }
+  };
+
+  useEffect(() => {
+    if (projectId) {
+      loadSprints();
+      loadMembers();
+      loadPermissions();
+    }
+  }, [projectId]);
+
+  const loadPermissions = async () => {
+    try {
+      setLoadingPermissions(true);
+      const perms = await permissionService.getMyPermissions(projectId);
+      setPermissions(perms);
+    } catch (err) {
+      console.error('Failed to load permissions:', err);
+      setPermissions([]);
+    } finally {
+      setLoadingPermissions(false);
+    }
+  };
+
+  const validateForm = () => {
+    if (!form.name.trim()) return 'Name is required';
+    if (!form.start_date || !form.end_date)
+      return 'Start & End date required';
+
+    const start = new Date(form.start_date).getTime();
+    const end = new Date(form.end_date).getTime();
+    if (end <= start) return 'End date must be strictly after start date';
+
+    if (form.name.trim().length > 255) return 'Name is too long';
+
+    return null;
+  };
+
+  const filteredSprints = useMemo(() => {
+    let list = [...sprints];
+    if (statusFilter !== 'ALL') {
+      list = list.filter((s) => s.status === statusFilter);
+    }
+    if (searchTerm.trim()) {
+      const lower = searchTerm.trim().toLowerCase();
+      list = list.filter((s) =>
+        s.name.toLowerCase().includes(lower) ||
+        (s.goal || '').toLowerCase().includes(lower)
+      );
+    }
+    return list.sort((a, b) => new Date(a.start_date).getTime() - new Date(b.start_date).getTime());
+  }, [sprints, statusFilter, searchTerm]);
+
+  // ================= CREATE =================
+  const resetForm = () => setForm(defaultForm);
+
+  const handleCreate = async () => {    if (!permissionService.canUpdateSprint(permissions)) {
+      showToast('Bạn không có quyền cập nhật sprint', 'error');
+      return;
+    }
+    if (!permissionService.canCreateSprint(permissions)) {
+      showToast('Bạn không có quyền tạo sprint', 'error');
+      return;
+    }
+
+    const error = validateForm();
+    if (error) {
+      showToast(error, 'error');
+      return;
+    }
+
+    try {
+      await sprintService.create({
+        name: form.name.trim(),
+        goal: form.goal.trim(),
+        start_date: form.start_date,
+        end_date: form.end_date,
+        project_id: projectId,
+        status: 'PLANNING',
+      });
+
+      resetForm();
+      await loadSprints();
+      showToast('Sprint created', 'success');
+    } catch (err: any) {
+      const backendMsg =
+        err?.response?.data?.message ||
+        err?.response?.data?.error ||
+        err?.message ||
+        'Create failed';
+      console.error('Create sprint failed:', err.response?.data || err);
+      showToast(`Create sprint failed: ${backendMsg}`, 'error');
+    }
+  };
+
+  // ================= UPDATE =================
+  const handleStart = async (id: number) => {
+    if (!permissionService.canUpdateSprint(permissions)) {
+      showToast('Bạn không có quyền cập nhật sprint', 'error');
+      return;
+    }
+
+    try {
+      await sprintService.start(id);
+      await loadSprints();
+      showToast('Sprint started', 'success');
+    } catch (err: any) {
+      console.error('Start sprint failed:', err);
+      showToast('Unable to start sprint.', 'error');
+    }
+  };
+
+  const handleComplete = async (id: number) => {
+    if (!permissionService.canUpdateSprint(permissions)) {
+      showToast('Bạn không có quyền cập nhật sprint', 'error');
+      return;
+    }
+
+    try {
+      await sprintService.complete(id);
+      await loadSprints();
+      showToast('Sprint completed', 'success');
+    } catch (err: any) {
+      console.error('Complete sprint failed:', err);
+      showToast('Unable to complete sprint.', 'error');
+    }
+  };
+
+  const startEditing = (sprint: any) => {
+    if (!permissionService.canUpdateSprint(permissions)) {
+      showToast('Bạn không có quyền cập nhật sprint', 'error');
+      return;
+    }
+    setEditingId(sprint.id);
+    setEditData({ ...sprint });
+  };
+
+  const cancelEditing = () => {
+    setEditingId(null);
+    setEditData({});
+  };
+
+  const handleSave = async (id: number) => {
+    if (!editData.name?.trim()) {
+      showToast('Name is required', 'error');
+      return;
+    }
+
+    const start = new Date(editData.start_date).getTime();
+    const end = new Date(editData.end_date).getTime();
+    if (end <= start) {
+      showToast('End date must be strictly after start date', 'error');
+      return;
+    }
+
+    try {
+      await sprintService.update(id, {
+        name: editData.name.trim(),
+        goal: editData.goal,
+        start_date: editData.start_date,
+        end_date: editData.end_date,
+      });
+
+      cancelEditing();
+      await loadSprints();
+      showToast('Sprint updated', 'success');
+    } catch (err: any) {
+      console.error('Update sprint failed:', err.response?.data || err);
+      showToast('Update failed', 'error');
+    }
+  };
+
+  const handleDelete = (id: number) => {
+    showConfirm('Delete sprint?', async () => {
+      try {
+        await sprintService.delete(id);
+        await loadSprints();
+        showToast('Sprint deleted', 'success');
+      } catch (err: any) {
+        console.error('Delete sprint failed:', err);
+        showToast('Delete failed', 'error');
+      } finally {
+        setConfirmDialog(null);
+      }
+    });
+  };
+
+  return (
+    <div className="content-area">
+      {/* HEADER */}
+      <div className="section-header">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <div>
+            <h2>Project #{projectId} - Sprints</h2>
+            <p>Manage all sprints of your project</p>
+          </div>
+          
+          {/* MEMBERS DISPLAY */}
+          {members.length > 0 && (
+            <div style={{ textAlign: 'right' }}>
+              <p style={{ fontSize: '12px', fontWeight: 600, color: '#666', marginBottom: '8px', textTransform: 'uppercase' }}>
+                Members ({members.length})
+              </p>
+              <div style={{ display: 'flex', gap: '4px', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                {members.map((m) => (
+                  <div
+                    key={m.user_id}
+                    style={{
+                      width: '36px',
+                      height: '36px',
+                      borderRadius: '50%',
+                      backgroundColor: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer',
+                      fontWeight: 'bold',
+                      color: 'white',
+                      fontSize: '12px',
+                      position: 'relative',
+                      overflow: 'hidden',
+                      backgroundImage: m.user?.avatar_url 
+                        ? `url('${m.user.avatar_url}')`
+                        : 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+                      backgroundSize: 'cover',
+                      backgroundPosition: 'center',
+                    }}
+                    title={`${m.user?.full_name || 'Unknown'} (${m.role})`}
+                  >
+                    {!m.user?.avatar_url && (
+                      <span>{m.user?.full_name?.charAt(0).toUpperCase() || '?'}</span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* CREATE FORM */}
+      <div className="table-shell" style={{ padding: 16 }}>
+        <div className="form-actions" style={{ flexWrap: 'wrap' }}>
+          <input
+            className="input-field"
+            placeholder="Sprint name"
+            maxLength={255}
+            value={form.name}
+            onChange={(e) =>
+              setForm({ ...form, name: e.target.value })
+            }
+          />
+
+          <input
+            className="input-field"
+            placeholder="Goal"
+            maxLength={255}
+            value={form.goal}
+            onChange={(e) =>
+              setForm({ ...form, goal: e.target.value })
+            }
+          />
+
+          <input
+            type="date"
+            className="input-field"
+            value={form.start_date}
+            onChange={(e) =>
+              setForm({ ...form, start_date: e.target.value })
+            }
+          />
+
+          <input
+            type="date"
+            className="input-field"
+            min={form.start_date}
+            value={form.end_date}
+            onChange={(e) =>
+              setForm({ ...form, end_date: e.target.value })
+            }
+          />
+
+          <button 
+            onClick={handleCreate} 
+            className="btn btn-primary"
+            disabled={!permissionService.canCreateSprint(permissions) || loadingPermissions}
+            title={!permissionService.canCreateSprint(permissions) ? 'Bạn không có quyền tạo sprint' : 'Tạo sprint mới'}
+          >
+            + Add Sprint
+          </button>
+        </div>
+      </div>
+
+      {/* FILTER PANEL */}
+      <div className="table-shell" style={{ padding: '12px 16px', marginTop: 16 }}>
+        <div className="form-actions" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
+          <div>
+            <label style={{ marginRight: 8 }}>Status</label>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as any)}
+              className="input-field"
+              style={{ width: 160 }}
+            >
+              <option value="ALL">All</option>
+              <option value="PLANNING">Planning</option>
+              <option value="ACTIVE">Active</option>
+              <option value="DONE">Done</option>
+            </select>
+          </div>
+
+          <div>
+            <input
+              className="input-field"
+              style={{ width: 260 }}
+              placeholder="Search sprint name or goal"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
+          </div>
+
+          <div>
+            <span className="muted">{filteredSprints.length} sprints found</span>
+          </div>
+        </div>
+      </div>
+
+      {/* TABLE */}
+      <div className="table-shell" style={{ maxHeight: 520, overflowY: 'auto' }}>
+        <div className="table-header">
+          <div>Name</div>
+          <div>Tasks</div>
+          <div>Goal</div>
+          <div>Start</div>
+          <div>End</div>
+          <div>Status</div>
+          <div>Actions</div>
+        </div>
+
+        {filteredSprints.map((s) => (
+          <div key={s.id} className="table-row">
+            {/* NAME */}
+            <div
+              className="cursor-pointer text-blue-600"
+              onDoubleClick={() => navigate(`/sprint/${s.id}/tasks`)}
+              title="Double click to open tasks"
+            >
+              {editingId === s.id ? (
+                <input
+                  className="input-field"
+                  value={editData.name}
+                  onChange={(e) =>
+                    setEditData({
+                      ...editData,
+                      name: e.target.value,
+                    })
+                  }
+                />
+              ) : (
+                s.name
+              )}
+            </div>
+
+            {/* TASKS */}
+            <div>{taskCountBySprint[s.id] ?? 0}</div>
+
+            {/* GOAL */}
+            <div>
+              {editingId === s.id ? (
+                <input
+                  className="input-field"
+                  value={editData.goal}
+                  onChange={(e) =>
+                    setEditData({
+                      ...editData,
+                      goal: e.target.value,
+                    })
+                  }
+                />
+              ) : (
+                s.goal
+              )}
+            </div>
+
+            {/* DATE */}
+            <div>
+              {editingId === s.id ? (
+                <input
+                  type="date"
+                  className="input-field"
+                  value={editData.start_date}
+                  onChange={(e) =>
+                    setEditData({
+                      ...editData,
+                      start_date: e.target.value,
+                    })
+                  }
+                />
+              ) : (
+                s.start_date
+              )}
+            </div>
+
+            <div>
+              {editingId === s.id ? (
+                <input
+                  type="date"
+                  className="input-field"
+                  min={editData.start_date}
+                  value={editData.end_date}
+                  onChange={(e) =>
+                    setEditData({
+                      ...editData,
+                      end_date: e.target.value,
+                    })
+                  }
+                />
+              ) : (
+                s.end_date
+              )}
+            </div>
+
+            {/* STATUS */}
+            <div>
+              <span className="status-pill">{s.status}</span>
+            </div>
+
+            {/* ACTIONS */}
+            <div className="flex gap-2 flex-wrap">
+              {editingId === s.id ? (
+                <>
+                  <button
+                    onClick={() => handleSave(s.id)}
+                    className="btn btn-primary"
+                  >
+                    Save
+                  </button>
+
+                  <button
+                    onClick={cancelEditing}
+                    className="btn btn-secondary"
+                  >
+                    Cancel
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    onClick={() => startEditing(s)}
+                    className="btn btn-secondary"
+                    disabled={!permissionService.canUpdateSprint(permissions)}
+                  >
+                    Edit
+                  </button>
+
+                  <button
+                    onClick={() => handleStart(s.id)}
+                    className="btn btn-secondary"
+                    disabled={!permissionService.canUpdateSprint(permissions)}
+                  >
+                    Start
+                  </button>
+
+                  <button
+                    onClick={() => handleComplete(s.id)}
+                    className="btn btn-secondary"
+                    disabled={!permissionService.canUpdateSprint(permissions)}
+                  >
+                    Done
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      if (!permissionService.canUpdateSprint(permissions)) {
+                        showToast('Bạn không có quyền xóa sprint', 'error');
+                        return;
+                      }
+                      handleDelete(s.id);
+                    }}
+                    className="btn btn-secondary"
+                    disabled={!permissionService.canUpdateSprint(permissions)}
+                  >
+                    🗑
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {toast && (
+        <div className={`toast-box toast-${toast.type}`}>
+          {toast.message}
+        </div>
+      )}
+
+      {confirmDialog?.open && (
+        <div className="modal-overlay" onClick={() => setConfirmDialog(null)}>
+          <div className="notification-modal" onClick={(e) => e.stopPropagation()}>
+            <p>{confirmDialog.message}</p>
+            <div className="flex gap-2" style={{ marginTop: 12 }}>
+              <button className="btn btn-primary" onClick={() => confirmDialog.onConfirm()}>
+                Yes
+              </button>
+              <button className="btn btn-secondary" onClick={() => setConfirmDialog(null)}>
+                No
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

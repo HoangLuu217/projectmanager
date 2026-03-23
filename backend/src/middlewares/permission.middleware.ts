@@ -3,6 +3,42 @@ import { AppDataSource } from "../config/database";
 import { AuthenticatedRequest } from "./auth.middleware";
 import { ProjectMember, ProjectRole } from "../models/project-member.model";
 import { ProjectMemberPermission, ProjectPermission } from "../models/project-member-permission.model";
+import { Sprint } from "../models/sprint.model";
+import { Task } from "../models/task.model";
+
+async function resolveProjectId(req: Request): Promise<number | null> {
+  const bodyProjectId = req.body?.project_id || req.body?.projectId || req.body?.project_id;
+  const paramProjectId = req.params?.projectId || req.params?.project_id;
+  if (bodyProjectId) return Number(bodyProjectId);
+  if (paramProjectId) return Number(paramProjectId);
+
+  // For project routes using `/:id` directly (e.g. /projects/:id)
+  if (req.baseUrl?.includes('/projects') && req.params?.id) {
+    const directProjectId = Number(req.params.id);
+    if (!isNaN(directProjectId)) {
+      return directProjectId;
+    }
+  }
+
+  // for task routes `:id`
+  if (req.params?.id) {
+    const id = Number(req.params.id);
+    if (!isNaN(id)) {
+      const taskRepo = AppDataSource.getRepository(Task);
+      const task = await taskRepo.findOne({ where: { id } });
+      if (task) return task.project_id;
+    }
+  }
+
+  // for sprint routes param `sprintId` or `id` in sprint context
+  const sprintId = req.params?.sprintId || (req.baseUrl?.includes("/sprints") ? req.params?.id : null);
+  if (sprintId) {
+    const sprint = await AppDataSource.getRepository(Sprint).findOne({ where: { id: Number(sprintId) } });
+    if (sprint) return sprint.project_id;
+  }
+
+  return null;
+}
 
 export const requireProjectPermission =
   (permission: ProjectPermission) =>
@@ -13,13 +49,9 @@ export const requireProjectPermission =
         return res.status(401).json({ message: "Unauthorized" });
       }
 
-      const projectId =
-        req.body?.project_id ||
-        req.params.projectId ||
-        req.params.project_id ||
-        req.params.id;
+      const projectId = await resolveProjectId(req);
 
-      if (!projectId) {
+      if (!projectId || isNaN(projectId)) {
         return res.status(400).json({
           message: "Project ID required",
         });
