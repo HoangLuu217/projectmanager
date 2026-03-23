@@ -390,14 +390,11 @@ body::before {
 }
 
 .notification-modal {
-  width: min(560px, calc(100vw - 32px));
   background: #ffffff;
-  border-radius: 16px;
-  padding: 16px;
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow);
-  display: grid;
-  gap: 10px;
+  border-radius: 12px;
+  border: 1px solid #e5e7eb;
+  box-shadow: 0 20px 100px rgba(15, 23, 42, 0.2);
+  display: flex;
 }
 
 .notification-modal__header {

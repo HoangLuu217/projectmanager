@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type DragEvent } from 'react';
 import { taskService } from '../../services/task.service';
+import { permissionService } from '../../services/permission.service';
 import TaskModal from './TaskModal';
 
 const columns = [
@@ -21,6 +22,7 @@ export default function TaskBoard({ sprintId, projectId }: { sprintId: number; p
   const [editingTaskTitle, setEditingTaskTitle] = useState('');
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
   const [confirmDialog, setConfirmDialog] = useState<{ message: string; onConfirm: () => void } | null>(null);
+  const [permissions, setPermissions] = useState<string[]>([]);
 
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
     setToast({ message, type });
@@ -42,7 +44,8 @@ export default function TaskBoard({ sprintId, projectId }: { sprintId: number; p
   const loadTasks = async () => {
     try {
       const res = await taskService.getBySprint(sprintId);
-      setTasks(res.data || []);
+      const taskList = res.data || [];
+      setTasks(taskList);
     } catch (err) {
       console.error('Failed to load tasks:', err);
       showToast('Unable to load tasks. Please reload.', 'error');
@@ -115,12 +118,29 @@ export default function TaskBoard({ sprintId, projectId }: { sprintId: number; p
 
   useEffect(() => {
     if (sprintId) loadTasks();
-  }, [sprintId]);
+    if (projectId) loadPermissions();
+  }, [sprintId, projectId]);
+
+  const loadPermissions = async () => {
+    if (!projectId) return;
+    try {
+      const perms = await permissionService.getMyPermissions(projectId);
+      setPermissions(perms);
+    } catch (err) {
+      console.error('Failed to load permissions:', err);
+      setPermissions([]);
+    }
+  };
 
   // ================= CREATE =================
   const handleCreate = async () => {
     const title = newTitle.trim();
     if (!title) return;
+
+    if (!permissionService.canCreateTask(permissions)) {
+      showToast('Bạn không có quyền tạo task', 'error');
+      return;
+    }
 
     if (!projectId) {
       showToast('Project ID not available', 'error');
@@ -144,8 +164,12 @@ export default function TaskBoard({ sprintId, projectId }: { sprintId: number; p
     }
   };
 
-  // ================= DELETE =================
   const handleDelete = async (id: number) => {
+    if (!permissionService.canDeleteTask(permissions)) {
+      showToast('Bạn không có quyền xóa task', 'error');
+      return;
+    }
+
     showConfirm('Delete this task?', async () => {
       try {
         await taskService.delete(id);
@@ -181,8 +205,14 @@ export default function TaskBoard({ sprintId, projectId }: { sprintId: number; p
           value={newTitle}
           maxLength={255}
           onChange={(e) => setNewTitle(e.target.value)}
+          disabled={!permissionService.canCreateTask(permissions)}
         />
-        <button onClick={handleCreate} className="btn btn-primary">
+        <button 
+          onClick={handleCreate} 
+          className="btn btn-primary"
+          disabled={!permissionService.canCreateTask(permissions)}
+          title={!permissionService.canCreateTask(permissions) ? 'Bạn không có quyền tạo task' : 'Tạo task mới'}
+        >
           Add
         </button>
       </div>
@@ -243,7 +273,7 @@ export default function TaskBoard({ sprintId, projectId }: { sprintId: number; p
                       onDragStart={(e) => handleDragStart(e, task)}
                       onDragEnd={handleDragEnd}
                     >
-                      <div>
+                      <div className="flex-1">
                         {editingTaskId === task.id ? (
                           <input
                             className="input-field"
@@ -266,17 +296,38 @@ export default function TaskBoard({ sprintId, projectId }: { sprintId: number; p
                             {task.title}
                           </h4>
                         )}
-                        <span className="muted">#{task.id}</span>
+                        <div className="flex items-center justify-between mt-2">
+                          <span className="muted text-xs">#{task.id}</span>
+                          {/* Priority badge */}
+                          <span className={`text-xs px-2 py-1 rounded font-medium ${
+                            task.priority === 'CRITICAL' ? 'bg-red-100 text-red-700' :
+                            task.priority === 'HIGH' ? 'bg-orange-100 text-orange-700' :
+                            task.priority === 'MEDIUM' ? 'bg-yellow-100 text-yellow-700' :
+                            'bg-gray-100 text-gray-700'
+                          }`}>
+                            {task.priority?.slice(0, 1) || 'M'}
+                          </span>
+                        </div>
+
+                        {/* Primary Assignee - No Avatar */}
+                        {task.assigned_to_user && (
+                          <div className="mt-2 pt-2 border-t border-gray-200">
+                            <p className="text-xs text-gray-600">
+                              👤 <span className="font-medium text-gray-700">{task.assigned_to_user?.full_name}</span>
+                            </p>
+                          </div>
+                        )}
                       </div>
 
                       {/* ACTIONS */}
-                      <div className="flex flex-wrap gap-2">
+                      <div className="flex gap-2 absolute top-2 right-2">
                         <button
-                          className="icon-button danger"
+                          className="icon-button danger opacity-0 group-hover:opacity-100 transition"
                           onClick={(e) => {
                             e.stopPropagation();
                             handleDelete(task.id);
                           }}
+                          title="Delete task"
                         >
                           🗑
                         </button>

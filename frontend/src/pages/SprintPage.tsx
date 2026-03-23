@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { sprintService } from '../services/sprint.service';
+import { permissionService } from '../services/permission.service';
 import { useParams, useNavigate } from 'react-router-dom';
 
 export default function SprintPage() {
@@ -8,6 +9,7 @@ export default function SprintPage() {
   const navigate = useNavigate();
 
   const [sprints, setSprints] = useState<any[]>([]);
+  const [members, setMembers] = useState<any[]>([]);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editData, setEditData] = useState<any>({});
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'PLANNING' | 'ACTIVE' | 'DONE'>('ALL');
@@ -15,6 +17,8 @@ export default function SprintPage() {
   const [toast, setToast] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
   const [confirmDialog, setConfirmDialog] = useState<{ open: boolean; message: string; onConfirm: () => void } | null>(null);
   const [taskCountBySprint, setTaskCountBySprint] = useState<Record<number, number>>({});
+  const [permissions, setPermissions] = useState<string[]>([]);
+  const [loadingPermissions, setLoadingPermissions] = useState(true);
 
   const defaultForm = {
     name: '',
@@ -56,9 +60,42 @@ export default function SprintPage() {
     }
   };
 
+  const loadMembers = async () => {
+    try {
+      const res = await fetch(`/api/projects/${projectId}/members`, {
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('accessToken')}`,
+        },
+      });
+      if (!res.ok) throw new Error('Failed to fetch members');
+      const json = await res.json();
+      setMembers(json.data || []);
+    } catch (err: any) {
+      console.error('Failed to load members', err);
+      // Don't show error toast, just continue
+    }
+  };
+
   useEffect(() => {
-    if (projectId) loadSprints();
+    if (projectId) {
+      loadSprints();
+      loadMembers();
+      loadPermissions();
+    }
   }, [projectId]);
+
+  const loadPermissions = async () => {
+    try {
+      setLoadingPermissions(true);
+      const perms = await permissionService.getMyPermissions(projectId);
+      setPermissions(perms);
+    } catch (err) {
+      console.error('Failed to load permissions:', err);
+      setPermissions([]);
+    } finally {
+      setLoadingPermissions(false);
+    }
+  };
 
   const validateForm = () => {
     if (!form.name.trim()) return 'Name is required';
@@ -92,7 +129,15 @@ export default function SprintPage() {
   // ================= CREATE =================
   const resetForm = () => setForm(defaultForm);
 
-  const handleCreate = async () => {
+  const handleCreate = async () => {    if (!permissionService.canUpdateSprint(permissions)) {
+      showToast('Bạn không có quyền cập nhật sprint', 'error');
+      return;
+    }
+    if (!permissionService.canCreateSprint(permissions)) {
+      showToast('Bạn không có quyền tạo sprint', 'error');
+      return;
+    }
+
     const error = validateForm();
     if (error) {
       showToast(error, 'error');
@@ -125,6 +170,11 @@ export default function SprintPage() {
 
   // ================= UPDATE =================
   const handleStart = async (id: number) => {
+    if (!permissionService.canUpdateSprint(permissions)) {
+      showToast('Bạn không có quyền cập nhật sprint', 'error');
+      return;
+    }
+
     try {
       await sprintService.start(id);
       await loadSprints();
@@ -136,6 +186,11 @@ export default function SprintPage() {
   };
 
   const handleComplete = async (id: number) => {
+    if (!permissionService.canUpdateSprint(permissions)) {
+      showToast('Bạn không có quyền cập nhật sprint', 'error');
+      return;
+    }
+
     try {
       await sprintService.complete(id);
       await loadSprints();
@@ -147,6 +202,10 @@ export default function SprintPage() {
   };
 
   const startEditing = (sprint: any) => {
+    if (!permissionService.canUpdateSprint(permissions)) {
+      showToast('Bạn không có quyền cập nhật sprint', 'error');
+      return;
+    }
     setEditingId(sprint.id);
     setEditData({ ...sprint });
   };
@@ -205,8 +264,53 @@ export default function SprintPage() {
     <div className="content-area">
       {/* HEADER */}
       <div className="section-header">
-        <h2>Project #{projectId} - Sprints</h2>
-        <p>Manage all sprints of your project</p>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <div>
+            <h2>Project #{projectId} - Sprints</h2>
+            <p>Manage all sprints of your project</p>
+          </div>
+          
+          {/* MEMBERS DISPLAY */}
+          {members.length > 0 && (
+            <div style={{ textAlign: 'right' }}>
+              <p style={{ fontSize: '12px', fontWeight: 600, color: '#666', marginBottom: '8px', textTransform: 'uppercase' }}>
+                Members ({members.length})
+              </p>
+              <div style={{ display: 'flex', gap: '4px', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                {members.map((m) => (
+                  <div
+                    key={m.user_id}
+                    style={{
+                      width: '36px',
+                      height: '36px',
+                      borderRadius: '50%',
+                      backgroundColor: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer',
+                      fontWeight: 'bold',
+                      color: 'white',
+                      fontSize: '12px',
+                      position: 'relative',
+                      overflow: 'hidden',
+                      backgroundImage: m.user?.avatar_url 
+                        ? `url('${m.user.avatar_url}')`
+                        : 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+                      backgroundSize: 'cover',
+                      backgroundPosition: 'center',
+                    }}
+                    title={`${m.user?.full_name || 'Unknown'} (${m.role})`}
+                  >
+                    {!m.user?.avatar_url && (
+                      <span>{m.user?.full_name?.charAt(0).toUpperCase() || '?'}</span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* CREATE FORM */}
@@ -251,7 +355,12 @@ export default function SprintPage() {
             }
           />
 
-          <button onClick={handleCreate} className="btn btn-primary">
+          <button 
+            onClick={handleCreate} 
+            className="btn btn-primary"
+            disabled={!permissionService.canCreateSprint(permissions) || loadingPermissions}
+            title={!permissionService.canCreateSprint(permissions) ? 'Bạn không có quyền tạo sprint' : 'Tạo sprint mới'}
+          >
             + Add Sprint
           </button>
         </div>
@@ -414,6 +523,7 @@ export default function SprintPage() {
                   <button
                     onClick={() => startEditing(s)}
                     className="btn btn-secondary"
+                    disabled={!permissionService.canUpdateSprint(permissions)}
                   >
                     Edit
                   </button>
@@ -421,6 +531,7 @@ export default function SprintPage() {
                   <button
                     onClick={() => handleStart(s.id)}
                     className="btn btn-secondary"
+                    disabled={!permissionService.canUpdateSprint(permissions)}
                   >
                     Start
                   </button>
@@ -428,13 +539,21 @@ export default function SprintPage() {
                   <button
                     onClick={() => handleComplete(s.id)}
                     className="btn btn-secondary"
+                    disabled={!permissionService.canUpdateSprint(permissions)}
                   >
                     Done
                   </button>
 
                   <button
-                    onClick={() => handleDelete(s.id)}
+                    onClick={() => {
+                      if (!permissionService.canUpdateSprint(permissions)) {
+                        showToast('Bạn không có quyền xóa sprint', 'error');
+                        return;
+                      }
+                      handleDelete(s.id);
+                    }}
                     className="btn btn-secondary"
+                    disabled={!permissionService.canUpdateSprint(permissions)}
                   >
                     🗑
                   </button>
