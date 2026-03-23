@@ -106,6 +106,12 @@ router.get(
   controller.getPermissions.bind(controller)
 );
 
+router.get(
+  "/:id/my-permissions",
+  authenticateAccessToken,
+  controller.getMyPermissions.bind(controller)
+);
+
 router.delete(
   "/:id/permissions",
   authenticateAccessToken,

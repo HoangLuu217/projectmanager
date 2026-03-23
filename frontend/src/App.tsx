@@ -10,6 +10,8 @@ import { OAuthCallback } from './pages/OAuthCallback';
 import { ProjectDetailPage } from './pages/ProjectDetailPage';
 import { ProtectedRoute } from './auth/ProtectedRoute';
 import { AppLayout } from './components/layout/AppLayout';
+import SprintPage from './pages/SprintPage';
+import TaskPage from './pages/TasksPage';
 
 function App() {
   return (
@@ -33,6 +35,10 @@ function App() {
           path="/my-projects"
           element={<MyProjectsPage />}
         />
+      
+        <Route path="/projects/:id/sprints" 
+        element={<SprintPage />} 
+        />
         <Route
           path="/projects/:projectId/teams"
           element={<TeamListPage />}
@@ -45,6 +51,9 @@ function App() {
           path="/profile"
           element={<ProfilePage />}
         />
+
+        <Route path="/sprint/:id/tasks" element={<TaskPage />} />
+
         <Route
           path="/projects/:id"
           element={<ProjectDetailPage />}

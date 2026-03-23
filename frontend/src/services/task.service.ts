@@ -1,21 +1,31 @@
 import api from '../api/axiosInstance';
 
-export type TaskHistoryItem = {
-	id: number;
-	task_id: number;
-	changed_by: number;
-	field_name: string;
-	old_value: string | null;
-	new_value: string | null;
-	changed_at: string;
+export const taskService = {
+  getBySprint(sprintId: number) {
+    return api.get(`/tasks/sprint/${sprintId}`);
+  },
+
+  create(data: any) {
+    return api.post('/tasks', data);
+  },
+
+  update(id: number, data: any) {
+    return api.put(`/tasks/${id}`, data);
+  },
+
+  changeStatus(id: number, status: string) {
+    return api.patch(`/tasks/${id}/status`, { status });
+  },
+
+  moveToSprint(id: number, sprint_id: number) {
+    return api.patch(`/tasks/${id}/move`, { sprint_id });
+  },
+
+  assign(id: number, userId: number) {
+    return api.patch(`/tasks/${id}/assign`, { userId });
+  },
+
+  delete(id: number) {
+    return api.delete(`/tasks/${id}`);
+  },
 };
-
-class TaskService {
-	async getTaskHistory(taskId: number): Promise<TaskHistoryItem[]> {
-		const response = await api.get<TaskHistoryItem[]>(`/tasks/${taskId}/history`);
-		return response.data;
-	}
-}
-
-export const taskService = new TaskService();
-

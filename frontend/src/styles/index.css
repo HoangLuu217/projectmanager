@@ -390,14 +390,11 @@ body::before {
 }
 
 .notification-modal {
-  width: min(560px, calc(100vw - 32px));
   background: #ffffff;
-  border-radius: 16px;
-  padding: 16px;
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow);
-  display: grid;
-  gap: 10px;
+  border-radius: 12px;
+  border: 1px solid #e5e7eb;
+  box-shadow: 0 20px 100px rgba(15, 23, 42, 0.2);
+  display: flex;
 }
 
 .notification-modal__header {
@@ -673,9 +670,49 @@ body::before {
   gap: 18px;
 }
 
+.column-card {
+  min-height: 380px;
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.column-card.drag-over {
+  border-color: #0f766e;
+  box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.16);
+}
+
+.column-card.column-locked {
+  background: #f3f4f6;
+  border-color: #d1d5db;
+}
+
+.column-card.column-locked .project-card__header h3 {
+  opacity: 0.6;
+}
+
+.notification-card.dragging {
+  opacity: 0.6;
+  transform: scale(0.98);
+}
+
 .notification-card h4 {
   margin-bottom: 6px;
 }
+
+.toast-box {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 1200;
+  border-radius: 12px;
+  padding: 10px 14px;
+  color: #fff;
+  font-weight: 600;
+  box-shadow: 0 10px 20px rgba(0,0,0,0.25);
+}
+
+.toast-success { background: #059669; }
+.toast-error   { background: #dc2626; }
+.toast-info    { background: #0ea5e9; }
 
 .empty-card {
   padding: 24px;
@@ -1503,4 +1540,21 @@ textarea {
   .otp-inputs {
     grid-template-columns: repeat(6, minmax(34px, 1fr));
   }
+}
+
+/* ===== UTILITY ===== */
+.flex {
+  display: flex;
+}
+
+.flex-wrap {
+  flex-wrap: wrap;
+}
+
+.gap-2 {
+  gap: 12px;
+}
+
+.cursor-pointer {
+  cursor: pointer;
 }
