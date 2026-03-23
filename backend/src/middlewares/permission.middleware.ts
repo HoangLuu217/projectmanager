@@ -12,6 +12,14 @@ async function resolveProjectId(req: Request): Promise<number | null> {
   if (bodyProjectId) return Number(bodyProjectId);
   if (paramProjectId) return Number(paramProjectId);
 
+  // For project routes using `/:id` directly (e.g. /projects/:id)
+  if (req.baseUrl?.includes('/projects') && req.params?.id) {
+    const directProjectId = Number(req.params.id);
+    if (!isNaN(directProjectId)) {
+      return directProjectId;
+    }
+  }
+
   // for task routes `:id`
   if (req.params?.id) {
     const id = Number(req.params.id);
