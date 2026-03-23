@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { projectService, type Project, type ProjectMember } from '../services/project.service';
 
 export const ProjectDetailPage = () => {
@@ -84,6 +84,9 @@ export const ProjectDetailPage = () => {
 					<p>{project.description || 'No description available.'}</p>
 				</div>
 				<div className="project-actions">
+					<Link className="btn btn-secondary" to={`/projects/${projectId}/teams`}>
+						View Teams
+					</Link>
 					<button type="button" className="btn btn-primary" onClick={() => void handleRotateToken()} disabled={tokenLoading}>
 						{tokenLoading ? 'Rotating token...' : 'Rotate GitLab Token'}
 					</button>
