@@ -5,6 +5,7 @@ import { MyProjectsPage } from './pages/MyProjectsPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { Login } from './pages/Login';
 import { OAuthCallback } from './pages/OAuthCallback';
+import { ProjectDetailPage } from './pages/ProjectDetailPage';
 import { ProtectedRoute } from './auth/ProtectedRoute';
 import { AppLayout } from './components/layout/AppLayout';
 
@@ -33,6 +34,10 @@ function App() {
         <Route
           path="/profile"
           element={<ProfilePage />}
+        />
+        <Route
+          path="/projects/:id"
+          element={<ProjectDetailPage />}
         />
       </Route>
         <Route
