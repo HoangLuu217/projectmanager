@@ -51,9 +51,9 @@ app.use('/api/join-request', joinRequestRoutes);
 app.use('/api/sprints', sprintRoutes);
 app.use('/api/comments', commentRoutes);
 app.use('/api/tasks', taskRoutes);
-app.use('/api', teamRoutes);  // Mount at /api to support /api/projects/:id/teams and /api/teams/:id/...
 app.use('/api/gitlab', gitlabRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api', teamRoutes);  // Keep this after specific routes to avoid auth blocking unrelated /api endpoints
 
 /* ================= HEALTH CHECK ================= */
 
