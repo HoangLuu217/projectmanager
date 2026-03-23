@@ -69,7 +69,18 @@ neon_migrate:
   extends: .default_node_job
   script:
     - |
-      DB_CONN="${NEON_DATABASE_URL:-$DATABASE_URL}"
+      DB_CONN_RAW="${NEON_DATABASE_URL:-$DATABASE_URL}"
+      DB_CONN="$(printf '%s' "$DB_CONN_RAW" | tr -d '\r')"
+
+      # Handle common copy/paste mistakes from .env or quoted strings
+      DB_CONN="${DB_CONN#DATABASE_URL=}"
+      DB_CONN="${DB_CONN#DB_URL=}"
+      DB_CONN="${DB_CONN#NEON_DATABASE_URL=}"
+      case "$DB_CONN" in
+        \"*\") DB_CONN="${DB_CONN#\"}"; DB_CONN="${DB_CONN%\"}" ;;
+        \'*\') DB_CONN="${DB_CONN#\'}"; DB_CONN="${DB_CONN%\'}" ;;
+      esac
+
       if [ -z "$DB_CONN" ]; then
         echo "Missing DB connection string. Set NEON_DATABASE_URL (preferred) or DATABASE_URL in GitLab CI/CD Variables.";
         exit 1;
@@ -84,8 +95,8 @@ neon_migrate:
         echo "Update NEON_DATABASE_URL to Neon host (*.neon.tech), not local/dev host.";
         exit 1;
       fi
-    - export DATABASE_URL="${NEON_DATABASE_URL:-$DATABASE_URL}"
-    - export DB_URL="${NEON_DATABASE_URL:-$DATABASE_URL}"
+    - export DATABASE_URL="$DB_CONN"
+    - export DB_URL="$DB_CONN"
     - cd backend
     - npm ci --include=dev
     - npm run build
