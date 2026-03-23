@@ -3,6 +3,8 @@ import { AuthCallback } from './pages/AuthCallback';
 import { HomePage } from './pages/HomePage';
 import { MyProjectsPage } from './pages/MyProjectsPage';
 import { ProfilePage } from './pages/ProfilePage';
+import { TeamListPage } from './pages/TeamListPage';
+import { TeamDetailPage } from './pages/TeamDetailPage';
 import { Login } from './pages/Login';
 import { OAuthCallback } from './pages/OAuthCallback';
 import { ProjectDetailPage } from './pages/ProjectDetailPage';
@@ -38,6 +40,14 @@ function App() {
         element={<SprintPage />} 
         />
         <Route
+          path="/projects/:projectId/teams"
+          element={<TeamListPage />}
+        />
+        <Route
+          path="/projects/:projectId/teams/:teamId"
+          element={<TeamDetailPage />}
+        />
+        <Route
           path="/profile"
           element={<ProfilePage />}
         />
@@ -49,12 +59,7 @@ function App() {
           element={<ProjectDetailPage />}
         />
       </Route>
-        <Route
-        path="*"
-        element={
-          <Navigate to="/home" replace />
-        }
-      />
+      <Route path="*" element={<Navigate to="/home" replace />} />
     </Routes>
   );
 }
