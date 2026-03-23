@@ -383,6 +383,23 @@ export class ProjectController {
     }
   }
 
+  async getMyPermissions(req: Request, res: Response) {
+    try {
+      const projectId = parseInt(req.params.id as string);
+      const userId = req.user?.sub;
+
+      if (!userId) {
+        res.status(401).json({ error: "Not authenticated" });
+        return;
+      }
+
+      const perms = await projectService.getMyPermissions(projectId, userId);
+      res.json(perms);
+    } catch (err: any) {
+      res.status(403).json({ error: err.message });
+    }
+  }
+
   // ===== activities =====
 
   async getActivities(req: Request, res: Response) {

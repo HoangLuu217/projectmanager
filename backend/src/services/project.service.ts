@@ -385,4 +385,53 @@ export class ProjectService {
 
     await this.projectMemberPermissionRepo.save(toSave);
   }
+
+  // Sync permissions with current role - removes extra permissions and adds missing ones
+  private async syncPermissionsWithRole(member: ProjectMember) {
+    const desired = this.getDefaultPermissionsForRole(member.role);
+    const existing = await this.projectMemberPermissionRepo.find({
+      where: { project_member_id: member.id },
+    });
+
+    const existingSet = new Set(existing.map((p) => p.permission));
+    const desiredSet = new Set(desired);
+
+    // Find permissions to add (in desired but not in existing)
+    const toAdd = desired.filter((p) => !existingSet.has(p));
+
+    // Find permissions to remove (in existing but not in desired)
+    const toRemove = existing.filter((p) => !desiredSet.has(p.permission));
+
+    // Add missing permissions
+    if (toAdd.length > 0) {
+      const permissionsToAdd = toAdd.map((permission) =>
+        this.projectMemberPermissionRepo.create({
+          project_member_id: member.id,
+          permission,
+        }),
+      );
+      await this.projectMemberPermissionRepo.save(permissionsToAdd);
+    }
+
+    // Remove extra permissions
+    if (toRemove.length > 0) {
+      await this.projectMemberPermissionRepo.remove(toRemove);
+    }
+  }
+
+  async getMyPermissions(projectId: number, userId: number) {
+    const member = await this.projectMemberRepo.findOne({
+      where: { projectId, userId },
+    });
+
+    if (!member) {
+      throw new Error("User is not a member of this project");
+    }
+
+    const perms = await this.projectMemberPermissionRepo.find({
+      where: { project_member_id: member.id },
+    });
+
+    return perms.map((p) => p.permission);
+  }
 }
