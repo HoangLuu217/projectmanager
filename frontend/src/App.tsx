@@ -10,7 +10,6 @@ import { OAuthCallback } from './pages/OAuthCallback';
 import { ProjectDetailPage } from './pages/ProjectDetailPage';
 import { ProtectedRoute } from './auth/ProtectedRoute';
 import { AppLayout } from './components/layout/AppLayout';
-import SprintPage from './pages/SprintPage';
 import TaskPage from './pages/TasksPage';
 import GitlabPage from './pages/GitlabPage';
 
@@ -37,9 +36,6 @@ function App() {
           element={<MyProjectsPage />}
         />
       
-        <Route path="/projects/:id/sprints" 
-        element={<SprintPage />} 
-        />
         <Route
           path="/projects/:projectId/teams"
           element={<TeamListPage />}
