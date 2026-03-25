@@ -99,7 +99,8 @@ export class TeamController {
   async getTeamsByProject(req: Request, res: Response): Promise<void> {
     try {
       const projectId = parseInt(req.params.id as string);
-      const teams = await teamService.getTeamsByProject(projectId);
+      const actorUserId = (req as AuthenticatedRequest).user.sub;
+      const teams = await teamService.getTeamsByProject(projectId, actorUserId);
       res.json(teams);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
@@ -185,10 +186,15 @@ export class TeamController {
     try {
       const projectId = parseInt(req.params.projectId as string);
       const teamId = parseInt(req.params.teamId as string);
-      const members = await teamService.getTeamMembers(projectId, teamId);
+      const actorUserId = (req as AuthenticatedRequest).user.sub;
+      const members = await teamService.getTeamMembers(projectId, teamId, actorUserId);
       res.json(members);
     } catch (error: any) {
       if (error.message === 'Team does not belong to this project') {
+        res.status(403).json({ error: error.message });
+        return;
+      }
+      if (error.message === 'Forbidden: team members only') {
         res.status(403).json({ error: error.message });
         return;
       }

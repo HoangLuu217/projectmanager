@@ -31,6 +31,17 @@ export class TeamService {
     }
   }
 
+  private async isProjectOwner(projectId: number, actorUserId: number): Promise<boolean> {
+    const actorMembership = await this.projectMemberRepository.findOne({
+      where: {
+        projectId,
+        userId: actorUserId,
+      },
+    });
+
+    return Boolean(actorMembership && actorMembership.role === ProjectRole.OWNER);
+  }
+
   // ==================== TEAMS ====================
   
   async createTeam(projectId: number, data: CreateTeamDto, actorUserId: number): Promise<Team> {
@@ -118,11 +129,30 @@ export class TeamService {
     });
   }
 
-  async getTeamsByProject(projectId: number): Promise<Team[]> {
-    return await this.teamRepository.find({
-      where: { project_id: projectId },
-      order: { created_at: 'DESC' }
-    });
+  async getTeamsByProject(projectId: number, requesterUserId: number): Promise<Team[]> {
+    const owner = await this.isProjectOwner(projectId, requesterUserId);
+
+    if (owner) {
+      return await this.teamRepository.find({
+        where: { project_id: projectId },
+        order: { created_at: 'DESC' },
+      });
+    }
+
+    return await this.teamRepository
+      .createQueryBuilder('team')
+      .innerJoin(
+        TeamMember,
+        'team_member',
+        'team_member.team_id = team.id AND team_member.user_id = :requesterUserId AND team_member.status = :activeStatus',
+        {
+          requesterUserId,
+          activeStatus: TeamMemberStatus.ACTIVE,
+        },
+      )
+      .where('team.project_id = :projectId', { projectId })
+      .orderBy('team.created_at', 'DESC')
+      .getMany();
   }
 
   async getTeamById(teamId: number): Promise<Team | null> {
@@ -295,7 +325,7 @@ export class TeamService {
     return updated;
   }
 
-  async getTeamMembers(projectId: number, teamId: number): Promise<TeamMember[]> {
+  async getTeamMembers(projectId: number, teamId: number, requesterUserId: number): Promise<TeamMember[]> {
     // 1. Kiểm tra team có tồn tại không
     const team = await this.teamRepository.findOne({ where: { id: teamId } });
     if (!team) {
@@ -307,7 +337,24 @@ export class TeamService {
       throw new Error('Team does not belong to this project');
     }
 
-    // 3. Lấy danh sách members active + thông tin user
+    const owner = await this.isProjectOwner(projectId, requesterUserId);
+
+    // 3. Owner xem được tất cả, còn lại phải là active member trong team
+    if (!owner) {
+      const requesterMembership = await this.teamMemberRepository.findOne({
+        where: {
+          team_id: teamId,
+          user_id: requesterUserId,
+          status: TeamMemberStatus.ACTIVE,
+        },
+      });
+
+      if (!requesterMembership) {
+        throw new Error('Forbidden: team members only');
+      }
+    }
+
+    // 4. Lấy danh sách members active + thông tin user
     return await this.teamMemberRepository.find({
       where: {
         team_id: teamId,
