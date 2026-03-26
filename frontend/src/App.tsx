@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AuthCallback } from './pages/AuthCallback';
 import { HomePage } from './pages/HomePage';
+import { Dashboard } from './pages/Dashboard';
 import { MyProjectsPage } from './pages/MyProjectsPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { TeamListPage } from './pages/TeamListPage';
@@ -58,6 +59,14 @@ function App() {
           element={<ProjectDetailPage />}
         />
       </Route>
+      <Route
+        path="/admin"
+        element={
+          <ProtectedRoute>
+            <Dashboard />
+          </ProtectedRoute>
+        }
+      />
       <Route path="*" element={<Navigate to="/home" replace />} />
     </Routes>
   );

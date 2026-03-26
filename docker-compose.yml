@@ -48,6 +48,7 @@ services:
       JWT_REFRESH_SECRET: your_refresh_secret_key_change_this
       JWT_REFRESH_EXPIRES_IN: 7d
       FRONTEND_URL: http://localhost:5173
+      REDIS_URL: redis://redis:6379
     ports:
       - '3000:3000'
     volumes:
@@ -70,6 +71,16 @@ services:
       - '5173:5173'
     volumes:
       - ./frontend/src:/app/src   # hot-reload
+
+  # ============================================
+  # Redis — Rate limiting / anti-spam
+  # ============================================
+  redis:
+    image: redis:7-alpine
+    container_name: pm_redis
+    restart: unless-stopped
+    ports:
+      - '6379:6379'
 
   # ============================================
   # pgAdmin — giao diện quản lý DB (tuỳ chọn)
