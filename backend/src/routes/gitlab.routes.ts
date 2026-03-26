@@ -50,6 +50,7 @@ router.post('/sync/:projectId/events', (req, res) => controller.syncProjectEvent
 router.get('/:projectId/commits', (req, res) => controller.getCommits(req, res));
 router.get('/:projectId/merge-requests', (req, res) => controller.getMergeRequests(req, res));
 router.get('/:projectId/pipelines', (req, res) => controller.getPipelines(req, res));
+router.get('/:projectId/changed-files', (req, res) => controller.getChangedFiles(req, res));
 router.get('/:projectId/events', (req, res) => controller.getProjectEvents(req, res));
 router.get('/:projectId/vulnerabilities', (req, res) => controller.getVulnerabilities(req, res));
 router.post('/sync/:projectId/vulnerabilities', (req, res) => controller.syncVulnerabilities(req, res));

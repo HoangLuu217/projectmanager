@@ -523,6 +523,48 @@ export async function getPipelines(projectId: number) {
 	});
 }
 
+type ChangedFileItem = {
+	old_path: string;
+	new_path: string;
+	a_mode?: string | null;
+	b_mode?: string | null;
+	new_file?: boolean;
+	renamed_file?: boolean;
+	deleted_file?: boolean;
+	diff?: string;
+	too_large?: boolean;
+};
+
+export async function getChangedFiles(
+	projectId: number,
+	options: { mrIid?: string; commitSha?: string },
+): Promise<ChangedFileItem[]> {
+	const config = await getConfig(projectId);
+	const headers = { 'PRIVATE-TOKEN': config.access_token };
+
+	if (options.mrIid) {
+		const mrIid = encodeURIComponent(options.mrIid);
+		const { data } = await axios.get(
+			`${gitlabApiBaseUrl}/projects/${config.repo_id}/merge_requests/${mrIid}/changes`,
+			{ headers },
+		);
+
+		return (data?.changes ?? []) as ChangedFileItem[];
+	}
+
+	if (options.commitSha) {
+		const commitSha = encodeURIComponent(options.commitSha);
+		const { data } = await axios.get(
+			`${gitlabApiBaseUrl}/projects/${config.repo_id}/repository/commits/${commitSha}/diff`,
+			{ headers },
+		);
+
+		return (data ?? []) as ChangedFileItem[];
+	}
+
+	throw new Error('Either mr_iid or commit_sha is required');
+}
+
 export async function syncVulnerabilities(projectId: number): Promise<number> {
 	// đầu tiên lấy config để biết repo_id và access_token
 	const config = await getConfig(projectId);
