@@ -1,43 +1,867 @@
-import { useParams } from 'react-router-dom';
-import { useEffect, useState } from 'react';
-import TaskBoard from '../components/dashboard/TaskBoard';
+import { useParams, useNavigate } from 'react-router-dom';
+import { useEffect, useState, useMemo } from 'react';
 import { sprintService } from '../services/sprint.service';
+import { taskService } from '../services/task.service';
+import { commentService } from '../services/comment.service';
+import { permissionService } from '../services/permission.service';
+import { projectService } from '../services/project.service';
+
+interface Task {
+  id: number;
+  title: string;
+  description?: string;
+  status: string;
+  priority: string;
+  assigned_to?: number;
+  created_by: number;
+  due_date?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+interface Comment {
+  id: number;
+  task_id: number;
+  user_id: number;
+  content: string;
+  authorName?: string;
+  created_at: string;
+}
+
+interface UserMap {
+  [key: number]: { id: number; email?: string; name?: string };
+}
+
+const STATUS_COLUMNS = ['NOT_STARTED', 'IN_PROGRESS', 'IN_CODE_REVIEW', 'IN_TEST', 'DONE'];
+const STATUS_LABELS: Record<string, string> = {
+  NOT_STARTED: 'Not Started',
+  IN_PROGRESS: 'In Progress',
+  IN_CODE_REVIEW: 'In Code Review',
+  IN_TEST: 'In Test',
+  DONE: 'Done',
+};
+
+const PRIORITY_COLORS: Record<string, string> = {
+  LOW: '#10b981',
+  MEDIUM: '#f59e0b',
+  HIGH: '#ef4444',
+  CRITICAL: '#991b1b',
+};
 
 export default function TaskPage() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const sprintId = Number(id);
+
+  const [sprint, setSprint] = useState<any>(null);
   const [projectId, setProjectId] = useState<number | null>(null);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [comments, setComments] = useState<Map<number, Comment[]>>(new Map());
+  const [projectMembers, setProjectMembers] = useState<UserMap>({});
+  const [currentUserId, setCurrentUserId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
+  const [confirmDialog, setConfirmDialog] = useState<{ open: boolean; message: string; onConfirm: () => void } | null>(null);
+  const [permissions, setPermissions] = useState<string[]>([]);
+  const [loadingPermissions, setLoadingPermissions] = useState(true);
+
+  // Modal states for task detail
+  const [selectedTask, setSelectedTask] = useState<Task | null>(null);
+  const [editingTask, setEditingTask] = useState<any>(null);
+  const [editingComment, setEditingComment] = useState<any>(null);
+  const [showAssignModal, setShowAssignModal] = useState(false);
+  const [showCommentsModal, setShowCommentsModal] = useState(false);
+  const [draggedTaskId, setDraggedTaskId] = useState<number | null>(null);
+  const [draggedTaskSourceStatus, setDraggedTaskSourceStatus] = useState<string>('');
+
+  // Create task form
+  const defaultTaskForm = {
+    title: '',
+    description: '',
+    status: 'NOT_STARTED',
+    priority: 'MEDIUM',
+    assigned_to: undefined as number | undefined,
+    due_date: '',
+  };
+  const [taskForm, setTaskForm] = useState<any>(defaultTaskForm);
+
+  const showToast = (message: string, type: 'success' | 'error' | 'info' = 'info') => {
+    setToast({ message, type });
+    window.setTimeout(() => setToast(null), 3000);
+  };
+
+  const showConfirm = (message: string, onConfirm: () => void) => {
+    setConfirmDialog({ open: true, message, onConfirm });
+  };
+
+  // Group tasks by status
+  const tasksByStatus = useMemo(() => {
+    const grouped: Record<string, Task[]> = {};
+    STATUS_COLUMNS.forEach((status) => {
+      grouped[status] = tasks.filter((t) => t.status === status);
+    });
+    return grouped;
+  }, [tasks]);
+
+  // Get user name helper
+  const getUserName = (userId?: number): string => {
+    if (!userId) return 'Unassigned';
+    return projectMembers[userId]?.name || projectMembers[userId]?.email || `User #${userId}`;
+  };
+
+  // Get comment author name helper
+  const getCommentAuthorName = (userId: number, authorName?: string): string => {
+    if (projectMembers[userId]?.name) {
+      return projectMembers[userId].name;
+    }
+    return authorName || `User #${userId}`;
+  };
+
+  // Get days until due date
+  const getDaysUntilDue = (dueDate?: string): number | null => {
+    if (!dueDate) return null;
+    const due = new Date(dueDate);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    due.setHours(0, 0, 0, 0);
+    const diffTime = due.getTime() - today.getTime();
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    return diffDays;
+  };
+
+  // Check if task is due soon (within 3 days)
+  const isDueSoon = (dueDate?: string): boolean => {
+    const days = getDaysUntilDue(dueDate);
+    return days !== null && days <= 3 && days >= 0;
+  };
 
   useEffect(() => {
-    const fetchSprint = async () => {
+    const fetchData = async () => {
       try {
         setLoading(true);
-        const res = await sprintService.getById(sprintId);
-        setProjectId(res.data.project_id);
+        const sprintRes = await sprintService.getById(sprintId);
+        setSprint(sprintRes.data);
+        const projId = sprintRes.data.project_id;
+        setProjectId(projId);
+
+        // Load tasks
+        const tasksRes = await taskService.getBySprint(sprintId);
+        // Handle both array and { data: [...] } response formats
+        const taskArray = Array.isArray(tasksRes) ? tasksRes : Array.isArray(tasksRes.data) ? tasksRes.data : [];
+        setTasks(taskArray);
+
+        // Load comments
+        const commentsMap = new Map<number, Comment[]>();
+        for (const task of taskArray) {
+          try {
+            const commentsRes = await commentService.getByTask(task.id);
+            commentsMap.set(task.id, commentsRes.data || []);
+          } catch (err) {
+            console.error(`Failed to load comments for task ${task.id}:`, err);
+          }
+        }
+        setComments(commentsMap);
+
+        // Load project members - get all members for this project
+        try {
+          const membersRes: any = await projectService.getProjectMembers(projId);
+          console.log('Project members loaded:', membersRes);
+          const memberMap: UserMap = {};
+          
+          // Ensure we get all members
+          (Array.isArray(membersRes) ? membersRes : membersRes.data || []).forEach((member: any) => {
+            const userName = member.user?.full_name || member.user?.email || member.userName || member.email || `User #${member.userId}`;
+            memberMap[member.userId] = { 
+              id: member.userId, 
+              email: member.user?.email || member.email,
+              name: userName 
+            };
+          });
+          
+          console.log('Member map created:', memberMap);
+          setProjectMembers(memberMap);
+        } catch (err) {
+          console.error('Failed to load project members:', err);
+        }
+
+        // Load permissions
+        const perms = await permissionService.getMyPermissions(projId);
+        setPermissions(perms);
+
         setError(null);
       } catch (err: any) {
-        console.error('Failed to fetch sprint:', err);
+        console.error('Failed to fetch data:', err);
         setError('Unable to load sprint');
       } finally {
         setLoading(false);
+        setLoadingPermissions(false);
       }
     };
 
-    if (sprintId) fetchSprint();
+    if (sprintId) fetchData();
   }, [sprintId]);
 
-  if (loading) return <div className="p-4">Loading...</div>;
-  if (error || !projectId) return <div className="p-4 text-red-500">{error || 'Sprint not found'}</div>;
+  const handleCreateTask = async () => {
+    if (!permissionService.canCreateTask(permissions)) {
+      showToast('Bạn không có quyền tạo task', 'error');
+      return;
+    }
+
+    if (!taskForm.title.trim()) {
+      showToast('Title is required', 'error');
+      return;
+    }
+
+    try {
+      const response = await taskService.create({
+        title: taskForm.title.trim(),
+        description: taskForm.description.trim(),
+        sprint_id: sprintId,
+        project_id: projectId,
+        status: taskForm.status,
+        priority: taskForm.priority,
+        assigned_to: taskForm.assigned_to || null,
+        due_date: taskForm.due_date || null,
+      });
+
+      if (!response) {
+        showToast('Create failed: Empty response', 'error');
+        return;
+      }
+
+      setTaskForm(defaultTaskForm);
+      const res = await taskService.getBySprint(sprintId);
+      const taskArray = Array.isArray(res) ? res : Array.isArray(res.data) ? res.data : [];
+      setTasks(taskArray);
+      showToast('Task created', 'success');
+    } catch (err: any) {
+      console.error('Create task error:', err);
+      showToast(err?.response?.data?.message || err?.message || 'Create failed', 'error');
+    }
+  };
+
+  const handleSaveTask = async () => {
+    if (!editingTask.title?.trim()) {
+      showToast('Title is required', 'error');
+      return;
+    }
+
+    try {
+      await taskService.update(editingTask.id, {
+        title: editingTask.title.trim(),
+        description: editingTask.description || '',
+        status: editingTask.status,
+        priority: editingTask.priority,
+        assigned_to: editingTask.assigned_to || null,
+        due_date: editingTask.due_date || null,
+      });
+
+      const res = await taskService.getBySprint(sprintId);
+      const taskArray = Array.isArray(res) ? res : Array.isArray(res.data) ? res.data : [];
+      setTasks(taskArray);
+      setEditingTask(null);
+      setSelectedTask(null);
+      showToast('Task updated', 'success');
+    } catch (err: any) {
+      showToast('Update failed', 'error');
+    }
+  };
+
+  const handleDeleteTask = async (id: number) => {
+    showConfirm('Delete this task?', async () => {
+      try {
+        await taskService.delete(id);
+        const res = await taskService.getBySprint(sprintId);
+        const taskArray = Array.isArray(res) ? res : Array.isArray(res.data) ? res.data : [];
+        setTasks(taskArray);
+        setSelectedTask(null);
+        showToast('Task deleted', 'success');
+      } catch (err) {
+        showToast('Delete failed', 'error');
+      } finally {
+        setConfirmDialog(null);
+      }
+    });
+  };
+
+  const handleChangeTaskStatus = async (taskId: number, newStatus: string) => {
+    try {
+      await taskService.changeStatus(taskId, newStatus);
+      const res = await taskService.getBySprint(sprintId);
+      const taskArray = Array.isArray(res) ? res : Array.isArray(res.data) ? res.data : [];
+      setTasks(taskArray);
+      showToast('Status updated', 'success');
+    } catch (err) {
+      showToast('Failed to update status', 'error');
+    }
+  };
+
+  const handleDropTask = (sourceStatus: string, targetStatus: string, taskId: number) => {
+    if (sourceStatus !== targetStatus) {
+      handleChangeTaskStatus(taskId, targetStatus);
+    }
+    setDraggedTaskId(null);
+  };
+
+  const handleAssignUser = async (userId: number | null) => {
+    if (!selectedTask) return;
+
+    try {
+      await taskService.update(selectedTask.id, {
+        ...selectedTask,
+        assigned_to: userId,
+      });
+
+      const res = await taskService.getBySprint(sprintId);
+      const taskArray = Array.isArray(res) ? res : Array.isArray(res.data) ? res.data : [];
+      setTasks(taskArray);
+      setSelectedTask(taskArray.find((t: Task) => t.id === selectedTask.id) || null);
+      setShowAssignModal(false);
+      showToast('Assigned user updated', 'success');
+    } catch (err) {
+      showToast('Failed to assign user', 'error');
+    }
+  };
+
+  const handleAddComment = async (taskId: number, content: string) => {
+    if (!content.trim()) {
+      showToast('Comment is required', 'error');
+      return;
+    }
+
+    try {
+      await commentService.create({
+        task_id: taskId,
+        content,
+      });
+
+      const commentsRes = await commentService.getByTask(taskId);
+      const newComments = new Map(comments);
+      newComments.set(taskId, commentsRes.data || []);
+      setComments(newComments);
+
+      if (selectedTask) {
+        setSelectedTask({ ...selectedTask });
+      }
+      showToast('Comment added', 'success');
+    } catch (err) {
+      showToast('Failed to add comment', 'error');
+    }
+  };
+
+  const handleDeleteComment = async (commentId: number) => {
+    showConfirm('Delete comment?', async () => {
+      try {
+        await commentService.delete(commentId);
+
+        const newComments = new Map(comments);
+        for (const [taskId, taskComments] of newComments.entries()) {
+          newComments.set(
+            taskId,
+            taskComments.filter((c) => c.id !== commentId)
+          );
+        }
+        setComments(newComments);
+        setEditingComment(null);
+        showToast('Comment deleted', 'success');
+      } catch (err) {
+        showToast('Delete failed', 'error');
+      } finally {
+        setConfirmDialog(null);
+      }
+    });
+  };
+
+  const handleEditComment = async (comment: Comment) => {
+    setEditingComment({ ...comment });
+  };
+
+  const handleUpdateComment = async () => {
+    if (!editingComment.content?.trim()) {
+      showToast('Comment content is required', 'error');
+      return;
+    }
+
+    try {
+      await commentService.update(editingComment.id, editingComment.content.trim());
+
+      const taskId = selectedTask?.id;
+      if (taskId) {
+        const commentsRes = await commentService.getByTask(taskId);
+        const newComments = new Map(comments);
+        newComments.set(taskId, commentsRes.data || []);
+        setComments(newComments);
+      }
+      
+      setEditingComment(null);
+      showToast('Comment updated', 'success');
+    } catch (err) {
+      showToast('Update failed', 'error');
+    }
+  };
+
+  if (loading)
+    return (
+      <div className="content-area">
+        <p>Loading...</p>
+      </div>
+    );
+
+  if (error || !projectId || !sprint) {
+    return (
+      <div className="content-area" style={{ display: 'grid', gap: '16px' }}>
+        <p className="error-text">{error || 'Sprint not found'}</p>
+        <button className="btn btn-secondary" onClick={() => navigate(`/projects/${projectId || 1}`)}>
+          Back to Project
+        </button>
+      </div>
+    );
+  }
 
   return (
-    <div className="p-4 w-full h-full">
-      <h1 className="text-xl font-bold mb-3">
-        Sprint #{id} - Tasks
-      </h1>
+    <div className="tasks-container">
+      {/* LEFT SIDE - KANBAN BOARD */}
+      <div className="tasks-board-wrapper">
+        <div className="tasks-board-content">
+          {/* HEADER */}
+          <div className="section-header">
+            <div>
+              <div className="tasks-header-section">
+                <button className="btn btn-secondary" onClick={() => navigate(`/projects/${projectId}`)}>
+                  ← Back
+                </button>
+                <h2>{sprint.name} - Tasks</h2>
+              </div>
+              <p>Manage tasks and comments for this sprint</p>
+            </div>
+          </div>
 
-      <TaskBoard sprintId={sprintId} projectId={projectId} />
+          {/* TOAST */}
+          {toast && <div className={`app-toast app-toast--${toast.type}`}>{toast.message}</div>}
+
+          {/* CONFIRM DIALOG */}
+          {confirmDialog?.open && (
+            <div className="modal-overlay" onClick={() => setConfirmDialog(null)}>
+              <div className="notification-modal" onClick={(e) => e.stopPropagation()}>
+                <div style={{ padding: '20px', textAlign: 'center', minWidth: '300px' }}>
+                  <p style={{ marginBottom: '16px' }}>{confirmDialog.message}</p>
+                  <div style={{ display: 'flex', gap: '10px', justifyContent: 'center' }}>
+                    <button className="btn btn-secondary" onClick={() => setConfirmDialog(null)}>
+                      Cancel
+                    </button>
+                    <button className="btn btn-primary" onClick={() => confirmDialog.onConfirm()}>
+                      Confirm
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* CREATE TASK FORM */}
+          <div className="table-shell tasks-create-form">
+            <div style={{ marginBottom: '12px' }}>
+              <h3 style={{ marginBottom: '12px', fontSize: '14px' }}>Create Task</h3>
+            </div>
+            <div className="form-actions">
+              <input
+                className="input-field tasks-create-input"
+                placeholder="Task title"
+                maxLength={255}
+                value={taskForm.title}
+                onChange={(e) => setTaskForm({ ...taskForm, title: e.target.value })}
+              />
+              <input
+                className="input-field tasks-create-input"
+                placeholder="Description"
+                value={taskForm.description}
+                onChange={(e) => setTaskForm({ ...taskForm, description: e.target.value })}
+              />
+              <select
+                className="input-field tasks-create-select"
+                value={taskForm.priority}
+                onChange={(e) => setTaskForm({ ...taskForm, priority: e.target.value })}
+              >
+                <option value="LOW">Low</option>
+                <option value="MEDIUM">Medium</option>
+                <option value="HIGH">High</option>
+                <option value="CRITICAL">Critical</option>
+              </select>
+              <input
+                type="date"
+                className="input-field tasks-create-date"
+                value={taskForm.due_date}
+                onChange={(e) => setTaskForm({ ...taskForm, due_date: e.target.value })}
+              />
+              <select
+                className="input-field tasks-create-assign"
+                value={taskForm.assigned_to || ''}
+                onChange={(e) => setTaskForm({ ...taskForm, assigned_to: e.target.value ? Number(e.target.value) : undefined })}
+              >
+                <option value="">Unassigned</option>
+                {Object.entries(projectMembers)
+                  .sort(([, a], [, b]) => (a.name || a.email || '').localeCompare(b.name || b.email || ''))
+                  .map(([userId, user]) => (
+                    <option key={userId} value={userId}>
+                      {user.name || user.email || `User #${userId}`}
+                    </option>
+                  ))}
+              </select>
+              <button
+                onClick={handleCreateTask}
+                className="btn btn-primary"
+                disabled={!permissionService.canCreateTask(permissions) || loadingPermissions}
+                style={{ whiteSpace: 'nowrap' }}
+              >
+                + Add Task
+              </button>
+            </div>
+          </div>
+
+          {/* KANBAN BOARD - WITH FLEX */}
+          <div className="kanban-container">
+            <div className="kanban-scroll">
+              <div className="kanban-grid">
+                {STATUS_COLUMNS.map((status) => {
+                  const tasksInColumn = tasksByStatus[status] || [];
+                  const taskCount = tasksInColumn.length;
+
+                  return (
+                    <div 
+                      key={status} 
+                      className={`kanban-column ${draggedTaskId !== null ? 'drag-active' : ''}`}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        e.currentTarget.classList.add('drag-active');
+                      }}
+                      onDragLeave={(e) => {
+                        e.currentTarget.classList.remove('drag-active');
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        e.currentTarget.classList.remove('drag-active');
+                        if (draggedTaskId !== null && draggedTaskSourceStatus) {
+                          handleDropTask(draggedTaskSourceStatus, status, draggedTaskId);
+                          setDraggedTaskSourceStatus('');
+                        }
+                      }}
+                    >
+                      {/* COLUMN HEADER */}
+                      <div className="kanban-column-header">
+                        <h3>{STATUS_LABELS[status]}</h3>
+                        <span className="kanban-column-badge">{taskCount} tasks</span>
+                      </div>
+
+                      {/* TASKS IN COLUMN */}
+                      <div className="kanban-tasks">
+                        {tasksInColumn.length === 0 ? (
+                          <div className="kanban-empty">No tasks yet</div>
+                        ) : (
+                          tasksInColumn.map((task) => (
+                            <div
+                              key={task.id}
+                              draggable
+                              onDragStart={() => {
+                                setDraggedTaskId(task.id);
+                                setDraggedTaskSourceStatus(status);
+                              }}
+                              onDragEnd={() => {
+                                setDraggedTaskId(null);
+                                setDraggedTaskSourceStatus('');
+                              }}
+                              onClick={() => {
+                                setSelectedTask(task);
+                                setEditingTask({ ...task });
+                              }}
+                              className={`task-card ${draggedTaskId === task.id ? 'dragging' : ''}`}
+                            >
+                              {/* TASK CARD CONTENT */}
+                              <div style={{ marginBottom: '8px' }}>
+                                <h4 className="task-card-title">{task.title}</h4>
+                                {task.description && (
+                                  <p className="task-card-description">{task.description.substring(0, 80)}{task.description.length > 80 ? '...' : ''}</p>
+                                )}
+                              </div>
+
+                              {/* TASK META */}
+                              <div className="task-card-meta">
+                                {/* PRIORITY BADGE */}
+                                <span
+                                  className="task-priority-badge"
+                                  style={{ background: PRIORITY_COLORS[task.priority] || '#6b7280' }}
+                                >
+                                  {task.priority}
+                                </span>
+
+                                {/* DUE DATE */}
+                                {task.due_date && (
+                                  <span className={`task-due-date ${isDueSoon(task.due_date) ? 'task-due-soon' : ''}`}>
+                                    📅 {new Date(task.due_date).toLocaleDateString('vi-VN')}
+                                  </span>
+                                )}
+                              </div>
+
+                              {/* ASSIGNED USER */}
+                              <div className="task-assigned-user">
+                                <strong>👤</strong> {getUserName(task.assigned_to)}
+                              </div>
+
+                              {/* COMMENT ICON - APPEARS ON HOVER */}
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setSelectedTask(task);
+                                  setShowCommentsModal(true);
+                                }}
+                                className="task-comment-btn"
+                                title="View comments"
+                              >
+                                💬 {(comments.get(task.id) || []).length}
+                              </button>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* COMMENTS MODAL */}
+      {showCommentsModal && selectedTask && (
+        <div className="modal-overlay" onClick={() => setShowCommentsModal(false)}>
+          <div className="notification-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '600px', maxHeight: '80vh', overflowY: 'auto' }}>
+            <div style={{ padding: '24px' }}>
+              {/* HEADER */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', borderBottom: '1px solid #e5e7eb', paddingBottom: '12px' }}>
+                <h2 style={{ margin: 0, fontSize: '18px' }}>Comments - {selectedTask.title}</h2>
+                <button
+                  onClick={() => setShowCommentsModal(false)}
+                  style={{ background: 'none', border: 'none', fontSize: '24px', cursor: 'pointer', color: '#999' }}
+                >
+                  ×
+                </button>
+              </div>
+
+              {/* COMMENTS LIST */}
+              <div style={{ marginBottom: '20px', maxHeight: '300px', overflowY: 'auto' }}>
+                {(comments.get(selectedTask.id) || []).length === 0 ? (
+                  <div style={{ textAlign: 'center', color: '#999', padding: '20px' }}>No comments yet</div>
+                ) : (
+                  (comments.get(selectedTask.id) || []).map((comment) => (
+                    <div key={comment.id} style={{ background: '#f8fafc', padding: '12px', borderRadius: '6px', marginBottom: '12px', borderLeft: '3px solid #3b82f6' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '8px' }}>
+                        <strong style={{ fontSize: '13px', color: '#0c4a6e' }}>{getCommentAuthorName(comment.user_id, comment.authorName)}</strong>
+                        <div style={{ display: 'flex', gap: '8px' }}>
+                          <button onClick={() => handleEditComment(comment)} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '12px' }} title="Edit">✏️</button>
+                          <button onClick={() => handleDeleteComment(comment.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '12px' }} title="Delete">🗑️</button>
+                        </div>
+                      </div>
+                      <p style={{ margin: '6px 0', fontSize: '13px', color: '#333', lineHeight: '1.5' }}>{comment.content}</p>
+                      <span style={{ fontSize: '11px', color: '#999' }}>{new Date(comment.created_at).toLocaleDateString('vi-VN')} {new Date(comment.created_at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</span>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              {/* EDIT COMMENT */}
+              {editingComment && (
+                <div style={{ borderTop: '1px solid #e5e7eb', paddingTop: '16px', marginBottom: '16px' }}>
+                  <h3 style={{ fontSize: '14px', marginBottom: '12px' }}>Edit Comment</h3>
+                  <textarea className="input-field" value={editingComment.content || ''} onChange={(e) => setEditingComment({ ...editingComment, content: e.target.value })} rows={3} style={{ width: '100%', marginBottom: '12px' }} />
+                  <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
+                    <button className="btn btn-secondary" onClick={() => setEditingComment(null)}>Cancel</button>
+                    <button className="btn btn-primary" onClick={handleUpdateComment}>Save</button>
+                  </div>
+                </div>
+              )}
+
+              {/* ADD COMMENT */}
+              {!editingComment && <CommentInput onSubmit={(content) => handleAddComment(selectedTask.id, content)} />}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* EDIT TASK MODAL */}
+      {editingTask && selectedTask && (
+        <div className="modal-overlay" onClick={() => setEditingTask(null)}>
+          <div className="notification-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '600px', maxHeight: '90vh', overflowY: 'auto' }}>
+            <div style={{ padding: '24px' }}>
+              {/* HEADER */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', marginBottom: '20px' }}>
+                <h2 style={{ margin: 0, fontSize: '18px' }}>Edit Task</h2>
+                <button
+                  onClick={() => setEditingTask(null)}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    fontSize: '24px',
+                    cursor: 'pointer',
+                    color: '#999',
+                  }}
+                >
+                  ×
+                </button>
+              </div>
+
+              {/* FORM */}
+              <div style={{ display: 'grid', gap: '16px' }}>
+                {/* TITLE */}
+                <div>
+                  <label style={{ fontSize: '12px', display: 'block', marginBottom: '6px', fontWeight: '600' }}>Title</label>
+                  <input
+                    className="input-field"
+                    value={editingTask.title}
+                    onChange={(e) => setEditingTask({ ...editingTask, title: e.target.value })}
+                    style={{ width: '100%' }}
+                  />
+                </div>
+
+                {/* DESCRIPTION */}
+                <div>
+                  <label style={{ fontSize: '12px', display: 'block', marginBottom: '6px', fontWeight: '600' }}>Description</label>
+                  <textarea
+                    className="input-field"
+                    value={editingTask.description || ''}
+                    onChange={(e) => setEditingTask({ ...editingTask, description: e.target.value })}
+                    rows={3}
+                    style={{ width: '100%' }}
+                  />
+                </div>
+
+                {/* STATUS & PRIORITY */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                  <div>
+                    <label style={{ fontSize: '12px', display: 'block', marginBottom: '6px', fontWeight: '600' }}>Status</label>
+                    <select
+                      className="input-field"
+                      value={editingTask.status}
+                      onChange={(e) => setEditingTask({ ...editingTask, status: e.target.value })}
+                      style={{ width: '100%' }}
+                    >
+                      {STATUS_COLUMNS.map((s) => (
+                        <option key={s} value={s}>
+                          {STATUS_LABELS[s]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label style={{ fontSize: '12px', display: 'block', marginBottom: '6px', fontWeight: '600' }}>Priority</label>
+                    <select
+                      className="input-field"
+                      value={editingTask.priority}
+                      onChange={(e) => setEditingTask({ ...editingTask, priority: e.target.value })}
+                      style={{ width: '100%' }}
+                    >
+                      <option value="LOW">Low</option>
+                      <option value="MEDIUM">Medium</option>
+                      <option value="HIGH">High</option>
+                      <option value="CRITICAL">Critical</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* DUE DATE */}
+                <div>
+                  <label style={{ fontSize: '12px', display: 'block', marginBottom: '6px', fontWeight: '600' }}>Due Date</label>
+                  <input
+                    type="date"
+                    className="input-field"
+                    value={editingTask.due_date || ''}
+                    onChange={(e) => setEditingTask({ ...editingTask, due_date: e.target.value })}
+                    style={{ width: '100%' }}
+                  />
+                </div>
+
+                {/* ASSIGNED TO */}
+                <div>
+                  <label style={{ fontSize: '12px', display: 'block', marginBottom: '6px', fontWeight: '600' }}>Assigned To</label>
+                  <select
+                    className="input-field"
+                    value={editingTask.assigned_to || ''}
+                    onChange={(e) => setEditingTask({ ...editingTask, assigned_to: e.target.value ? Number(e.target.value) : undefined })}
+                    style={{ width: '100%' }}
+                  >
+                    <option value="">Unassigned</option>
+                    {Object.entries(projectMembers)
+                      .sort(([, a], [, b]) => (a.name || a.email || '').localeCompare(b.name || b.email || ''))
+                      .map(([userId, user]) => (
+                        <option key={userId} value={userId}>
+                          {user.name || user.email || `User #${userId}`}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* ACTIONS */}
+              <div style={{ display: 'flex', gap: '10px', marginTop: '24px', justifyContent: 'flex-end' }}>
+                <button
+                  onClick={() => handleDeleteTask(selectedTask.id)}
+                  className="btn btn-secondary"
+                  style={{ color: '#b91c1c', marginRight: 'auto' }}
+                >
+                  Delete Task
+                </button>
+                <button
+                  onClick={() => setEditingTask(null)}
+                  className="btn btn-secondary"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleSaveTask}
+                  className="btn btn-primary"
+                >
+                  Save Changes
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+
+// Comment input component
+function CommentInput({ onSubmit }: { onSubmit: (content: string) => void }) {
+  const [content, setContent] = useState('');
+
+  return (
+    <div className="comment-input-wrapper">
+      <input
+        className="input-field comment-input"
+        placeholder="Add a comment..."
+        value={content}
+        onChange={(e) => setContent(e.target.value)}
+        onKeyPress={(e) => {
+          if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            onSubmit(content);
+            setContent('');
+          }
+        }}
+      />
+      <button
+        onClick={() => {
+          onSubmit(content);
+          setContent('');
+        }}
+        className="btn btn-primary"
+        style={{ padding: '8px 14px', whiteSpace: 'nowrap' }}
+      >
+        Post
+      </button>
     </div>
   );
 }
