@@ -109,6 +109,32 @@ export class GitlabController {
             return res.status(500).json({ message: 'Lỗi server' });
         }
 }
+
+  // GET /api/gitlab/webhook/:projectId
+  async getProjectWebhooks(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const data = await gitlabService.getProjectWebhooks(projectId);
+      return res.status(200).json(data);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Lỗi lấy GitLab webhooks';
+      return res.status(500).json({ message });
+    }
+  }
+
+  // POST /api/gitlab/webhook/:projectId/create
+  async createProjectWebhook(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const data = await gitlabService.createOrEnsureProjectWebhook(projectId);
+      const status = data.created ? 201 : 200;
+      return res.status(status).json(data);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Lỗi tạo GitLab webhook';
+      return res.status(500).json({ message });
+    }
+  }
+
   // POST /api/gitlab/sync/:projectId  → sync tất cả cùng lúc
   async syncAll(req: Request, res: Response): Promise<Response> {
     try {
@@ -293,6 +319,17 @@ async handleWebhook(req: Request, res: Response): Promise<Response> {
     } else {
       // Event không xử lý - trả 200 để GitLab không retry
       result.message = `Event "${eventType}" received but not handled`;
+    }
+
+    // Luôn đồng bộ project events để activity feed cập nhật realtime.
+    // Không làm fail webhook nếu events API trả chậm hoặc chưa kịp phản ánh dữ liệu mới.
+    try {
+      const eventsSaved = await gitlabService.syncProjectEvents(projectId, { perPage: 100, page: 1 });
+      result.project_events_synced = eventsSaved;
+    } catch (eventsError) {
+      const message = eventsError instanceof Error ? eventsError.message : 'Failed to sync project events';
+      result.project_events_warning = message;
+      console.warn('[gitlab-webhook] project events sync warning:', { projectId, eventType, message });
     }
 
     return res.status(200).json({ message: 'Webhook processed successfully', ...result });
