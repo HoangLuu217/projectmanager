@@ -40,6 +40,10 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
       .join('');
   }, [user?.full_name]);
 
+  const isGitlabConnected = useMemo(() => {
+    return Boolean(user?.providers?.some((provider) => provider.provider === 'gitlab'));
+  }, [user?.providers]);
+
   useEffect(() => {
     if (!user?.id) {
       setItems([]);
@@ -168,6 +172,11 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
     setIsNotificationOpen(false);
   };
 
+  const handleRequestConnectGitlab = () => {
+    setIsCreateOpen(false);
+    navigate('/profile');
+  };
+
   const handleProjectCreated = (project: Project, mode: 'local' | 'gitlab') => {
     emitProjectsRefresh({ projectId: project.id, mode });
     setToastMessage(mode === 'gitlab' ? 'Project created from GitLab successfully.' : 'Project created successfully.');
@@ -281,6 +290,8 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
         isOpen={isCreateOpen}
         onClose={() => setIsCreateOpen(false)}
         onCreated={handleProjectCreated}
+        isGitlabConnected={isGitlabConnected}
+        onRequestConnectGitlab={handleRequestConnectGitlab}
       />
       {toastMessage && (
         <div className="app-toast app-toast--success" role="status" aria-live="polite">

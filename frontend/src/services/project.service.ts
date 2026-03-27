@@ -25,6 +25,12 @@ export type CreateGitlabProjectPayload = CreateProjectPayload & {
   initialize_with_readme?: boolean;
 };
 
+export type UpdateProjectPayload = {
+  name?: string;
+  description?: string;
+  status?: ProjectStatus;
+};
+
 export type RotateProjectAccessTokenPayload = {
   scopes?: string[];
   access_level?: number;
@@ -32,8 +38,10 @@ export type RotateProjectAccessTokenPayload = {
 };
 
 export type RotateProjectAccessTokenResponse = {
-  token: string;
-  expiresAt: string | null;
+  project_id: number;
+  repo_id: string;
+  token_expires_at: string | null;
+  message: string;
 };
 
 export type ProjectMember = {
@@ -63,6 +71,15 @@ class ProjectService {
   async getProjectById(projectId: number): Promise<Project> {
     const response = await api.get<Project>(`/projects/${projectId}`);
     return response.data;
+  }
+
+  async updateProject(projectId: number, payload: UpdateProjectPayload): Promise<Project> {
+    const response = await api.put<Project>(`/projects/${projectId}`, payload);
+    return response.data;
+  }
+
+  async deleteProject(projectId: number): Promise<void> {
+    await api.delete(`/projects/${projectId}`);
   }
 
   async getProjectMembers(projectId: number): Promise<ProjectMember[]> {
