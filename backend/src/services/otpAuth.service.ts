@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import axios from 'axios';
 import { AppDataSource } from '../config/database';
+import { getRedisClient } from '../config/redis';
 import { User, UserRole } from '../models/user.model';
 import { notificationService } from './notification.service';
 import { NotificationType } from '../models/notification.model';
@@ -8,6 +9,13 @@ import { authService } from './auth.service';
 
 const DEFAULT_OTP_TTL_MINUTES = 5;
 const DEFAULT_OTP_MAX_ATTEMPTS = 5;
+const LOGIN_LOCK_15_MINUTES_MS = 15 * 60 * 1000;
+const LOGIN_LOCK_24_HOURS_MS = 24 * 60 * 60 * 1000;
+const LOGIN_LOCK_THRESHOLD = 5;
+const LOGIN_LOCK_HARD_THRESHOLD = 10;
+const FAIL_TTL_SECONDS = 24 * 60 * 60;
+const FAIL_KEY_PREFIX = 'auth:otp:fail:';
+const LOCK_KEY_PREFIX = 'auth:otp:lock:';
 
 type OtpRecord = {
   otp_hash: string;
@@ -16,7 +24,47 @@ type OtpRecord = {
   created_at: Date;
 };
 
+type LoginFailRecord = {
+  failures: number;
+  lock_until?: Date;
+  last_failure_at: Date;
+};
+
+type FailureResult = {
+  failures: number;
+  lockUntil: Date | null;
+  lockMs: number;
+};
+
+type OtpErrorCode = 'OTP_LOCKED' | 'OTP_INVALID' | 'OTP_EXPIRED' | 'OTP_MAX_ATTEMPTS';
+
+export class OtpAuthError extends Error {
+  code: OtpErrorCode;
+  failures?: number;
+  maxFailures?: number;
+  retryAt?: Date | null;
+  lockMinutes?: number;
+
+  constructor(
+    code: OtpErrorCode,
+    options?: {
+      failures?: number;
+      maxFailures?: number;
+      retryAt?: Date | null;
+      lockMinutes?: number;
+    },
+  ) {
+    super(code);
+    this.code = code;
+    this.failures = options?.failures;
+    this.maxFailures = options?.maxFailures;
+    this.retryAt = options?.retryAt ?? null;
+    this.lockMinutes = options?.lockMinutes;
+  }
+}
+
 const otpStore = new Map<string, OtpRecord>();
+const loginFailStore = new Map<string, LoginFailRecord>();
 
 class OtpAuthService {
   private userRepo = AppDataSource.getRepository(User);
@@ -69,6 +117,96 @@ class OtpAuthService {
     return email.trim().toLowerCase();
   }
 
+  private async getActiveLock(email: string, now: Date): Promise<Date | null> {
+    const redis = await getRedisClient();
+    if (redis) {
+      const lockKey = `${LOCK_KEY_PREFIX}${email}`;
+      const lockValue = await redis.get(lockKey);
+      if (!lockValue) {
+        return null;
+      }
+
+      const lockUntil = new Date(lockValue);
+      if (Number.isNaN(lockUntil.getTime()) || lockUntil.getTime() <= now.getTime()) {
+        await redis.del(lockKey);
+        return null;
+      }
+
+      return lockUntil;
+    }
+
+    const record = loginFailStore.get(email);
+    if (!record?.lock_until) {
+      return null;
+    }
+
+    if (record.lock_until.getTime() <= now.getTime()) {
+      loginFailStore.delete(email);
+      return null;
+    }
+
+    return record.lock_until;
+  }
+
+  private async registerFailure(email: string, now: Date): Promise<FailureResult> {
+    const redis = await getRedisClient();
+    if (redis) {
+      const failKey = `${FAIL_KEY_PREFIX}${email}`;
+      const lockKey = `${LOCK_KEY_PREFIX}${email}`;
+      const failures = await redis.incr(failKey);
+      if (failures === 1) {
+        await redis.expire(failKey, FAIL_TTL_SECONDS);
+      }
+
+      const lockMs = failures >= LOGIN_LOCK_HARD_THRESHOLD
+        ? LOGIN_LOCK_24_HOURS_MS
+        : failures >= LOGIN_LOCK_THRESHOLD
+          ? LOGIN_LOCK_15_MINUTES_MS
+          : 0;
+
+      if (lockMs > 0) {
+        const lockUntil = new Date(now.getTime() + lockMs);
+        await redis.set(lockKey, lockUntil.toISOString(), { PX: lockMs });
+        return { failures, lockUntil, lockMs };
+      }
+
+      return { failures, lockUntil: null, lockMs: 0 };
+    }
+
+    const record = loginFailStore.get(email) ?? {
+      failures: 0,
+      last_failure_at: now,
+    };
+
+    record.failures += 1;
+    record.last_failure_at = now;
+
+    const lockMs = record.failures >= LOGIN_LOCK_HARD_THRESHOLD
+      ? LOGIN_LOCK_24_HOURS_MS
+      : record.failures >= LOGIN_LOCK_THRESHOLD
+        ? LOGIN_LOCK_15_MINUTES_MS
+        : 0;
+
+    if (lockMs > 0) {
+      record.lock_until = new Date(now.getTime() + lockMs);
+    }
+
+    loginFailStore.set(email, record);
+    return { failures: record.failures, lockUntil: record.lock_until ?? null, lockMs };
+  }
+
+  private async clearFailures(email: string): Promise<void> {
+    const redis = await getRedisClient();
+    if (redis) {
+      const failKey = `${FAIL_KEY_PREFIX}${email}`;
+      const lockKey = `${LOCK_KEY_PREFIX}${email}`;
+      await redis.del([failKey, lockKey]);
+      return;
+    }
+
+    loginFailStore.delete(email);
+  }
+
   private generateOtp(): string {
     const value = crypto.randomInt(0, 1_000_000);
     return value.toString().padStart(6, '0');
@@ -102,6 +240,15 @@ class OtpAuthService {
 
   async requestOtp(emailInput: string, captchaToken: string, remoteIp?: string): Promise<{ expires_at: Date }> {
     const email = this.normalizeEmail(emailInput);
+    const now = new Date();
+    const lockUntil = await this.getActiveLock(email, now);
+    if (lockUntil) {
+      throw new OtpAuthError('OTP_LOCKED', {
+        retryAt: lockUntil,
+        maxFailures: LOGIN_LOCK_THRESHOLD,
+        lockMinutes: Math.round(LOGIN_LOCK_15_MINUTES_MS / 60000),
+      });
+    }
     await this.verifyTurnstile(captchaToken, remoteIp);
     const user = await this.ensureUser(email);
 
@@ -132,27 +279,75 @@ class OtpAuthService {
   async verifyOtp(emailInput: string, otp: string) {
     const email = this.normalizeEmail(emailInput);
     const now = new Date();
+    const lockUntil = await this.getActiveLock(email, now);
+    if (lockUntil) {
+      throw new OtpAuthError('OTP_LOCKED', {
+        retryAt: lockUntil,
+        maxFailures: LOGIN_LOCK_THRESHOLD,
+        lockMinutes: Math.round(LOGIN_LOCK_15_MINUTES_MS / 60000),
+      });
+    }
     const record = otpStore.get(email);
 
     if (!record || record.expires_at.getTime() <= now.getTime()) {
       otpStore.delete(email);
-      throw new Error('OTP_EXPIRED');
+      const failure = await this.registerFailure(email, now);
+      if (failure.lockUntil) {
+        throw new OtpAuthError('OTP_LOCKED', {
+          failures: failure.failures,
+          maxFailures: LOGIN_LOCK_THRESHOLD,
+          retryAt: failure.lockUntil,
+          lockMinutes: Math.round(failure.lockMs / 60000),
+        });
+      }
+      throw new OtpAuthError('OTP_EXPIRED', {
+        failures: failure.failures,
+        maxFailures: LOGIN_LOCK_THRESHOLD,
+        lockMinutes: Math.round(LOGIN_LOCK_15_MINUTES_MS / 60000),
+      });
     }
 
     const maxAttempts = this.getOtpMaxAttempts();
     if (record.attempts >= maxAttempts) {
       otpStore.delete(email);
-      throw new Error('OTP_MAX_ATTEMPTS');
+      const failure = await this.registerFailure(email, now);
+      if (failure.lockUntil) {
+        throw new OtpAuthError('OTP_LOCKED', {
+          failures: failure.failures,
+          maxFailures: LOGIN_LOCK_THRESHOLD,
+          retryAt: failure.lockUntil,
+          lockMinutes: Math.round(failure.lockMs / 60000),
+        });
+      }
+      throw new OtpAuthError('OTP_MAX_ATTEMPTS', {
+        failures: failure.failures,
+        maxFailures: LOGIN_LOCK_THRESHOLD,
+        lockMinutes: Math.round(LOGIN_LOCK_15_MINUTES_MS / 60000),
+      });
     }
 
     const hashed = this.hashOtp(otp);
     if (hashed !== record.otp_hash) {
       record.attempts += 1;
       otpStore.set(email, record);
-      throw new Error('OTP_INVALID');
+      const failure = await this.registerFailure(email, now);
+      if (failure.lockUntil) {
+        throw new OtpAuthError('OTP_LOCKED', {
+          failures: failure.failures,
+          maxFailures: LOGIN_LOCK_THRESHOLD,
+          retryAt: failure.lockUntil,
+          lockMinutes: Math.round(failure.lockMs / 60000),
+        });
+      }
+      throw new OtpAuthError('OTP_INVALID', {
+        failures: failure.failures,
+        maxFailures: LOGIN_LOCK_THRESHOLD,
+        lockMinutes: Math.round(LOGIN_LOCK_15_MINUTES_MS / 60000),
+      });
     }
 
     otpStore.delete(email);
+    await this.clearFailures(email);
 
     return authService.loginWithEmailOtp(email);
   }

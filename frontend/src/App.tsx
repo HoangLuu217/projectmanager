@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AuthCallback } from './pages/AuthCallback';
 import { HomePage } from './pages/HomePage';
+import { Dashboard } from './pages/Dashboard';
 import { MyProjectsPage } from './pages/MyProjectsPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { TeamListPage } from './pages/TeamListPage';
@@ -10,7 +11,6 @@ import { OAuthCallback } from './pages/OAuthCallback';
 import { ProjectDetailPage } from './pages/ProjectDetailPage';
 import { ProtectedRoute } from './auth/ProtectedRoute';
 import { AppLayout } from './components/layout/AppLayout';
-import SprintPage from './pages/SprintPage';
 import TaskPage from './pages/TasksPage';
 import GitlabPage from './pages/GitlabPage';
 
@@ -37,9 +37,6 @@ function App() {
           element={<MyProjectsPage />}
         />
       
-        <Route path="/projects/:id/sprints" 
-        element={<SprintPage />} 
-        />
         <Route
           path="/projects/:projectId/teams"
           element={<TeamListPage />}
@@ -62,6 +59,14 @@ function App() {
           element={<ProjectDetailPage />}
         />
       </Route>
+      <Route
+        path="/admin"
+        element={
+          <ProtectedRoute>
+            <Dashboard />
+          </ProtectedRoute>
+        }
+      />
       <Route path="*" element={<Navigate to="/home" replace />} />
     </Routes>
   );

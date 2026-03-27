@@ -56,7 +56,6 @@ export const NavbarComponent = ({ user }: NavbarProps) => {
 
           {isMenuOpen && (
             <div className="dropdown-menu">
-              <Link to="/profile">Profile</Link>
               <button type="button" onClick={() => void logout()}>
                 Logout
               </button>
