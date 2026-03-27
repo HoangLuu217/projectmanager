@@ -298,7 +298,10 @@ export class ProjectService {
   }
 
   async getMembers(projectId: number) {
-    return this.projectMemberRepo.find({ where: { projectId: projectId } });
+    return this.projectMemberRepo.find({ 
+      where: { projectId: projectId },
+      relations: ['user']
+    });
   }
 
   // ------------------- PERMISSIONS -------------------

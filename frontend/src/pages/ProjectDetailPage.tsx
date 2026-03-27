@@ -1,16 +1,23 @@
+
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { projectService, type Project, type ProjectMember } from '../services/project.service';
+import { sprintService } from '../services/sprint.service';
+import { taskService } from '../services/task.service';
+import { permissionService } from '../services/permission.service';
 
 export const ProjectDetailPage = () => {
 	const navigate = useNavigate();
 	const { id } = useParams();
 	const projectId = Number(id);
+	const navigate = useNavigate();
+
 	const [project, setProject] = useState<Project | null>(null);
 	const [members, setMembers] = useState<ProjectMember[]>([]);
+	const [sprints, setSprints] = useState<any[]>([]);
 	const [loading, setLoading] = useState(true);
-	const [tokenLoading, setTokenLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
+	const [tokenLoading, setTokenLoading] = useState(false);
 	const [tokenMessage, setTokenMessage] = useState<string | null>(null);
 	const [tokenMessageType, setTokenMessageType] = useState<'success' | 'error'>('success');
 	const [tokenScopes, setTokenScopes] = useState('api');
@@ -47,9 +54,106 @@ export const ProjectDetailPage = () => {
 		return status.replace(/_/g, ' ');
 	};
 
+	// Sprint CRUD states
+	const [editingId, setEditingId] = useState<number | null>(null);
+	const [editData, setEditData] = useState<any>({});
+	const [statusFilter, setStatusFilter] = useState<'ALL' | 'PLANNING' | 'ACTIVE' | 'DONE'>('ALL');
+	const [searchTerm, setSearchTerm] = useState('');
+	const [toast, setToast] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
+	const [confirmDialog, setConfirmDialog] = useState<{ open: boolean; message: string; onConfirm: () => void } | null>(null);
+	const [permissions, setPermissions] = useState<string[]>([]);
+	const [loadingPermissions, setLoadingPermissions] = useState(true);
+	const [taskCountBySprint, setTaskCountBySprint] = useState<Record<number, number>>({}); 
+
+	const defaultSprintForm = {
+		name: '',
+		goal: '',
+		start_date: '',
+		end_date: '',
+	};
+	const [sprintForm, setSprintForm] = useState(defaultSprintForm);
+
+	const showToast = (message: string, type: 'success' | 'error' | 'info' = 'info') => {
+		setToast({ message, type });
+		window.setTimeout(() => setToast(null), 3000);
+	};
+
+	const showConfirm = (message: string, onConfirm: () => void) => {
+		setConfirmDialog({ open: true, message, onConfirm });
+	};
+
+	const filteredSprints = useMemo(() => {
+		let list = [...sprints];
+		if (statusFilter !== 'ALL') {
+			list = list.filter((s) => s.status === statusFilter);
+		}
+		if (searchTerm.trim()) {
+			const lower = searchTerm.trim().toLowerCase();
+			list = list.filter((s) =>
+				s.name.toLowerCase().includes(lower) ||
+				(s.goal || '').toLowerCase().includes(lower)
+			);
+		}
+		return list.sort((a, b) => new Date(a.start_date).getTime() - new Date(b.start_date).getTime());
+	}, [sprints, statusFilter, searchTerm]);
+
 	useEffect(() => {
 		void loadProject();
+		void loadSprints();
+		void loadPermissions();
 	}, [projectId]);
+
+	const loadPermissions = async () => {
+		try {
+			setLoadingPermissions(true);
+			const perms = await permissionService.getMyPermissions(projectId);
+			setPermissions(perms);
+		} catch (err) {
+			console.error('Failed to load permissions:', err);
+			setPermissions([]);
+		} finally {
+			setLoadingPermissions(false);
+		}
+	};
+
+	const loadSprints = async () => {
+		if (!Number.isFinite(projectId)) {
+			return;
+		}
+
+		try {
+			const sprintList = await sprintService.getByProject(projectId);
+			setSprints(sprintList.data || []);
+
+			// Load task counts per sprint
+			const counts = await Promise.all(
+				(sprintList.data || []).map(async (s: any) => {
+					try {
+						const tRes = await taskService.getBySprint(s.id);
+						const taskArray = Array.isArray(tRes) ? tRes : Array.isArray(tRes.data) ? tRes.data : [];
+						return { sprintId: s.id, count: taskArray.length, tasks: taskArray };
+					} catch (err) {
+						console.error(`Failed to load tasks for sprint ${s.id}:`, err);
+						return { sprintId: s.id, count: 0, tasks: [] };
+					}
+				})
+			);
+			
+			const countMap: Record<number, number> = {};
+			const sprintTasksMap: Record<number, any[]> = {};
+			
+			counts.forEach((item) => {
+				countMap[item.sprintId] = item.count;
+				sprintTasksMap[item.sprintId] = item.tasks;
+			});
+			
+			setTaskCountBySprint(countMap);
+			// Store sprint tasks for delete confirmation dialog
+			(window as any).sprintTasksMap = sprintTasksMap;
+		} catch (err: any) {
+			console.error('Failed to load sprints:', err);
+		}
+	};
 
 	const loadProject = async () => {
 		if (!Number.isFinite(projectId)) {
@@ -121,6 +225,7 @@ export const ProjectDetailPage = () => {
 		}
 	};
 
+<<<<<<< frontend/src/pages/ProjectDetailPage.tsx
 	const openModal = (modal: 'token' | 'repository' | 'edit' | 'delete') => {
 		if (!project) return;
 
@@ -147,6 +252,7 @@ export const ProjectDetailPage = () => {
 		}
 
 		try {
+<<<<<<< frontend/src/pages/ProjectDetailPage.tsx
 			setEditLoading(true);
 			setEditMessage(null);
 			const updated = await projectService.updateProject(projectId, {
@@ -172,6 +278,7 @@ export const ProjectDetailPage = () => {
 		}
 
 		try {
+<<<<<<< frontend/src/pages/ProjectDetailPage.tsx
 			setDeleteLoading(true);
 			setDeleteMessage(null);
 			await projectService.deleteProject(projectId);
@@ -398,6 +505,7 @@ export const ProjectDetailPage = () => {
 				</div>
 			) : null}
 
+<<<<<<< frontend/src/pages/ProjectDetailPage.tsx
 			<section className="project-detail-panel project-detail-members">
 				<div className="project-detail-panel__header">
 					<h2>Project members</h2>

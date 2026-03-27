@@ -265,7 +265,6 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
         </button>
         {isAvatarMenuOpen && (
           <div className="dropdown-menu">
-            <button type="button">Profile</button>
             <button type="button" onClick={() => void logout()}>
               Logout
             </button>
