@@ -20,6 +20,7 @@ import gitlabRoutes from './routes/gitlab.routes';
 import notificationRoutes from './routes/notification.routes';
 import { initNotificationSocket } from './socket/notification.socket';
 import { initTeamRealtimeSocket } from './socket/team-realtime.socket';
+import { User, UserRole } from './models/user.model';
 dotenv.config();
 
 const app = express();
@@ -84,6 +85,51 @@ app.get('/', (_, res) => res.status(200).json({ status: 'ok' }));
 AppDataSource.initialize()
   .then(() => {
     console.log('✅ Kết nối PostgreSQL thành công');
+
+    const seedAdmin = async () => {
+      const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+      if (!adminEmail) {
+        return;
+      }
+
+      const adminName = (process.env.ADMIN_NAME || adminEmail).trim();
+      const userRepo = AppDataSource.getRepository(User);
+      const existing = await userRepo.findOne({ where: { email: adminEmail } });
+
+      if (existing) {
+        let changed = false;
+        if (existing.role !== UserRole.ADMIN) {
+          existing.role = UserRole.ADMIN;
+          changed = true;
+        }
+        if (!existing.full_name || existing.full_name === existing.email) {
+          existing.full_name = adminName;
+          changed = true;
+        }
+        if (!existing.is_active) {
+          existing.is_active = true;
+          changed = true;
+        }
+
+        if (changed) {
+          await userRepo.save(existing);
+        }
+        return;
+      }
+
+      const created = userRepo.create({
+        email: adminEmail,
+        full_name: adminName,
+        avatar_url: null,
+        role: UserRole.ADMIN,
+        is_active: true,
+      });
+      await userRepo.save(created);
+    };
+
+    seedAdmin().catch((error) => {
+      console.error('❌ Seed admin thất bại:', error);
+    });
 
     const io = new Server(httpServer, {
       cors: {
