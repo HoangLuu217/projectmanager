@@ -341,10 +341,17 @@ export async function syncMergeRequests(projectId: number): Promise<number> {
 	const config = await getConfig(projectId);
 	const { data } = await axios.get(
 		`${gitlabApiBaseUrl}/projects/${config.repo_id}/merge_requests`,
-		{ headers: { 'PRIVATE-TOKEN': config.access_token } }
+		{
+			headers: { 'PRIVATE-TOKEN': config.access_token },
+			params: { state: 'all', per_page: 100 },
+		}
 	);
 
 	const repo = AppDataSource.getRepository(GitlabMergeRequest);
+
+	// Keep MR data as a fresh snapshot to avoid duplicate growth across repeated sync/webhook calls.
+	await repo.delete({ gitlab_config_id: config.id });
+
 	let saved = 0;
 	const statusMap: Record<string, MergeRequestStatus> = {
 		opened: MergeRequestStatus.OPEN,
@@ -368,10 +375,17 @@ export async function syncPipelines(projectId: number): Promise<number> {
 	const config = await getConfig(projectId);
 	const { data } = await axios.get(
 		`${gitlabApiBaseUrl}/projects/${config.repo_id}/pipelines`,
-		{ headers: { 'PRIVATE-TOKEN': config.access_token } }
+		{
+			headers: { 'PRIVATE-TOKEN': config.access_token },
+			params: { per_page: 100 },
+		}
 	);
 
 	const repo = AppDataSource.getRepository(GitlabPipeline);
+
+	// Keep pipeline data as a fresh snapshot to avoid duplicate growth across repeated sync/webhook calls.
+	await repo.delete({ gitlab_config_id: config.id });
+
 	let saved = 0;
 	const statusMap: Record<string, PipelineStatus> = {
 		success: PipelineStatus.SUCCESS,
@@ -388,6 +402,7 @@ export async function syncPipelines(projectId: number): Promise<number> {
 			status: statusMap[item.status],
 			coverage: item.coverage ? parseFloat(item.coverage) : null,
 			duration_seconds: item.duration ?? null,
+			ran_at: item.updated_at ? new Date(item.updated_at) : new Date(),
 		});
 		saved++;
 	}
