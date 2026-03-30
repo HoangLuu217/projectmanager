@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { projectService, type Project, type ProjectMember } from '../services/project.service';
 import { sprintService } from '../services/sprint.service';
@@ -10,7 +10,6 @@ export const ProjectDetailPage = () => {
 	const navigate = useNavigate();
 	const { id } = useParams();
 	const projectId = Number(id);
-	const navigate = useNavigate();
 
 	const [project, setProject] = useState<Project | null>(null);
 	const [members, setMembers] = useState<ProjectMember[]>([]);
@@ -225,7 +224,6 @@ export const ProjectDetailPage = () => {
 		}
 	};
 
-<<<<<<< frontend/src/pages/ProjectDetailPage.tsx
 	const openModal = (modal: 'token' | 'repository' | 'edit' | 'delete') => {
 		if (!project) return;
 
@@ -252,7 +250,6 @@ export const ProjectDetailPage = () => {
 		}
 
 		try {
-<<<<<<< frontend/src/pages/ProjectDetailPage.tsx
 			setEditLoading(true);
 			setEditMessage(null);
 			const updated = await projectService.updateProject(projectId, {
@@ -278,7 +275,6 @@ export const ProjectDetailPage = () => {
 		}
 
 		try {
-<<<<<<< frontend/src/pages/ProjectDetailPage.tsx
 			setDeleteLoading(true);
 			setDeleteMessage(null);
 			await projectService.deleteProject(projectId);
@@ -505,7 +501,6 @@ export const ProjectDetailPage = () => {
 				</div>
 			) : null}
 
-<<<<<<< frontend/src/pages/ProjectDetailPage.tsx
 			<section className="project-detail-panel project-detail-members">
 				<div className="project-detail-panel__header">
 					<h2>Project members</h2>
