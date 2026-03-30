@@ -8,18 +8,22 @@ stages:
 
 variables:
   NODE_ENV: production
+  NPM_CONFIG_CACHE: "$CI_PROJECT_DIR/.npm"
 
 .default_node_job:
   image: node:20
   tags:
     - docker
   cache:
-    key: "$CI_COMMIT_REF_SLUG"
+    key: "$CI_PROJECT_ID-$CI_COMMIT_REF_SLUG"
     paths:
-      - backend/node_modules/
-      - frontend/node_modules/
+      - .npm/
   before_script:
     - cd $CI_PROJECT_DIR
+    - npm config set fetch-retries 5
+    - npm config set fetch-retry-factor 2
+    - npm config set fetch-retry-mintimeout 10000
+    - npm config set fetch-retry-maxtimeout 120000
 
 lint:
   stage: lint
