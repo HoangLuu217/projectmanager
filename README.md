@@ -25,4 +25,4 @@ npm run dev        # http://localhost:5000
 cd frontend
 npm run dev        # http://localhost:3000
 tạo thêm merge-request test 
-thêm tiếp
+thêm tiếp để test MR
