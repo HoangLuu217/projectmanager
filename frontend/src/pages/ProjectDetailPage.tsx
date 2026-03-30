@@ -1,14 +1,15 @@
-import { useEffect, useState, useMemo } from 'react';
-import { Link, useParams, useNavigate } from 'react-router-dom';
+
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { projectService, type Project, type ProjectMember } from '../services/project.service';
 import { sprintService } from '../services/sprint.service';
 import { taskService } from '../services/task.service';
 import { permissionService } from '../services/permission.service';
 
 export const ProjectDetailPage = () => {
+	const navigate = useNavigate();
 	const { id } = useParams();
 	const projectId = Number(id);
-	const navigate = useNavigate();
 
 	const [project, setProject] = useState<Project | null>(null);
 	const [members, setMembers] = useState<ProjectMember[]>([]);
@@ -17,6 +18,40 @@ export const ProjectDetailPage = () => {
 	const [error, setError] = useState<string | null>(null);
 	const [tokenLoading, setTokenLoading] = useState(false);
 	const [tokenMessage, setTokenMessage] = useState<string | null>(null);
+	const [tokenMessageType, setTokenMessageType] = useState<'success' | 'error'>('success');
+	const [tokenScopes, setTokenScopes] = useState('api');
+	const [tokenAccessLevel, setTokenAccessLevel] = useState('40');
+	const [tokenExpiresDays, setTokenExpiresDays] = useState('90');
+	const [activeModal, setActiveModal] = useState<'token' | 'repository' | 'edit' | 'delete' | null>(null);
+	const [editName, setEditName] = useState('');
+	const [editDescription, setEditDescription] = useState('');
+	const [editStatus, setEditStatus] = useState<'planning' | 'active' | 'on_hold' | 'completed' | 'cancelled'>('planning');
+	const [editMessage, setEditMessage] = useState<string | null>(null);
+	const [editLoading, setEditLoading] = useState(false);
+	const [deleteConfirmText, setDeleteConfirmText] = useState('');
+	const [deleteMessage, setDeleteMessage] = useState<string | null>(null);
+	const [deleteLoading, setDeleteLoading] = useState(false);
+	const statusClassName = (status?: string) => {
+		switch (status) {
+			case 'active':
+				return 'is-active';
+			case 'planning':
+				return 'is-planning';
+			case 'on_hold':
+				return 'is-on-hold';
+			case 'completed':
+				return 'is-completed';
+			case 'cancelled':
+				return 'is-cancelled';
+			default:
+				return 'is-planning';
+		}
+	};
+
+	const statusLabel = (status?: string) => {
+		if (!status) return 'n/a';
+		return status.replace(/_/g, ' ');
+	};
 
 	// Sprint CRUD states
 	const [editingId, setEditingId] = useState<number | null>(null);
@@ -149,168 +184,106 @@ export const ProjectDetailPage = () => {
 		try {
 			setTokenLoading(true);
 			setTokenMessage(null);
-			const result = await projectService.rotateGitlabAccessToken(projectId, {});
-			const expiresAtText = result.expiresAt ? new Date(result.expiresAt).toLocaleDateString() : 'no expiry';
-			setTokenMessage(`Token rotated successfully. Expires: ${expiresAtText}`);
+			setTokenMessageType('success');
+
+			const parsedScopes = tokenScopes
+				.split(',')
+				.map((scope) => scope.trim())
+				.filter(Boolean);
+
+			const parsedAccessLevel = Number(tokenAccessLevel);
+			if (!Number.isFinite(parsedAccessLevel)) {
+				setTokenMessageType('error');
+				setTokenMessage('Access level must be a valid number.');
+				return;
+			}
+
+			const expiresInput = tokenExpiresDays.trim();
+			const parsedExpiresDays = expiresInput === '' ? null : Number(expiresInput);
+			if (parsedExpiresDays !== null && (!Number.isFinite(parsedExpiresDays) || parsedExpiresDays < 0)) {
+				setTokenMessageType('error');
+				setTokenMessage('Expires days must be empty or a number >= 0.');
+				return;
+			}
+
+			const result = await projectService.rotateGitlabAccessToken(projectId, {
+				scopes: parsedScopes.length > 0 ? parsedScopes : undefined,
+				access_level: parsedAccessLevel,
+				expires_days: parsedExpiresDays,
+			});
+
+			const expiresAtText = result.token_expires_at ? new Date(result.token_expires_at).toLocaleDateString() : 'no expiry';
+			setTokenMessageType('success');
+			setTokenMessage(`${result.message}. Expires: ${expiresAtText}`);
 		} catch (err: any) {
 			const message = err?.response?.data?.error || 'Failed to rotate GitLab access token.';
+			setTokenMessageType('error');
 			setTokenMessage(message);
 		} finally {
 			setTokenLoading(false);
 		}
 	};
 
-	// ================= SPRINT CRUD =================
-	const validateSprintForm = () => {
-		if (!sprintForm.name.trim()) return 'Name is required';
-		if (!sprintForm.start_date || !sprintForm.end_date) return 'Start & End date required';
+	const openModal = (modal: 'token' | 'repository' | 'edit' | 'delete') => {
+		if (!project) return;
 
-		const start = new Date(sprintForm.start_date).getTime();
-		const end = new Date(sprintForm.end_date).getTime();
-		if (end <= start) return 'End date must be strictly after start date';
-
-		if (sprintForm.name.trim().length > 255) return 'Name is too long';
-
-		return null;
-	};
-
-	const resetSprintForm = () => setSprintForm(defaultSprintForm);
-
-	const handleCreateSprint = async () => {
-		if (!permissionService.canCreateSprint(permissions)) {
-			showToast('Bạn không có quyền tạo sprint', 'error');
-			return;
+		if (modal === 'edit') {
+			setEditName(project.name ?? '');
+			setEditDescription(project.description ?? '');
+			setEditStatus((project.status as typeof editStatus) ?? 'planning');
+			setEditMessage(null);
 		}
 
-		const error = validateSprintForm();
-		if (error) {
-			showToast(error, 'error');
+		if (modal === 'delete') {
+			setDeleteConfirmText('');
+			setDeleteMessage(null);
+		}
+
+		setActiveModal(modal);
+	};
+
+	const handleUpdateProject = async () => {
+		if (!project) return;
+		if (!editName.trim()) {
+			setEditMessage('Project name is required.');
 			return;
 		}
 
 		try {
-			await sprintService.create({
-				name: sprintForm.name.trim(),
-				goal: sprintForm.goal.trim(),
-				start_date: sprintForm.start_date,
-				end_date: sprintForm.end_date,
-				project_id: projectId,
-				status: 'PLANNING',
+			setEditLoading(true);
+			setEditMessage(null);
+			const updated = await projectService.updateProject(projectId, {
+				name: editName.trim(),
+				description: editDescription.trim(),
+				status: editStatus,
 			});
-
-			resetSprintForm();
-			await loadSprints();
-			showToast('Sprint created', 'success');
+			setProject(updated);
+			setActiveModal(null);
 		} catch (err: any) {
-			const backendMsg = err?.response?.data?.message || err?.response?.data?.error || 'Create failed';
-			showToast(`Create sprint failed: ${backendMsg}`, 'error');
+			const message = err?.response?.data?.error || 'Failed to update project.';
+			setEditMessage(message);
+		} finally {
+			setEditLoading(false);
 		}
 	};
 
-	const handleStartSprint = async (id: number) => {
-		if (!permissionService.canUpdateSprint(permissions)) {
-			showToast('Bạn không có quyền cập nhật sprint', 'error');
+	const handleDeleteProject = async () => {
+		if (!project) return;
+		if (deleteConfirmText.trim() !== project.name.trim()) {
+			setDeleteMessage('Please type the exact project name to confirm deletion.');
 			return;
 		}
 
 		try {
-			await sprintService.start(id);
-			await loadSprints();
-			showToast('Sprint started', 'success');
+			setDeleteLoading(true);
+			setDeleteMessage(null);
+			await projectService.deleteProject(projectId);
+			navigate('/my-projects');
 		} catch (err: any) {
-			showToast('Unable to start sprint.', 'error');
-		}
-	};
-
-	const handleCompleteSprint = async (id: number) => {
-		if (!permissionService.canUpdateSprint(permissions)) {
-			showToast('Bạn không có quyền cập nhật sprint', 'error');
-			return;
-		}
-
-		try {
-			await sprintService.complete(id);
-			await loadSprints();
-			showToast('Sprint completed', 'success');
-		} catch (err: any) {
-			showToast('Unable to complete sprint.', 'error');
-		}
-	};
-
-	const startEditingSprint = (sprint: any) => {
-		if (!permissionService.canUpdateSprint(permissions)) {
-			showToast('Bạn không có quyền cập nhật sprint', 'error');
-			return;
-		}
-		setEditingId(sprint.id);
-		setEditData({ ...sprint, originalStatus: sprint.status });
-	};
-
-	const cancelEditingSprint = () => {
-		setEditingId(null);
-		setEditData({});
-	};
-
-	const handleSaveSprint = async (id: number) => {
-		if (!editData.name?.trim()) {
-			showToast('Name is required', 'error');
-			return;
-		}
-
-		const start = new Date(editData.start_date).getTime();
-		const end = new Date(editData.end_date).getTime();
-		if (end <= start) {
-			showToast('End date must be strictly after start date', 'error');
-			return;
-		}
-
-		try {
-			await sprintService.update(id, {
-				name: editData.name.trim(),
-				goal: editData.goal,
-				start_date: editData.start_date,
-				end_date: editData.end_date,
-				status: editData.status,
-			});
-
-			cancelEditingSprint();
-			await loadSprints();
-			showToast('Sprint updated', 'success');
-		} catch (err: any) {
-			showToast('Update failed', 'error');
-		}
-	};
-
-	const handleDeleteSprint = async (id: number) => {
-		try {
-			const sprint = sprints.find((s) => s.id === id);
-			if (!sprint) return;
-			
-			// Get tasks from the stored map
-			const sprintTasksMap = (window as any).sprintTasksMap || {};
-			const tasks = sprintTasksMap[id] || [];
-			
-			const taskList = tasks.length > 0 
-				? `\n\nTasks in this sprint (${tasks.length}):\n${tasks.map((t: any) => `  • ${t.title}`).join('\n')}`
-				: '\n\nNo tasks in this sprint.';
-			
-			showConfirm(`Delete sprint "${sprint.name}"?${taskList}`, async () => {
-				try {
-					if (!permissionService.canUpdateSprint(permissions)) {
-						showToast('Bạn không có quyền xóa sprint', 'error');
-						return;
-					}
-					await sprintService.delete(id);
-					await loadSprints();
-					showToast('Sprint deleted', 'success');
-				} catch (err: any) {
-					showToast('Delete failed', 'error');
-				} finally {
-					setConfirmDialog(null);
-				}
-			});
-		} catch (err) {
-			showToast('Failed to fetch sprint tasks', 'error');
+			const message = err?.response?.data?.error || 'Failed to delete project.';
+			setDeleteMessage(message);
+		} finally {
+			setDeleteLoading(false);
 		}
 	};
 
@@ -333,349 +306,227 @@ export const ProjectDetailPage = () => {
 		);
 	}
 
+	const isGitlabLinked = Boolean(project.gitlabProjectId || project.gitlabProjectUrl);
+	const creatorLabel = `U-${project.created_by}`;
+	const modalTitle =
+		activeModal === 'token'
+			? 'Project Access Token'
+			: activeModal === 'repository'
+				? 'Repository'
+				: activeModal === 'edit'
+					? 'Edit Project'
+					: 'Delete Project';
+
 	return (
-		<section className="dashboard-section">
-			<div className="section-header project-detail-header">
-				<div>
-					<h2>{project.name}</h2>
-					<p>{project.description || 'No description available.'}</p>
-				</div>
-				<div className="project-actions">
-					<Link className="btn btn-secondary" to={`/projects/${projectId}/gitlab`}>
-						DevOps & Security
-					</Link>
-					<Link className="btn btn-secondary" to={`/projects/${projectId}/teams`}>
-						View Teams
-					</Link>
-					<button type="button" className="btn btn-primary" onClick={() => void handleRotateToken()} disabled={tokenLoading}>
-						{tokenLoading ? 'Rotating token...' : 'Rotate GitLab Token'}
-					</button>
-				</div>
-			</div>
-
-			{tokenMessage ? (
-				<div className="project-info-card">
-					<p>{tokenMessage}</p>
-				</div>
-			) : null}
-
-			<div className="project-info-grid">
-				<article className="project-info-card">
-					<p className="label">Status</p>
-					<strong>{project.status ?? 'n/a'}</strong>
-				</article>
-				<article className="project-info-card">
-					<p className="label">GitLab Project</p>
-					{project.gitlabProjectUrl ? (
-						<a href={project.gitlabProjectUrl} target="_blank" rel="noreferrer">
-							Open repository
-						</a>
-					) : (
-						<strong>Not linked</strong>
-					)}
-				</article>
-			</div>
-
-			<section className="dashboard-section">
-				<div className="section-header">
-					<div>
-						<h2>Sprints</h2>
-						<p>Manage all sprints of your project</p>
-					</div>
-				</div>
-
-				{/* TOAST */}
-				{toast && (
-					<div className={`app-toast app-toast--${toast.type}`}>
-						{toast.message}
-					</div>
-				)}
-
-				{/* CONFIRM DIALOG */}
-				{confirmDialog?.open && (
-					<div className="modal-overlay" onClick={() => setConfirmDialog(null)}>
-						<div className="notification-modal" onClick={(e) => e.stopPropagation()}>
-							<div style={{ padding: '20px', textAlign: 'center', minWidth: '300px' }}>
-								<p style={{ marginBottom: '16px' }}>{confirmDialog.message}</p>
-								<div style={{ display: 'flex', gap: '10px', justifyContent: 'center' }}>
-									<button
-										className="btn btn-secondary"
-										onClick={() => setConfirmDialog(null)}
-									>
-										Cancel
+		<section className="project-detail-shell">
+			<header className="project-detail-hero">
+				<div className="project-detail-hero__content">
+					<div className="project-detail-hero__title-row">
+						<div className="project-detail-hero__title">
+							<p className="project-detail-hero__eyebrow">Project workspace</p>
+							<h1>{project.name}</h1>
+						</div>
+						<div className="project-detail-hero__actions">
+							<Link className="btn btn-primary" to={`/projects/${projectId}/sprints`}>
+								Plan sprint
+							</Link>
+							<Link className="btn btn-secondary" to={`/projects/${projectId}/teams`}>
+								Manage teams
+							</Link>
+							<Link className="btn btn-secondary" to={`/projects/${projectId}/gitlab`}>
+								Open GitLab hub
+							</Link>
+							<div className="project-settings-menu">
+								<button type="button" className="btn btn-secondary">
+									Settings
+								</button>
+								<div className="project-settings-dropdown project-settings-dropdown--hover">
+									<button type="button" className="project-settings-option" onClick={() => openModal('token')}>
+										Project Access Token
 									</button>
-									<button
-										className="btn btn-primary"
-										onClick={() => confirmDialog.onConfirm()}
-									>
-										Confirm
+									<button type="button" className="project-settings-option" onClick={() => openModal('repository')}>
+										Repository
+									</button>
+									<button type="button" className="project-settings-option" onClick={() => openModal('edit')}>
+										Edit project
+									</button>
+									<button type="button" className="project-settings-option danger" onClick={() => openModal('delete')}>
+										Delete project
 									</button>
 								</div>
 							</div>
 						</div>
 					</div>
-				)}
-
-				{/* CREATE FORM */}
-				<div className="table-shell" style={{ padding: 16 }}>
-					<div className="form-actions" style={{ flexWrap: 'wrap', gap: '10px' }}>
-						<input
-							className="input-field"
-							placeholder="Sprint name"
-							maxLength={255}
-							value={sprintForm.name}
-							onChange={(e) => setSprintForm({ ...sprintForm, name: e.target.value })}
-						/>
-						<input
-							className="input-field"
-							placeholder="Goal"
-							maxLength={255}
-							value={sprintForm.goal}
-							onChange={(e) => setSprintForm({ ...sprintForm, goal: e.target.value })}
-						/>
-						<input
-							type="date"
-							className="input-field"
-							value={sprintForm.start_date}
-							onChange={(e) => setSprintForm({ ...sprintForm, start_date: e.target.value })}
-						/>
-						<input
-							type="date"
-							className="input-field"
-							min={sprintForm.start_date}
-							value={sprintForm.end_date}
-							onChange={(e) => setSprintForm({ ...sprintForm, end_date: e.target.value })}
-						/>
-						<button
-							onClick={handleCreateSprint}
-							className="btn btn-primary"
-							disabled={!permissionService.canCreateSprint(permissions) || loadingPermissions}
-							title={!permissionService.canCreateSprint(permissions) ? 'Bạn không có quyền tạo sprint' : 'Tạo sprint mới'}
-						>
-							+ Add Sprint
-						</button>
+					<p className="project-detail-hero__description">{project.description || 'No description available for this project yet.'}</p>
+					<div className="project-detail-hero__chips">
+						<span className={`project-status-badge ${statusClassName(project.status)}`}>{statusLabel(project.status)}</span>
+						<span className={`project-signal ${isGitlabLinked ? 'is-linked' : ''}`}>
+							{isGitlabLinked ? 'GitLab linked' : 'GitLab not linked'}
+						</span>
+						<span className="project-detail-chip">Project ID #{project.id}</span>
+						<span className="project-detail-chip">Owner {creatorLabel}</span>
 					</div>
 				</div>
+			</header>
 
-				{/* FILTER PANEL */}
-				<div className="table-shell" style={{ padding: '12px 16px', marginTop: 16 }}>
-					<div className="form-actions" style={{ alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
-						<div>
-							<label style={{ marginRight: 8 }}>Status</label>
-							<select
-								value={statusFilter}
-								onChange={(e) => setStatusFilter(e.target.value as any)}
-								className="input-field"
-								style={{ width: 160 }}
-							>
-								<option value="ALL">All</option>
-								<option value="PLANNING">Planning</option>
-								<option value="ACTIVE">Active</option>
-								<option value="DONE">Done</option>
-							</select>
+			{activeModal ? (
+				<div className="modal-overlay" onClick={() => setActiveModal(null)}>
+					<div className="project-setting-modal" onClick={(event) => event.stopPropagation()}>
+						<div className="project-setting-modal__header">
+							<h2>{modalTitle}</h2>
+							<button type="button" className="icon-button project-setting-modal__close" onClick={() => setActiveModal(null)}>
+								<i className="bi bi-x-lg" aria-hidden="true" />
+							</button>
 						</div>
-						<div>
-							<input
-								className="input-field"
-								style={{ width: 260 }}
-								placeholder="Search sprint name or goal"
-								value={searchTerm}
-								onChange={(e) => setSearchTerm(e.target.value)}
-							/>
-						</div>
-						<div>
-							<span className="muted">{filteredSprints.length} sprints found</span>
-						</div>
-					</div>
-				</div>
 
-				{/* SPRINTS TABLE */}
-				<div className="table-shell" style={{ maxHeight: '520px', overflowY: 'auto' }}>
-					<div className="table-header">
-						<div>Name</div>
-						<div>Tasks</div>
-						<div>Goal</div>
-						<div>Start</div>
-						<div>End</div>
-						<div>Status</div>
-						<div>Actions</div>
-					</div>
+						{activeModal === 'token' ? (
+							<>
+								<p className="muted">Generate or rotate GitLab token for automation pipelines and integrations.</p>
+								{tokenMessage ? (
+									<div className={`project-detail-inline-message ${tokenMessageType === 'error' ? 'project-detail-inline-message--danger' : ''}`}>
+										{tokenMessage}
+									</div>
+								) : null}
 
-					{filteredSprints.map((s) => (
-						<div key={s.id} className="table-row">
-							{/* NAME - with underline on hover/edit */}
-							<div
-								className="cursor-pointer"
-								onDoubleClick={() => navigate(`/sprint/${s.id}/tasks`)}
-								title="Double click to open tasks"
-								style={{
-									textDecoration: editingId === s.id ? '' : 'none',
-									cursor: editingId === s.id ? 'text' : 'pointer',
-									borderBottom: editingId !== s.id ? '1px solid transparent' : 'none',
-									paddingBottom: editingId !== s.id ? '4px' : '0px',
-									transition: 'all 0.2s ease',
-								}}
-							>
-								{editingId === s.id ? (
-									<input
-										className="input-field"
-										value={editData.name}
-										onChange={(e) => setEditData({ ...editData, name: e.target.value })}
-										autoFocus
-									/>
-								) : (
-									<span style={{ display: 'inline-block', borderBottom: '1px solid transparent', paddingBottom: '4px' }}>
-										{s.name}
+								<div className="token-options-form token-options-form--modern">
+									<label className="form-field">
+										<span>Scopes (comma separated)</span>
+										<input
+											type="text"
+											value={tokenScopes}
+											onChange={(event) => setTokenScopes(event.target.value)}
+											placeholder="api, read_repository"
+										/>
+									</label>
+
+									<label className="form-field">
+										<span>Access level</span>
+										<select value={tokenAccessLevel} onChange={(event) => setTokenAccessLevel(event.target.value)}>
+											<option value="10">Guest (10)</option>
+											<option value="20">Reporter (20)</option>
+											<option value="30">Developer (30)</option>
+											<option value="40">Maintainer (40)</option>
+											<option value="50">Owner (50)</option>
+										</select>
+									</label>
+
+									<label className="form-field">
+										<span>Expires in days (empty for no expiry)</span>
+										<input
+											type="number"
+											min={0}
+											value={tokenExpiresDays}
+											onChange={(event) => setTokenExpiresDays(event.target.value)}
+											placeholder="90"
+										/>
+									</label>
+
+									<div className="project-detail-token-actions">
+										<button type="button" className="btn btn-primary" onClick={() => void handleRotateToken()} disabled={tokenLoading}>
+											{tokenLoading ? 'Creating token...' : 'Create Project Access Token'}
+										</button>
+									</div>
+								</div>
+							</>
+						) : activeModal === 'repository' ? (
+							<div className="project-setting-modal__content">
+								<p className="muted">Track source code integration and open repository quickly.</p>
+								<div className="project-detail-repo-status">
+									<span className={`project-signal ${isGitlabLinked ? 'is-linked' : ''}`}>
+										{isGitlabLinked ? 'Connected to GitLab' : 'No GitLab repository linked'}
 									</span>
-								)}
-							</div>
-
-							{/* TASKS COUNT */}
-							<div>{taskCountBySprint[s.id] ?? 0}</div>
-
-							{/* GOAL */}
-							<div>
-								{editingId === s.id ? (
-									<input
-										className="input-field"
-										value={editData.goal}
-										onChange={(e) => setEditData({ ...editData, goal: e.target.value })}
-									/>
+								</div>
+								{project.gitlabProjectUrl ? (
+									<a className="btn btn-secondary" href={project.gitlabProjectUrl} target="_blank" rel="noreferrer">
+										Open repository
+									</a>
 								) : (
-									s.goal || '-'
+									<p className="muted">Link this project with GitLab to enable CI, merge request checks, and security insights.</p>
 								)}
 							</div>
-
-							{/* START DATE */}
-							<div>
-								{editingId === s.id ? (
-									<input
-										type="date"
-										className="input-field"
-										value={editData.start_date}
-										onChange={(e) => setEditData({ ...editData, start_date: e.target.value })}
-									/>
-								) : (
-									s.start_date
-								)}
+						) : activeModal === 'edit' ? (
+							<div className="project-setting-modal__content">
+								<p className="muted">Update project information and status.</p>
+								{editMessage ? <div className="project-detail-inline-message">{editMessage}</div> : null}
+								<div className="token-options-form token-options-form--modern">
+									<label className="form-field">
+										<span>Project name</span>
+										<input type="text" value={editName} onChange={(event) => setEditName(event.target.value)} placeholder="Project name" />
+									</label>
+									<label className="form-field">
+										<span>Status</span>
+										<select value={editStatus} onChange={(event) => setEditStatus(event.target.value as typeof editStatus)}>
+											<option value="planning">Planning</option>
+											<option value="active">Active</option>
+											<option value="on_hold">On hold</option>
+											<option value="completed">Completed</option>
+											<option value="cancelled">Cancelled</option>
+										</select>
+									</label>
+									<label className="form-field">
+										<span>Description</span>
+										<textarea value={editDescription} onChange={(event) => setEditDescription(event.target.value)} rows={4} placeholder="Project description" />
+									</label>
+									<div className="project-detail-token-actions">
+										<button type="button" className="btn btn-primary" onClick={() => void handleUpdateProject()} disabled={editLoading}>
+											{editLoading ? 'Saving...' : 'Save changes'}
+										</button>
+									</div>
+								</div>
 							</div>
-
-							{/* END DATE */}
-							<div>
-								{editingId === s.id ? (
-									<input
-										type="date"
-										className="input-field"
-										min={editData.start_date}
-										value={editData.end_date}
-										onChange={(e) => setEditData({ ...editData, end_date: e.target.value })}
-									/>
-								) : (
-									s.end_date
-								)}
-							</div>
-
-							{/* STATUS */}
-							<div>
-						{editingId === s.id ? (
-							<select
-								className="input-field"
-								value={editData.status || s.status}
-								onChange={(e) => setEditData({ ...editData, status: e.target.value })}
-								style={{ width: '100%' }}
-							>
-								<option value="PLANNING">Planning</option>
-								<option value="ACTIVE">Active</option>
-								<option value="COMPLETED">Completed</option>
-							</select>
 						) : (
-							<span className="status-pill">{s.status}</span>
+							<div className="project-setting-modal__content">
+								<p className="muted">This action cannot be undone. Type project name to confirm.</p>
+								{deleteMessage ? <div className="project-detail-inline-message project-detail-inline-message--danger">{deleteMessage}</div> : null}
+								<label className="form-field">
+									<span>Type: {project.name}</span>
+									<input
+										type="text"
+										value={deleteConfirmText}
+										onChange={(event) => setDeleteConfirmText(event.target.value)}
+										placeholder="Enter project name"
+									/>
+								</label>
+								<div className="project-detail-token-actions">
+									<button type="button" className="btn btn-secondary" onClick={() => setActiveModal(null)} disabled={deleteLoading}>
+										Cancel
+									</button>
+									<button type="button" className="btn btn-danger" onClick={() => void handleDeleteProject()} disabled={deleteLoading}>
+										{deleteLoading ? 'Deleting...' : 'Delete project'}
+									</button>
+								</div>
+							</div>
 						)}
-							</div>
-							{/* ACTIONS */}
-							<div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-								{editingId === s.id ? (
-									<>
-										<button
-											onClick={() => handleSaveSprint(s.id)}
-											className="btn btn-secondary"
-											style={{ padding: '6px 12px', fontSize: '12px' }}
-										>
-											Save
-										</button>
-										<button
-											onClick={cancelEditingSprint}
-											className="btn btn-secondary"
-											style={{ padding: '6px 12px', fontSize: '12px' }}
-										>
-											Cancel
-										</button>
-									</>
-								) : (
-									<>
-										<button
-											onClick={() => startEditingSprint(s)}
-											className="btn btn-secondary"
-											style={{ padding: '6px 12px', fontSize: '12px' }}
-											disabled={!permissionService.canUpdateSprint(permissions)}
-										>
-											Edit
-										</button>
-										{s.status === 'PLANNING' && (
-											<button
-												onClick={() => handleStartSprint(s.id)}
-												className="btn btn-primary"
-												style={{ padding: '6px 12px', fontSize: '12px' }}
-												disabled={!permissionService.canUpdateSprint(permissions)}
-											>
-												Start
-											</button>
-										)}
-										{s.status === 'ACTIVE' && (
-											<button
-												onClick={() => handleCompleteSprint(s.id)}
-												className="btn btn-primary"
-												style={{ padding: '6px 12px', fontSize: '12px' }}
-												disabled={!permissionService.canUpdateSprint(permissions)}
-											>
-												Complete
-											</button>
-										)}
-										<button
-											onClick={() => handleDeleteSprint(s.id)}
-											className="btn btn-secondary"
-											style={{ padding: '6px 12px', fontSize: '12px' }}
-											disabled={!permissionService.canUpdateSprint(permissions)}
-										>
-											Delete
-										</button>
-									</>
-								)}
-							</div>
-						</div>
-					))}
+					</div>
 				</div>
-			</section>
+			) : null}
 
-			<section className="dashboard-section">
-				<div className="section-header">
-					<h2>Members</h2>
-					<p>{members.length} people in this project</p>
+			<section className="project-detail-panel project-detail-members">
+				<div className="project-detail-panel__header">
+					<h2>Project members</h2>
+					<p>{members.length} people currently assigned to this project.</p>
 				</div>
+
 				{members.length === 0 ? (
 					<div className="empty-card">
 						<p>No members found.</p>
 					</div>
 				) : (
-					<div className="table-shell">
-						<div className="table-header table-header-members">
-							<span>User ID</span>
+					<div className="project-member-list">
+						<div className="project-member-list__header">
+							<span>Member</span>
 							<span>Role</span>
-							<span>Joined At</span>
+							<span>Joined</span>
 						</div>
 						{members.map((member) => (
-							<div className="table-row table-row-members" key={member.id}>
-								<span>{member.userId}</span>
+							<div className="project-member-row" key={member.id}>
+								<div className="project-member-cell project-member-cell--identity">
+									<span className="project-member-avatar">{String(member.userId).slice(-2)}</span>
+									<div>
+										<strong>User {member.userId}</strong>
+										<p>ID #{member.userId}</p>
+									</div>
+								</div>
 								<span className="role-pill">{member.role}</span>
 								<span>{new Date(member.joinedAt).toLocaleString()}</span>
 							</div>
