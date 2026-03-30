@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useParams } from 'react-router-dom';
+	import { useParams, useLocation, useNavigate } from 'react-router-dom';
 import { projectService, type Project } from '../services/project.service';
 import {
 	gitlabService,
@@ -27,8 +27,8 @@ const severityOrder: Record<VulnerabilitySeverity, number> = {
 
 export default function GitlabPage() {
 	const { projectId: projectIdParam } = useParams();
-	const projectId = Number(projectIdParam);
-	const forcedDevProjectId = 14;
+	const projectId = Number(projectIdParam);		const navigate = useNavigate();
+		const location = useLocation();	const forcedDevProjectId = 14;
 
 	const [project, setProject] = useState<Project | null>(null);
 	const [myPermissions, setMyPermissions] = useState<string[]>([]);
@@ -261,6 +261,9 @@ export default function GitlabPage() {
 					) : null}
 				</div>
 				<div className="gitlab-actions">
+					<button type="button" className="btn btn-info" onClick={() => navigate(`/projects/${effectiveProjectId}/gitlab/issues`)} title="Xem danh sach GitLab Issues">
+						📋 Issues
+					</button>
 					<button type="button" className="btn btn-secondary" onClick={() => void loadGitlabData(effectiveProjectId)} disabled={loadingData || syncing}>
 						Refresh
 					</button>

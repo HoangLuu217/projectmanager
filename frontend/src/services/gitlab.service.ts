@@ -41,6 +41,24 @@ export type GitlabPipeline = {
   ran_at: string;
 };
 
+export type GitlabIssue = {
+  id: number;
+  gitlab_config_id: number;
+  gitlab_issue_id: number;
+  title: string;
+  description: string | null;
+  status: 'OPENED' | 'CLOSED' | 'REOPENED';
+  priority: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
+  assignee_id: number | null;
+  author_id: number | null;
+  task_id: number | null;
+  labels: string[] | null;
+  created_at: string;
+  updated_at: string;
+  closed_at: string | null;
+  gitlab_web_url: string | null;
+};
+
 export type VulnerabilityStatus = 'OPEN' | 'IN_PROGRESS' | 'FIXED' | 'VERIFIED';
 export type VulnerabilitySeverity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
 
@@ -91,6 +109,46 @@ class GitlabService {
 
   async getPipelines(projectId: number): Promise<GitlabPipeline[]> {
     const response = await api.get<GitlabPipeline[]>(`/gitlab/${projectId}/pipelines`);
+    return response.data;
+  }
+
+  async syncIssues(projectId: number): Promise<SyncResponse> {
+    const response = await api.post<SyncResponse>(`/gitlab/sync/${projectId}/issues`);
+    return response.data;
+  }
+
+  async syncIssuesMock(projectId: number): Promise<SyncResponse> {
+    const response = await api.post<SyncResponse>(`/gitlab/sync-issues-mock/${projectId}`);
+    return response.data;
+  }
+
+  async getIssues(projectId: number): Promise<GitlabIssue[]> {
+    const response = await api.get<GitlabIssue[]>(`/gitlab/${projectId}/issues`);
+    return response.data;
+  }
+
+  async getIssue(projectId: number, issueId: number): Promise<GitlabIssue> {
+    const response = await api.get<GitlabIssue>(`/gitlab/${projectId}/issues/${issueId}`);
+    return response.data;
+  }
+
+  async createIssue(projectId: number, data: { title: string; description?: string; labels?: string[] }): Promise<GitlabIssue> {
+    const response = await api.post<GitlabIssue>(`/gitlab/${projectId}/issues`, data);
+    return response.data;
+  }
+
+  async updateIssue(projectId: number, issueId: number, data: { title?: string; description?: string; labels?: string[] }): Promise<GitlabIssue> {
+    const response = await api.put<GitlabIssue>(`/gitlab/${projectId}/issues/${issueId}`, data);
+    return response.data;
+  }
+
+  async closeIssue(projectId: number, issueId: number): Promise<GitlabIssue> {
+    const response = await api.post<GitlabIssue>(`/gitlab/${projectId}/issues/${issueId}/close`);
+    return response.data;
+  }
+
+  async reopenIssue(projectId: number, issueId: number): Promise<GitlabIssue> {
+    const response = await api.post<GitlabIssue>(`/gitlab/${projectId}/issues/${issueId}/reopen`);
     return response.data;
   }
 

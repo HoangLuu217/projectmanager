@@ -4,6 +4,8 @@ import { GitlabCommit } from '../models/gitlab-commit.model';
 import { GitlabConfig } from '../models/gitlab-config.model';
 import { GitlabMergeRequest, MergeRequestStatus } from '../models/gitlab-merge-request.model';
 import { GitlabPipeline, PipelineStatus } from '../models/gitlab-pipeline.model';
+import { GitlabIssue, IssueStatus, IssuePriority } from '../models/gitlab-issue.model';
+import { Project } from '../models/project.model';
 import { ProjectRole } from '../models/project-member.model';
 import { ProjectActivity } from '../models/project-activity.model';
 import { AuthProvider, UserProvider } from '../models/user-provider.model';
@@ -497,6 +499,283 @@ export async function getProjectEvents(projectId: number) {
     where: { project_id: projectId, source: "GITLAB" as any },
     order: { gitlab_created_at: "DESC" as any, created_at: "DESC" },
   });
+}
+
+export async function syncIssues(projectId: number): Promise<number> {
+	const configRepo = AppDataSource.getRepository(GitlabConfig);
+	const config = await configRepo.findOneBy({ project_id: projectId });
+
+	if (!config) {
+		// Không có config - không thể sync từ GitLab
+		// Trả về 0 thay vì throw error
+		console.warn(`No GitLab config for project ${projectId}, skipping sync`);
+		return 0;
+	}
+
+	try {
+		const { data } = await axios.get(
+			`${gitlabApiBaseUrl}/projects/${config.repo_id}/issues?state=all&per_page=100`,
+			{ headers: { 'PRIVATE-TOKEN': config.access_token } }
+		);
+
+		const repo = AppDataSource.getRepository(GitlabIssue);
+		let saved = 0;
+		
+		const statusMap: Record<string, IssueStatus> = {
+			opened: IssueStatus.OPENED,
+			closed: IssueStatus.CLOSED,
+			reopened: IssueStatus.REOPENED,
+		};
+
+		for (const item of data) {
+			const exists = await repo.findOneBy({ 
+				gitlab_config_id: config.id,
+				gitlab_issue_id: item.iid 
+			});
+			
+			if (exists) {
+				// Update existing issue
+				exists.title = item.title;
+				exists.description = item.description ?? null;
+				exists.status = statusMap[item.state] ?? IssueStatus.OPENED;
+				exists.priority = determinePriority(item.labels ?? []);
+				exists.labels = item.labels ?? null;
+				exists.gitlab_web_url = item.web_url ?? null;
+				exists.closed_at = item.closed_at ? new Date(item.closed_at) : null;
+				await repo.save(exists);
+			} else {
+				// Create new issue
+				await repo.save({
+					gitlab_config_id: config.id,
+					gitlab_issue_id: item.iid,
+					title: item.title,
+					description: item.description ?? null,
+					status: statusMap[item.state] ?? IssueStatus.OPENED,
+					priority: determinePriority(item.labels ?? []),
+					labels: item.labels ?? null,
+					gitlab_web_url: item.web_url ?? null,
+					closed_at: item.closed_at ? new Date(item.closed_at) : null,
+				});
+				saved++;
+			}
+		}
+		return saved;
+	} catch (error: unknown) {
+		throw new Error(`Lỗi sync issues từ GitLab: ${getAxiosErrorMessage(error)}`);
+	}
+}
+
+export async function getIssues(projectId: number): Promise<GitlabIssue[]> {
+	const configRepo = AppDataSource.getRepository(GitlabConfig);
+	const config = await configRepo.findOneBy({ project_id: projectId });
+	
+	if (!config) {
+		// Nếu không có config, trả về empty array (không throw error)
+		return [];
+	}
+
+	return AppDataSource.getRepository(GitlabIssue).find({
+		where: { gitlab_config_id: config.id },
+		order: { created_at: 'DESC' },
+		relations: ['assignee', 'author'],
+	});
+}
+
+export async function getIssueById(projectId: number, issueId: number): Promise<GitlabIssue | null> {
+	await getConfig(projectId);
+	const config = await AppDataSource.getRepository(GitlabConfig).findOneBy({ project_id: projectId });
+	if (!config) {
+		throw new Error(`Không tìm thấy GitLab config cho project ${projectId}`);
+	}
+
+	return AppDataSource.getRepository(GitlabIssue).findOne({
+		where: { 
+			gitlab_config_id: config.id,
+			id: issueId
+		},
+		relations: ['assignee', 'author'],
+	});
+}
+
+export async function createGitlabIssue(
+	projectId: number,
+	title: string,
+	description?: string,
+	labels?: string[],
+	assignee_id?: number | null
+): Promise<GitlabIssue> {
+	const configRepo = AppDataSource.getRepository(GitlabConfig);
+	const config = await configRepo.findOneBy({ project_id: projectId });
+
+	if (config) {
+		// Nếu có config, tạo trên GitLab rồi sync local
+		try {
+			const payload: any = { title };
+			if (description) payload.description = description;
+			if (labels && labels.length > 0) payload.labels = labels.join(',');
+
+			const response = await axios.post(
+				`${gitlabApiBaseUrl}/projects/${config.repo_id}/issues`,
+				payload,
+				{ headers: { 'PRIVATE-TOKEN': config.access_token } }
+			);
+
+			return await AppDataSource.getRepository(GitlabIssue).save({
+				gitlab_config_id: config.id,
+				gitlab_issue_id: response.data.iid,
+				title: response.data.title,
+				description: response.data.description ?? null,
+				status: 'OPENED',
+				priority: determinePriority(response.data.labels ?? []),
+				labels: response.data.labels ?? null,
+				gitlab_web_url: response.data.web_url ?? null,
+				assignee_id: assignee_id ?? null,
+			});
+		} catch (error: unknown) {
+			throw new Error(`Lỗi tạo issue GitLab: ${getAxiosErrorMessage(error)}`);
+		}
+	}
+
+	// Nếu không có config, tạo local issue (demo mode)
+	// Đầu tiên kiểm tra project tồn tại
+	const projectRepo = AppDataSource.getRepository(Project);
+	const project = await projectRepo.findOneBy({ id: projectId });
+	if (!project) {
+		throw new Error(`Project ${projectId} không tồn tại`);
+	}
+
+	let tempConfig = await configRepo.findOne({ where: { project_id: projectId } });
+	if (!tempConfig) {
+		tempConfig = configRepo.create({
+			project_id: projectId,
+			gitlab_repo_url: 'https://gitlab.com/demo',
+			access_token: 'demo_token',
+			repo_id: '1',
+		});
+		tempConfig = await configRepo.save(tempConfig);
+	}
+
+	const issueRepo = AppDataSource.getRepository(GitlabIssue);
+	const newIssue = issueRepo.create({
+		gitlab_config_id: tempConfig.id,
+		gitlab_issue_id: Math.floor(Math.random() * 10000) + 1000,
+		title,
+		description: description ?? null,
+		status: 'OPENED',
+		priority: determinePriority(labels ?? []),
+		labels: labels ?? null,
+		gitlab_web_url: null,
+		author_id: null, // Sẽ được set từ middleware auth
+		assignee_id: assignee_id ?? null, // Giao cho người được chỉ định
+	});
+	return await issueRepo.save(newIssue);
+}
+
+export async function updateGitlabIssue(
+	projectId: number,
+	issueId: number,
+	updateData: {
+		title?: string;
+		description?: string;
+		labels?: string[];
+	}
+): Promise<GitlabIssue | null> {
+	const configRepo = AppDataSource.getRepository(GitlabConfig);
+	const config = await configRepo.findOneBy({ project_id: projectId });
+	const issue = await getIssueById(projectId, issueId);
+	if (!issue) {
+		throw new Error(`Không tìm thấy issue ${issueId}`);
+	}
+
+	// Nếu có config, gọi GitLab API
+	if (config) {
+		try {
+			const payload: any = {};
+			if (updateData.title) payload.title = updateData.title;
+			if (updateData.description) payload.description = updateData.description;
+			if (updateData.labels) payload.labels = updateData.labels.join(',');
+
+			await axios.put(
+				`${gitlabApiBaseUrl}/projects/${config.repo_id}/issues/${issue.gitlab_issue_id}`,
+				payload,
+				{ headers: { 'PRIVATE-TOKEN': config.access_token } }
+			);
+		} catch (error: unknown) {
+			throw new Error(`Lỗi cập nhật issue trên GitLab: ${getAxiosErrorMessage(error)}`);
+		}
+	}
+
+	// Cập nhật local record (luôn thực hiện)
+	if (updateData.title) issue.title = updateData.title;
+	if (updateData.description) issue.description = updateData.description;
+	if (updateData.labels) {
+		issue.labels = updateData.labels;
+		issue.priority = determinePriority(updateData.labels);
+	}
+	issue.updated_at = new Date();
+
+	return await AppDataSource.getRepository(GitlabIssue).save(issue);
+}
+
+export async function closeGitlabIssue(projectId: number, issueId: number): Promise<GitlabIssue | null> {
+	const configRepo = AppDataSource.getRepository(GitlabConfig);
+	const config = await configRepo.findOneBy({ project_id: projectId });
+	const issue = await getIssueById(projectId, issueId);
+	if (!issue) {
+		throw new Error(`Không tìm thấy issue ${issueId}`);
+	}
+
+	// Nếu có config, gọi GitLab API
+	if (config) {
+		try {
+			await axios.put(
+				`${gitlabApiBaseUrl}/projects/${config.repo_id}/issues/${issue.gitlab_issue_id}`,
+				{ state_event: 'close' },
+				{ headers: { 'PRIVATE-TOKEN': config.access_token } }
+			);
+		} catch (error: unknown) {
+			throw new Error(`Lỗi đóng issue trên GitLab: ${getAxiosErrorMessage(error)}`);
+		}
+	}
+
+	// Cập nhật status local (luôn thực hiện)
+	issue.status = 'CLOSED';
+	issue.closed_at = new Date();
+	return await AppDataSource.getRepository(GitlabIssue).save(issue);
+}
+
+export async function reopenGitlabIssue(projectId: number, issueId: number): Promise<GitlabIssue | null> {
+	const configRepo = AppDataSource.getRepository(GitlabConfig);
+	const config = await configRepo.findOneBy({ project_id: projectId });
+	const issue = await getIssueById(projectId, issueId);
+	if (!issue) {
+		throw new Error(`Không tìm thấy issue ${issueId}`);
+	}
+
+	// Nếu có config, gọi GitLab API
+	if (config) {
+		try {
+			await axios.put(
+				`${gitlabApiBaseUrl}/projects/${config.repo_id}/issues/${issue.gitlab_issue_id}`,
+				{ state_event: 'reopen' },
+				{ headers: { 'PRIVATE-TOKEN': config.access_token } }
+			);
+		} catch (error: unknown) {
+			throw new Error(`Lỗi mở lại issue trên GitLab: ${getAxiosErrorMessage(error)}`);
+		}
+	}
+
+	// Cập nhật status local (luôn thực hiện)
+	issue.status = 'REOPENED';
+	issue.closed_at = null;
+	return await AppDataSource.getRepository(GitlabIssue).save(issue);
+}
+
+function determinePriority(labels: string[]): string {
+	if (labels.some(l => l.toLowerCase().includes('critical'))) return 'CRITICAL';
+	if (labels.some(l => l.toLowerCase().includes('high'))) return 'HIGH';
+	if (labels.some(l => l.toLowerCase().includes('low'))) return 'LOW';
+	return 'MEDIUM';
 }
 
 export async function getCommits(projectId: number) {

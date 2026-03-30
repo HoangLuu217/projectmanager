@@ -341,6 +341,9 @@ export const ProjectDetailPage = () => {
 					<p>{project.description || 'No description available.'}</p>
 				</div>
 				<div className="project-actions">
+					<Link className="btn btn-secondary" to={`/projects/${projectId}/gitlab/issues`}>
+						 GitLab Issues
+					</Link>
 					<Link className="btn btn-secondary" to={`/projects/${projectId}/gitlab`}>
 						DevOps & Security
 					</Link>
