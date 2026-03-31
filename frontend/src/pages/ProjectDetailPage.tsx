@@ -1,6 +1,6 @@
 
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { projectService, type Project, type ProjectMember } from '../services/project.service';
 import { sprintService } from '../services/sprint.service';
 import { taskService } from '../services/task.service';
@@ -8,6 +8,7 @@ import { permissionService } from '../services/permission.service';
 
 export const ProjectDetailPage = () => {
 	const navigate = useNavigate();
+	const location = useLocation();
 	const { id } = useParams();
 	const projectId = Number(id);
 
@@ -242,6 +243,18 @@ export const ProjectDetailPage = () => {
 		setActiveModal(modal);
 	};
 
+	useEffect(() => {
+		if (!project) {
+			return;
+		}
+
+		const params = new URLSearchParams(location.search);
+		const requested = params.get('settings');
+		if (requested === 'token' || requested === 'repository' || requested === 'edit' || requested === 'delete') {
+			openModal(requested);
+		}
+	}, [location.search, project]);
+
 	const handleUpdateProject = async () => {
 		if (!project) return;
 		if (!editName.trim()) {
@@ -316,9 +329,24 @@ export const ProjectDetailPage = () => {
 				: activeModal === 'edit'
 					? 'Edit Project'
 					: 'Delete Project';
+	const sprintTotal = sprints.length;
+	const totalTasks = Object.values(taskCountBySprint).reduce((sum, count) => sum + count, 0);
+	const avgTasksPerSprint = sprintTotal > 0 ? Math.round((totalTasks / sprintTotal) * 10) / 10 : 0;
+	const activeSprintCount = sprints.filter((item) => String(item?.status || '').toUpperCase() === 'ACTIVE').length;
+	const completedSprintCount = sprints.filter((item) => String(item?.status || '').toUpperCase() === 'DONE').length;
+	const planningSprintCount = sprints.filter((item) => String(item?.status || '').toUpperCase() === 'PLANNING').length;
+	const ownerCount = members.filter((item) => String(item.role || '').toLowerCase() === 'owner').length;
+	const canManageWorkspace =
+		permissions.includes('MANAGE_MEMBER') || permissions.includes('MANAGE_PERMISSIONS') || permissions.includes('MANAGE_PROJECT');
+	const permissionLabel = loadingPermissions
+		? 'Checking workspace access...'
+		: canManageWorkspace
+			? 'Manager access'
+			: 'Member access';
+	const topSprints = filteredSprints.slice(0, 5);
 
 	return (
-		<section className="project-detail-shell">
+		<section className="project-detail-shell project-overview-page">
 			<header className="project-detail-hero">
 				<div className="project-detail-hero__content">
 					<div className="project-detail-hero__title-row">
@@ -336,25 +364,6 @@ export const ProjectDetailPage = () => {
 							<Link className="btn btn-secondary" to={`/projects/${projectId}/gitlab`}>
 								Open GitLab hub
 							</Link>
-							<div className="project-settings-menu">
-								<button type="button" className="btn btn-secondary">
-									Settings
-								</button>
-								<div className="project-settings-dropdown project-settings-dropdown--hover">
-									<button type="button" className="project-settings-option" onClick={() => openModal('token')}>
-										Project Access Token
-									</button>
-									<button type="button" className="project-settings-option" onClick={() => openModal('repository')}>
-										Repository
-									</button>
-									<button type="button" className="project-settings-option" onClick={() => openModal('edit')}>
-										Edit project
-									</button>
-									<button type="button" className="project-settings-option danger" onClick={() => openModal('delete')}>
-										Delete project
-									</button>
-								</div>
-							</div>
 						</div>
 					</div>
 					<p className="project-detail-hero__description">{project.description || 'No description available for this project yet.'}</p>
@@ -368,6 +377,116 @@ export const ProjectDetailPage = () => {
 					</div>
 				</div>
 			</header>
+
+			<section className="project-overview-kpi-grid">
+				<article className="project-overview-kpi-card">
+					<p>Total sprints</p>
+					<strong>{sprintTotal}</strong>
+					<small>{planningSprintCount} planning</small>
+				</article>
+				<article className="project-overview-kpi-card">
+					<p>Total tasks</p>
+					<strong>{totalTasks}</strong>
+					<small>{avgTasksPerSprint} avg / sprint</small>
+				</article>
+				<article className="project-overview-kpi-card">
+					<p>Execution</p>
+					<strong>{activeSprintCount}</strong>
+					<small>active sprints</small>
+				</article>
+				<article className="project-overview-kpi-card">
+					<p>Completed</p>
+					<strong>{completedSprintCount}</strong>
+					<small>sprints done</small>
+				</article>
+			</section>
+
+			<section className="project-overview-grid">
+				<article className="project-detail-panel project-overview-panel">
+					<div className="project-detail-panel__header">
+						<h2>Sprint pipeline</h2>
+						<p>Current delivery rhythm across this project.</p>
+					</div>
+
+					{topSprints.length === 0 ? (
+						<div className="empty-card">
+							<p>No sprint data yet.</p>
+						</div>
+					) : (
+						<div className="project-overview-sprint-list">
+							{topSprints.map((sprint) => {
+								const normalizedStatus = String(sprint.status || 'PLANNING').toLowerCase();
+								const sprintId = Number(sprint.id);
+								const taskCount = Number.isFinite(sprintId) ? taskCountBySprint[sprintId] || 0 : 0;
+								const startDate = sprint.start_date ? new Date(sprint.start_date).toLocaleDateString() : '-';
+								const endDate = sprint.end_date ? new Date(sprint.end_date).toLocaleDateString() : '-';
+
+								return (
+									<div className="project-overview-sprint-row" key={sprint.id}>
+										<div>
+											<strong>{sprint.name || `Sprint #${sprint.id}`}</strong>
+											<p>{startDate} - {endDate}</p>
+										</div>
+										<div className="project-overview-sprint-meta">
+											<span className={`project-status-badge ${statusClassName(normalizedStatus)}`}>
+												{String(sprint.status || 'PLANNING').replace('_', ' ')}
+											</span>
+											<span>{taskCount} tasks</span>
+										</div>
+									</div>
+								);
+							})}
+						</div>
+					)}
+				</article>
+
+				<article className="project-detail-panel project-overview-panel">
+					<div className="project-detail-panel__header">
+						<h2>Workspace health</h2>
+						<p>Quick signals for delivery and collaboration.</p>
+					</div>
+
+					<div className="project-overview-health-list">
+						<div className="project-overview-health-item">
+							<span>Access level</span>
+							<strong>{permissionLabel}</strong>
+						</div>
+						<div className="project-overview-health-item">
+							<span>GitLab integration</span>
+							<strong>{isGitlabLinked ? 'Connected' : 'Not connected'}</strong>
+						</div>
+						<div className="project-overview-health-item">
+							<span>Team size</span>
+							<strong>{members.length} members</strong>
+						</div>
+						<div className="project-overview-health-item">
+							<span>Owners</span>
+							<strong>{ownerCount}</strong>
+						</div>
+					</div>
+				</article>
+			</section>
+
+			<section id="project-settings" className="project-detail-panel project-overview-settings-panel">
+				<div className="project-detail-panel__header">
+					<h2>Workspace settings</h2>
+					<p>Manage integration, repository access, and project configuration.</p>
+				</div>
+				<div className="project-overview-settings-actions">
+					<button type="button" className="project-settings-option" onClick={() => openModal('token')}>
+						Project Access Token
+					</button>
+					<button type="button" className="project-settings-option" onClick={() => openModal('repository')}>
+						Repository
+					</button>
+					<button type="button" className="project-settings-option" onClick={() => openModal('edit')}>
+						Edit project
+					</button>
+					<button type="button" className="project-settings-option danger" onClick={() => openModal('delete')}>
+						Delete project
+					</button>
+				</div>
+			</section>
 
 			{activeModal ? (
 				<div className="modal-overlay" onClick={() => setActiveModal(null)}>
@@ -501,9 +620,9 @@ export const ProjectDetailPage = () => {
 				</div>
 			) : null}
 
-			<section className="project-detail-panel project-detail-members">
+			<section id="project-members" className="project-detail-panel project-detail-members">
 				<div className="project-detail-panel__header">
-					<h2>Project members</h2>
+					<h2>People directory</h2>
 					<p>{members.length} people currently assigned to this project.</p>
 				</div>
 
