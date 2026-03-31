@@ -1,4 +1,5 @@
 import axios from 'axios';
+import api from '../api/axiosInstance';
 
 const authClient = axios.create({
   baseURL: import.meta.env.VITE_API_URL || 'http://localhost:3000/api',
@@ -53,5 +54,10 @@ export const authService = {
     );
 
     return response.data;
+  },
+
+  async getGitlabConnectUrl(): Promise<string> {
+    const response = await api.get<{ authorization_url: string }>('/auth/connect/gitlab');
+    return response.data.authorization_url;
   },
 };
