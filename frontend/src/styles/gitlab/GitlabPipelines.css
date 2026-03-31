@@ -123,6 +123,14 @@
 	border-bottom: 1px solid #eef2f7;
 }
 
+.gl-pipeline-item-wrap {
+	border-bottom: 1px solid #eef2f7;
+}
+
+.gl-pipeline-item-wrap .gl-pipeline-item {
+	border-bottom: 0;
+}
+
 .gl-status-pill {
 	display: inline-flex;
 	align-items: center;
@@ -177,6 +185,13 @@
 	color: #6b7280;
 }
 
+.gl-pipeline-reason {
+	margin-top: 4px;
+	font-size: 12px;
+	font-weight: 600;
+	color: #b45309;
+}
+
 .gl-created-by {
 	width: 28px;
 	height: 28px;
@@ -212,6 +227,89 @@
 	border-radius: 6px;
 	background: #fff;
 	color: #4b5563;
+}
+
+.gl-row-link {
+	width: 28px;
+	height: 28px;
+	display: inline-grid;
+	place-items: center;
+	border: 1px solid #e5e7eb;
+	border-radius: 6px;
+	background: #fff;
+	color: #4b5563;
+	text-decoration: none;
+}
+
+.gl-pipeline-jobs {
+	padding: 10px 20px 14px;
+	background: #fafafa;
+	border-top: 1px dashed #e5e7eb;
+}
+
+.gl-pipeline-jobs-empty {
+	font-size: 13px;
+	color: #6b7280;
+}
+
+.gl-pipeline-jobs-list {
+	display: grid;
+	gap: 8px;
+}
+
+.gl-pipeline-job-row {
+	display: grid;
+	grid-template-columns: 100px 140px 1fr 70px 90px;
+	gap: 10px;
+	align-items: center;
+	padding: 8px 10px;
+	border: 1px solid #e5e7eb;
+	border-radius: 8px;
+	background: #fff;
+	font-size: 12px;
+}
+
+.gl-job-status {
+	font-weight: 700;
+	text-transform: uppercase;
+	font-size: 11px;
+}
+
+.gl-job-status.failed {
+	color: #b91c1c;
+}
+
+.gl-job-status.success {
+	color: #0f766e;
+}
+
+.gl-job-status.running,
+.gl-job-status.pending {
+	color: #1d4ed8;
+}
+
+.gl-job-stage {
+	color: #374151;
+	font-weight: 600;
+}
+
+.gl-job-name {
+	color: #111827;
+	font-weight: 600;
+}
+
+.gl-job-duration {
+	color: #4b5563;
+}
+
+.gl-job-link {
+	color: #0f766e;
+	font-weight: 600;
+	text-decoration: none;
+}
+
+.gl-job-link.muted {
+	color: #9ca3af;
 }
 
 .gl-empty-state {

@@ -1,6 +1,7 @@
 ﻿import { useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useGitlabContext } from './GitlabContext.ts';
+import { gitlabService, type GitlabPipelineJob } from '../../services/gitlab.service';
 import '../../styles/gitlab/GitlabPipelines.css';
 
 export default function GitlabPipelines() {
@@ -8,6 +9,9 @@ export default function GitlabPipelines() {
   const { projectId } = useParams();
   const [activeTab, setActiveTab] = useState<'ALL' | 'FINISHED'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+  const [expandedPipelineId, setExpandedPipelineId] = useState<number | null>(null);
+  const [jobsByPipelineId, setJobsByPipelineId] = useState<Record<number, GitlabPipelineJob[]>>({});
+  const [loadingJobsByPipelineId, setLoadingJobsByPipelineId] = useState<Record<number, boolean>>({});
 
   const filtered = useMemo(() => {
     let source = pipelines;
@@ -23,6 +27,41 @@ export default function GitlabPipelines() {
 
   const runningCount = pipelines.filter((item) => item.status === 'RUNNING').length;
   const finishedCount = pipelines.filter((item) => item.status !== 'RUNNING').length;
+
+  const loadPipelineJobs = async (pipelineGitlabId: number) => {
+    const numericProjectId = Number(projectId);
+    if (!Number.isFinite(numericProjectId)) return;
+
+    if (jobsByPipelineId[pipelineGitlabId]) {
+      return;
+    }
+
+    setLoadingJobsByPipelineId((prev) => ({ ...prev, [pipelineGitlabId]: true }));
+    try {
+      const jobs = await gitlabService.getPipelineJobs(numericProjectId, pipelineGitlabId);
+      setJobsByPipelineId((prev) => ({ ...prev, [pipelineGitlabId]: jobs }));
+    } finally {
+      setLoadingJobsByPipelineId((prev) => ({ ...prev, [pipelineGitlabId]: false }));
+    }
+  };
+
+  const togglePipelineJobs = (pipelineGitlabId: number) => {
+    if (expandedPipelineId === pipelineGitlabId) {
+      setExpandedPipelineId(null);
+      return;
+    }
+
+    setExpandedPipelineId(pipelineGitlabId);
+    void loadPipelineJobs(pipelineGitlabId);
+  };
+
+  const summarizeFailureReason = (jobs: GitlabPipelineJob[]) => {
+    const failed = jobs.find((job) => job.status === 'failed');
+    if (failed) return `Failed at stage ${failed.stage} / job ${failed.name}`;
+    const running = jobs.find((job) => job.status === 'running' || job.status === 'pending');
+    if (running) return `Running stage ${running.stage} / job ${running.name}`;
+    return 'All jobs passed.';
+  };
 
   if (configMissing) return null;
 
@@ -83,35 +122,77 @@ export default function GitlabPipelines() {
           const commit = commits[index % Math.max(commits.length, 1)];
           const commitMsg = commit?.message || `Pipeline #${pipeline.id}`;
           const pipelineClass = pipeline.status.toLowerCase();
+          const parsedGitlabPipelineId = pipeline.gitlab_pipeline_id ? Number(pipeline.gitlab_pipeline_id) : NaN;
+          const pipelineGitlabId = Number.isFinite(parsedGitlabPipelineId) ? parsedGitlabPipelineId : pipeline.id;
+          const jobs = jobsByPipelineId[pipelineGitlabId] ?? [];
+          const jobsLoading = Boolean(loadingJobsByPipelineId[pipelineGitlabId]);
+          const isExpanded = expandedPipelineId === pipelineGitlabId;
+          const failureReason = jobs.length > 0 ? summarizeFailureReason(jobs) : null;
 
           return (
-            <div key={pipeline.id} className="gl-pipeline-item">
-              <div className="gl-status-col">
-                <span className={`gl-status-pill ${pipelineClass}`}>
-                  <span className="dot" />
-                  {pipeline.status === 'SUCCESS' ? 'Passed' : pipeline.status === 'FAILED' ? 'Failed' : 'Running'}
-                </span>
-              </div>
-              <div className="gl-pipeline-info">
-                <h4>{commitMsg}</h4>
-                <div className="gl-pipeline-meta">
-                  <span>#{pipeline.id}</span>
-                  <span>coverage {pipeline.coverage ?? 0}%</span>
-                  <span>{pipeline.duration_seconds ?? '-'}s</span>
+            <div key={pipeline.id} className="gl-pipeline-item-wrap">
+              <div className="gl-pipeline-item">
+                <div className="gl-status-col">
+                  <span className={`gl-status-pill ${pipelineClass}`}>
+                    <span className="dot" />
+                    {pipeline.status === 'SUCCESS' ? 'Passed' : pipeline.status === 'FAILED' ? 'Failed' : 'Running'}
+                  </span>
+                </div>
+                <div className="gl-pipeline-info">
+                  <h4>{commitMsg}</h4>
+                  <div className="gl-pipeline-meta">
+                    <span>#{pipelineGitlabId}</span>
+                    <span>coverage {pipeline.coverage ?? 0}%</span>
+                    <span>{pipeline.duration_seconds ?? '-'}s</span>
+                    {pipeline.ref ? <span>ref {pipeline.ref}</span> : null}
+                  </div>
+                  {failureReason ? <div className="gl-pipeline-reason">{failureReason}</div> : null}
+                </div>
+                <div className="gl-created-by">
+                  <i className="bi bi-person-fill" />
+                </div>
+                <div className="gl-stages">
+                  <i className={`bi bi-check-circle${pipeline.status === 'FAILED' ? '' : '-fill'}`} />
+                  <i className={`bi bi-check-circle${pipeline.status === 'RUNNING' ? '' : '-fill'}`} />
+                  <i className={`bi ${pipeline.status === 'RUNNING' ? 'bi-arrow-repeat stage-spin' : 'bi-check-circle-fill'}`} />
+                </div>
+                <div className="gl-row-actions">
+                  {pipeline.web_url ? (
+                    <a className="gl-row-link" href={pipeline.web_url} target="_blank" rel="noreferrer" title="Open pipeline in GitLab">
+                      <i className="bi bi-box-arrow-up-right" />
+                    </a>
+                  ) : null}
+                  <button type="button" title="View jobs" onClick={() => togglePipelineJobs(pipelineGitlabId)}>
+                    <i className={`bi ${isExpanded ? 'bi-chevron-up' : 'bi-chevron-down'}`} />
+                  </button>
                 </div>
               </div>
-              <div className="gl-created-by">
-                <i className="bi bi-person-fill" />
-              </div>
-              <div className="gl-stages">
-                <i className={`bi bi-check-circle${pipeline.status === 'FAILED' ? '' : '-fill'}`} />
-                <i className={`bi bi-check-circle${pipeline.status === 'RUNNING' ? '' : '-fill'}`} />
-                <i className={`bi ${pipeline.status === 'RUNNING' ? 'bi-arrow-repeat stage-spin' : 'bi-check-circle-fill'}`} />
-              </div>
-              <div className="gl-row-actions">
-                <button type="button" title="Download"><i className="bi bi-download" /></button>
-                <button type="button" title="More"><i className="bi bi-three-dots-vertical" /></button>
-              </div>
+
+              {isExpanded ? (
+                <div className="gl-pipeline-jobs">
+                  {jobsLoading ? <div className="gl-pipeline-jobs-empty">Loading jobs...</div> : null}
+                  {!jobsLoading && jobs.length === 0 ? <div className="gl-pipeline-jobs-empty">No jobs found for this pipeline.</div> : null}
+                  {!jobsLoading && jobs.length > 0 ? (
+                    <div className="gl-pipeline-jobs-list">
+                      {jobs.map((job) => (
+                        <div key={job.id} className="gl-pipeline-job-row">
+                          <span className={`gl-job-status ${job.status}`}>{job.status}</span>
+                          <span className="gl-job-stage">{job.stage}</span>
+                          <span className="gl-job-name">{job.name}</span>
+                          <span className="gl-job-duration">{job.duration ?? '-'}s</span>
+                          {job.web_url ? (
+                            <a href={job.web_url} target="_blank" rel="noreferrer" className="gl-job-link">
+                              View job
+                            </a>
+                          ) : (
+                            <span className="gl-job-link muted">No link</span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
           );
         })}

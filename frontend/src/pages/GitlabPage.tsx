@@ -1,7 +1,7 @@
 ﻿import { useEffect, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { Outlet, useLocation, useParams } from 'react-router-dom';
-import { projectService, type Project } from '../services/project.service';
+import { projectService, type Project, type ProjectMember } from '../services/project.service';
 import {
   gitlabService,
   type GitlabCommit,
@@ -73,6 +73,7 @@ export default function GitlabPage() {
   const [mergeRequests, setMergeRequests] = useState<GitlabMergeRequest[]>([]);
   const [pipelines, setPipelines] = useState<GitlabPipeline[]>([]);
   const [vulnerabilities, setVulnerabilities] = useState<Vulnerability[]>([]);
+  const [projectMembers, setProjectMembers] = useState<ProjectMember[]>([]);
 
   const skipPermissionChecks = import.meta.env.DEV && import.meta.env.VITE_SKIP_GITLAB_PERMISSION_CHECK !== 'false';
   const effectiveProjectId = projectId;
@@ -168,10 +169,18 @@ export default function GitlabPage() {
         gitlabService.getVulnerabilities(targetProjectId),
       ]);
 
+      let membersData: ProjectMember[] = [];
+      try {
+        membersData = await projectService.getProjectMembers(targetProjectId);
+      } catch {
+        membersData = [];
+      }
+
       setCommits(commitData);
       setMergeRequests(mrData);
       setPipelines(pipelineData);
       setVulnerabilities(vulnerabilityData);
+      setProjectMembers(membersData);
     } catch (err: any) {
       const message = err?.response?.data?.message || err?.response?.data?.error || 'Khong the tai du lieu GitLab/Security.';
       setError(message);
@@ -211,10 +220,23 @@ export default function GitlabPage() {
   };
 
   const handleUpdateVulnerabilityStatus = async (id: number, status: VulnerabilityStatus) => {
+    await handleUpdateVulnerability(id, { status });
+  };
+
+  const handleUpdateVulnerability = async (
+    id: number,
+    payload: {
+      status?: VulnerabilityStatus;
+      assigned_to?: number | null;
+      due_date?: string | null;
+      fix_evidence_url?: string | null;
+      verify_evidence_url?: string | null;
+    },
+  ) => {
     try {
-      await gitlabService.updateVulnerabilityStatus(id, status);
-      setVulnerabilities((prev) => prev.map((item) => (item.id === id ? { ...item, status } : item)));
-      toast.success(`Da cap nhat trang thai vulnerability #${id} thanh ${status}.`);
+      const updated = await gitlabService.updateVulnerability(id, payload);
+      setVulnerabilities((prev) => prev.map((item) => (item.id === id ? { ...item, ...updated } : item)));
+      toast.success(`Da cap nhat vulnerability #${id} thanh cong.`);
     } catch (err: any) {
       const message = err?.response?.data?.message || 'Cap nhat vulnerability that bai.';
       toast.error(message);
@@ -226,11 +248,13 @@ export default function GitlabPage() {
     mergeRequests,
     pipelines,
     vulnerabilities,
+    projectMembers,
     canUpdateVulnerability,
     canSync,
     syncing,
     configMissing,
     handleUpdateVulnerabilityStatus,
+    handleUpdateVulnerability,
     handleSyncVulnerabilities,
   };
 

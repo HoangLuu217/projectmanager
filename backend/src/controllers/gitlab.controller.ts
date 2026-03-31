@@ -2,6 +2,9 @@ import {Request,Response } from 'express'
 import { AppDataSource } from '../config/database'
 import { GitlabConfig } from '../models/gitlab-config.model'
 import { Vulnerability, VulnerabilityStatus, VulnerabilitySeverity, VulnerabilityScanner } from '../models/vulnerability.model'
+import { ProjectMember, ProjectRole } from '../models/project-member.model'
+import { NotificationRefTable, NotificationType } from '../models/notification.model';
+import { notificationService } from '../services/notification.service';
 import * as gitlabService from '../services/gitlab.service'
 import { emitProjectActivityChanged } from '../socket/team-realtime.socket'
 
@@ -50,6 +53,39 @@ function shortText(value: string, max = 120): string {
   if (!value) return '';
   if (value.length <= max) return value;
   return `${value.slice(0, max - 3)}...`;
+}
+
+const vulnerabilityStatusTransitions: Record<VulnerabilityStatus, VulnerabilityStatus[]> = {
+  [VulnerabilityStatus.OPEN]: [VulnerabilityStatus.ACKNOWLEDGED, VulnerabilityStatus.IN_PROGRESS],
+  [VulnerabilityStatus.ACKNOWLEDGED]: [VulnerabilityStatus.OPEN, VulnerabilityStatus.IN_PROGRESS],
+  [VulnerabilityStatus.IN_PROGRESS]: [VulnerabilityStatus.OPEN, VulnerabilityStatus.FIXED],
+  [VulnerabilityStatus.FIXED]: [VulnerabilityStatus.IN_PROGRESS, VulnerabilityStatus.VERIFIED],
+  [VulnerabilityStatus.VERIFIED]: [VulnerabilityStatus.IN_PROGRESS],
+};
+
+function isValidVulnerabilityStatus(value: unknown): value is VulnerabilityStatus {
+  return typeof value === 'string' && Object.values(VulnerabilityStatus).includes(value as VulnerabilityStatus);
+}
+
+function normalizeEvidenceUrl(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return null;
+    }
+    return trimmed;
+  } catch {
+    return null;
+  }
+}
+
+function isPrivilegedProjectRole(role: ProjectRole | null): boolean {
+  return role === ProjectRole.OWNER || role === ProjectRole.MENTOR;
 }
 export class GitlabController {
     // POST /api/gitlab/config/:projectID
@@ -280,6 +316,22 @@ export class GitlabController {
     }
   }
 
+  // GET /api/gitlab/:projectId/commits/:sha
+  async getCommitDetails(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const sha = String(req.params.sha || '').trim();
+      if (!Number.isFinite(projectId) || !sha) {
+        return res.status(400).json({ message: 'projectId hoặc sha không hợp lệ' });
+      }
+      const data = await gitlabService.getCommitDetails(projectId, sha);
+      return res.status(200).json(data);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Lỗi lấy chi tiết commit';
+      return res.status(500).json({ message });
+    }
+  }
+
   // GET /api/gitlab/:projectId/merge-requests
   async getMergeRequests(req: Request, res: Response): Promise<Response> {
     try {
@@ -298,6 +350,22 @@ export class GitlabController {
       return res.status(200).json(data);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Lỗi lấy pipelines';
+      return res.status(500).json({ message });
+    }
+  }
+
+  // GET /api/gitlab/:projectId/pipelines/:pipelineId/jobs
+  async getPipelineJobs(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const pipelineId = Number(req.params.pipelineId);
+      if (!Number.isFinite(projectId) || !Number.isFinite(pipelineId)) {
+        return res.status(400).json({ message: 'projectId hoặc pipelineId không hợp lệ' });
+      }
+      const jobs = await gitlabService.getPipelineJobs(projectId, pipelineId);
+      return res.status(200).json(jobs);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Lỗi lấy pipeline jobs';
       return res.status(500).json({ message });
     }
   }
@@ -415,13 +483,238 @@ export class GitlabController {
         return res.status(404).json({ message: 'Không tìm thấy vulnerability' });
       }
 
-      const { status, assigned_to, due_date } = req.body;
-      // Chỉ cập nhật field nào được gửi lên, field nào không gửi thì giữ nguyên
-      if (status) vuln.status = status as VulnerabilityStatus;
-      if (assigned_to !== undefined) vuln.assigned_to = assigned_to;
-      if (due_date !== undefined) vuln.due_date = due_date;
+      const actorUserId = req.user?.sub;
+      const actorRole = req.user?.role;
+      const { status, assigned_to, due_date, fix_evidence_url, verify_evidence_url } = req.body;
+
+      const nextAssignedTo =
+        assigned_to !== undefined
+          ? assigned_to === null || assigned_to === ''
+            ? null
+            : Number(assigned_to)
+          : vuln.assigned_to;
+
+      if (assigned_to !== undefined && nextAssignedTo !== null && !Number.isFinite(nextAssignedTo)) {
+        return res.status(400).json({ message: 'assigned_to không hợp lệ' });
+      }
+
+      if (fix_evidence_url !== undefined && fix_evidence_url !== null && typeof fix_evidence_url !== 'string') {
+        return res.status(400).json({ message: 'fix_evidence_url không hợp lệ' });
+      }
+
+      if (verify_evidence_url !== undefined && verify_evidence_url !== null && typeof verify_evidence_url !== 'string') {
+        return res.status(400).json({ message: 'verify_evidence_url không hợp lệ' });
+      }
+
+      const normalizedFixEvidenceUrl =
+        fix_evidence_url === undefined
+          ? undefined
+          : fix_evidence_url === null || String(fix_evidence_url).trim() === ''
+            ? null
+            : normalizeEvidenceUrl(fix_evidence_url);
+
+      const normalizedVerifyEvidenceUrl =
+        verify_evidence_url === undefined
+          ? undefined
+          : verify_evidence_url === null || String(verify_evidence_url).trim() === ''
+            ? null
+            : normalizeEvidenceUrl(verify_evidence_url);
+
+      if (fix_evidence_url !== undefined && fix_evidence_url !== null && String(fix_evidence_url).trim() !== '' && !normalizedFixEvidenceUrl) {
+        return res.status(400).json({ message: 'fix_evidence_url phải là link http/https hợp lệ' });
+      }
+
+      if (
+        verify_evidence_url !== undefined &&
+        verify_evidence_url !== null &&
+        String(verify_evidence_url).trim() !== '' &&
+        !normalizedVerifyEvidenceUrl
+      ) {
+        return res.status(400).json({ message: 'verify_evidence_url phải là link http/https hợp lệ' });
+      }
+
+      const isAdmin = String(actorRole || '').toLowerCase() === 'admin';
+      let actorProjectRole: ProjectRole | null = null;
+      let vulnerabilityProjectId: number | null = null;
+
+      const needsMembershipCheck =
+        assigned_to !== undefined || due_date !== undefined || status !== undefined || verify_evidence_url !== undefined;
+
+      if (needsMembershipCheck && actorUserId && !isAdmin) {
+        const configRepo = AppDataSource.getRepository(GitlabConfig);
+        const memberRepo = AppDataSource.getRepository(ProjectMember);
+        const config = await configRepo.findOne({
+          where: { id: vuln.gitlab_config_id },
+          select: ['project_id'],
+        });
+
+        if (config) {
+          vulnerabilityProjectId = config.project_id;
+          const membership = await memberRepo.findOneBy({
+            projectId: config.project_id,
+            userId: actorUserId,
+          });
+          actorProjectRole = membership?.role ?? null;
+        }
+      }
+
+      if (vulnerabilityProjectId === null) {
+        const configRepo = AppDataSource.getRepository(GitlabConfig);
+        const config = await configRepo.findOne({
+          where: { id: vuln.gitlab_config_id },
+          select: ['project_id'],
+        });
+        vulnerabilityProjectId = config?.project_id ?? null;
+      }
+
+      const canManageAssignmentAndDeadline =
+        isAdmin || isPrivilegedProjectRole(actorProjectRole);
+
+      const canVerifyVulnerability = isAdmin || isPrivilegedProjectRole(actorProjectRole);
+
+      if ((assigned_to !== undefined || due_date !== undefined) && !canManageAssignmentAndDeadline) {
+        return res.status(403).json({ message: 'Chỉ admin/owner/mentor mới có thể gán người xử lý hoặc sửa deadline' });
+      }
+
+      if (verify_evidence_url !== undefined && !canVerifyVulnerability) {
+        return res.status(403).json({ message: 'Chỉ admin/owner/mentor mới có thể cập nhật bằng chứng xác minh' });
+      }
+
+      let nextStatus = vuln.status;
+      if (status !== undefined) {
+        if (!isValidVulnerabilityStatus(status)) {
+          return res.status(400).json({ message: 'status không hợp lệ' });
+        }
+        nextStatus = status;
+
+        if (nextStatus !== vuln.status) {
+          const allowed = vulnerabilityStatusTransitions[vuln.status] ?? [];
+          if (!allowed.includes(nextStatus)) {
+            return res.status(400).json({ message: `Không thể chuyển trạng thái từ ${vuln.status} sang ${nextStatus}` });
+          }
+        }
+      }
+
+      if (
+        (nextStatus === VulnerabilityStatus.ACKNOWLEDGED || nextStatus === VulnerabilityStatus.IN_PROGRESS) &&
+        !nextAssignedTo
+      ) {
+        return res.status(400).json({ message: 'Cần gán người xử lý trước khi ACKNOWLEDGED hoặc IN_PROGRESS' });
+      }
+
+      if (
+        status === VulnerabilityStatus.ACKNOWLEDGED &&
+        nextAssignedTo &&
+        actorUserId &&
+        !isAdmin &&
+        Number(nextAssignedTo) !== actorUserId
+      ) {
+        return res.status(403).json({ message: 'Chỉ người được giao hoặc admin mới có thể ACKNOWLEDGED' });
+      }
+
+      if (vuln.status === VulnerabilityStatus.IN_PROGRESS && nextStatus === VulnerabilityStatus.FIXED) {
+        const effectiveFixEvidenceUrl = normalizedFixEvidenceUrl === undefined ? vuln.fix_evidence_url : normalizedFixEvidenceUrl;
+        if (!effectiveFixEvidenceUrl) {
+          return res.status(400).json({ message: 'Cần cung cấp link MR hoặc bằng chứng fix trước khi chuyển sang FIXED' });
+        }
+      }
+
+      if (vuln.status === VulnerabilityStatus.FIXED && nextStatus === VulnerabilityStatus.VERIFIED) {
+        if (!canVerifyVulnerability) {
+          return res.status(403).json({ message: 'Chỉ admin/owner/mentor mới có thể VERIFIED vulnerability' });
+        }
+        const effectiveVerifyEvidenceUrl =
+          normalizedVerifyEvidenceUrl === undefined ? vuln.verify_evidence_url : normalizedVerifyEvidenceUrl;
+        if (!effectiveVerifyEvidenceUrl) {
+          return res.status(400).json({ message: 'Cần cung cấp link bằng chứng xác minh trước khi chuyển sang VERIFIED' });
+        }
+      }
+
+      const previousAssignedTo = vuln.assigned_to;
+      const previousStatus = vuln.status;
+
+      if (status !== undefined) vuln.status = nextStatus;
+      if (assigned_to !== undefined) vuln.assigned_to = nextAssignedTo;
+      if (due_date !== undefined) vuln.due_date = due_date || null;
+      if (fix_evidence_url !== undefined) vuln.fix_evidence_url = normalizedFixEvidenceUrl ?? null;
+      if (verify_evidence_url !== undefined) vuln.verify_evidence_url = normalizedVerifyEvidenceUrl ?? null;
 
       await repo.save(vuln);
+
+      if (assigned_to !== undefined && vuln.assigned_to && vuln.assigned_to !== previousAssignedTo) {
+        try {
+          await notificationService.sendAndSaveByUserId({
+            userId: vuln.assigned_to,
+            type: NotificationType.VULNERABILITY_FOUND,
+            title: 'Bạn được giao xử lý vulnerability mới',
+            content: `Vulnerability #${vuln.id}: ${vuln.title}`,
+            refId: String(vuln.id),
+            refTable: NotificationRefTable.VULNERABILITY,
+          });
+        } catch (notifyError) {
+          console.error('Failed to send vulnerability assignment notification:', notifyError);
+        }
+      }
+
+      if (
+        status !== undefined &&
+        previousStatus !== vuln.status &&
+        (vuln.status === VulnerabilityStatus.FIXED || vuln.status === VulnerabilityStatus.VERIFIED) &&
+        vulnerabilityProjectId
+      ) {
+        try {
+          const memberRepo = AppDataSource.getRepository(ProjectMember);
+          const ownerMentors = await memberRepo.findBy({
+            projectId: vulnerabilityProjectId,
+          });
+
+          const recipients = ownerMentors.filter(
+            (member) =>
+              (member.role === ProjectRole.OWNER || member.role === ProjectRole.MENTOR) &&
+              member.userId !== actorUserId,
+          );
+
+          const notifyType =
+            vuln.status === VulnerabilityStatus.FIXED
+              ? NotificationType.MR_REVIEW
+              : NotificationType.TASK_COMMENTED;
+          const notifyTitle =
+            vuln.status === VulnerabilityStatus.FIXED
+              ? 'Vulnerability đã được chuyển sang FIXED'
+              : 'Vulnerability đã được VERIFIED';
+
+          await Promise.all(
+            recipients.map((recipient) =>
+              notificationService.sendAndSaveByUserId({
+                userId: recipient.userId,
+                type: notifyType,
+                title: notifyTitle,
+                content: `Vulnerability #${vuln.id}: ${vuln.title}`,
+                refId: String(vuln.id),
+                refTable: NotificationRefTable.VULNERABILITY,
+              }),
+            ),
+          );
+        } catch (notifyError) {
+          console.error('Failed to send vulnerability fixed/verified notifications:', notifyError);
+        }
+      }
+
+      if (vuln.due_date && new Date(vuln.due_date).getTime() < Date.now() && vuln.assigned_to) {
+        try {
+          await notificationService.sendAndSaveByUserId({
+            userId: vuln.assigned_to,
+            type: NotificationType.VULNERABILITY_OVERDUE,
+            title: 'Vulnerability đã quá hạn xử lý',
+            content: `Vulnerability #${vuln.id}: ${vuln.title} đã quá hạn (${vuln.due_date}).`,
+            refId: String(vuln.id),
+            refTable: NotificationRefTable.VULNERABILITY,
+          });
+        } catch (notifyError) {
+          console.error('Failed to send vulnerability overdue notification:', notifyError);
+        }
+      }
+
       return res.status(200).json(vuln);
     } catch (error) {
       return res.status(500).json({ message: 'Lỗi cập nhật vulnerability' });

@@ -97,6 +97,139 @@
 	background: #fff;
 }
 
+.gl-commit-right {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.gl-commit-detail-btn {
+	border: 1px solid #d4d4d8;
+	background: #fff;
+	color: #27272a;
+	border-radius: 6px;
+	font-size: 12px;
+	font-weight: 600;
+	padding: 4px 8px;
+}
+
+.gl-commit-modal-overlay {
+	position: fixed;
+	inset: 0;
+	background: rgba(15, 23, 42, 0.45);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	z-index: 1200;
+	padding: 20px;
+}
+
+.gl-commit-modal {
+	background: #fff;
+	border-radius: 10px;
+	width: 100%;
+	max-width: 860px;
+	max-height: 88vh;
+	overflow: hidden;
+	display: flex;
+	flex-direction: column;
+}
+
+.gl-commit-modal-head {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	padding: 14px 16px;
+	border-bottom: 1px solid #e5e7eb;
+}
+
+.gl-commit-modal-head h4 {
+	margin: 0;
+	font-size: 16px;
+}
+
+.gl-commit-modal-head button {
+	border: 0;
+	background: transparent;
+	font-size: 24px;
+	line-height: 1;
+	color: #6b7280;
+}
+
+.gl-commit-modal-body {
+	padding: 14px 16px 18px;
+	overflow: auto;
+	display: grid;
+	gap: 14px;
+}
+
+.gl-commit-modal-message {
+	margin: 0;
+	font-size: 14px;
+	white-space: pre-wrap;
+	color: #111827;
+}
+
+.gl-commit-modal-meta {
+	display: grid;
+	gap: 6px;
+	font-size: 12px;
+	color: #4b5563;
+}
+
+.gl-commit-modal-meta a {
+	color: #0f766e;
+	text-decoration: none;
+	font-weight: 600;
+}
+
+.gl-commit-section h5 {
+	margin: 0 0 8px;
+	font-size: 13px;
+	color: #374151;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+}
+
+.gl-commit-empty {
+	margin: 0;
+	font-size: 13px;
+	color: #6b7280;
+}
+
+.gl-commit-link-row {
+	display: block;
+	padding: 8px 10px;
+	border: 1px solid #e5e7eb;
+	border-radius: 6px;
+	margin-bottom: 6px;
+	color: #1f2937;
+	text-decoration: none;
+	font-size: 13px;
+}
+
+.gl-commit-pipeline-row,
+.gl-commit-diff-row {
+	display: grid;
+	grid-template-columns: 120px 120px 1fr 80px;
+	gap: 10px;
+	align-items: center;
+	padding: 8px 10px;
+	border: 1px solid #e5e7eb;
+	border-radius: 6px;
+	font-size: 13px;
+	margin-bottom: 6px;
+}
+
+.gl-commit-diff-row {
+	grid-template-columns: 1fr 100px;
+}
+
+.gl-commit-pipeline-row a {
+	color: #0f766e;
+	text-decoration: none;
+	font-weight: 600;
+}
 .gl-commit-item:last-child {
 	border-bottom: 0;
 }

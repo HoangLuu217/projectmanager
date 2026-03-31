@@ -4,10 +4,12 @@ import { GitlabCommit } from '../models/gitlab-commit.model';
 import { GitlabConfig } from '../models/gitlab-config.model';
 import { GitlabMergeRequest, MergeRequestStatus } from '../models/gitlab-merge-request.model';
 import { GitlabPipeline, PipelineStatus } from '../models/gitlab-pipeline.model';
-import { ProjectRole } from '../models/project-member.model';
+import { ProjectMember, ProjectRole } from '../models/project-member.model';
 import { ProjectActivity } from '../models/project-activity.model';
+import { Notification, NotificationRefTable, NotificationType } from '../models/notification.model';
 import { AuthProvider, UserProvider } from '../models/user-provider.model';
 import { Vulnerability,VulnerabilityScanner,VulnerabilitySeverity, VulnerabilityStatus } from '../models/vulnerability.model';
+import { notificationService } from './notification.service';
 const gitlabApiBaseUrl =
 	process.env.GITLAB_API_BASE_URL ?? `${process.env.GITLAB_BASE_URL ?? 'https://gitlab.com'}/api/v4`;
  
@@ -745,25 +747,110 @@ export async function syncCommits(projectId: number): Promise<number> {
 	const config = await getConfig(projectId);
 	const { data } = await axios.get(
 		`${gitlabApiBaseUrl}/projects/${config.repo_id}/repository/commits`,
-		{ headers: { 'PRIVATE-TOKEN': config.access_token } }
+		{ headers: { 'PRIVATE-TOKEN': config.access_token }, params: { per_page: 100 } }
 	);
 
 	const repo = AppDataSource.getRepository(GitlabCommit);
 	let saved = 0;
 	for (const item of data) {
+		const resolvedAuthorName = item.author_name ?? item.committer_name ?? null;
+		const resolvedAuthorEmail = item.author_email ?? item.committer_email ?? null;
 		const exists = await repo.findOneBy({ commit_hash: item.id });
 		if (exists) {
+			await repo.update(
+				{ id: exists.id },
+				{
+					short_hash: item.short_id ?? null,
+					title: item.title ?? null,
+					author_name: resolvedAuthorName,
+					author_email: resolvedAuthorEmail,
+					web_url: item.web_url ?? null,
+					committed_at: item.committed_date ? new Date(item.committed_date) : exists.committed_at,
+				},
+			);
 			continue;
 		}
 		await repo.save({
 			gitlab_config_id: config.id,
 			commit_hash: item.id,
 			message: item.message,
+			short_hash: item.short_id ?? null,
+			title: item.title ?? null,
+			author_name: resolvedAuthorName,
+			author_email: resolvedAuthorEmail,
+			web_url: item.web_url ?? null,
 			committed_at: new Date(item.committed_date),
 		});
 		saved++;
 	}
 	return saved;
+}
+
+export async function getCommitDetails(projectId: number, commitSha: string) {
+	const config = await getConfig(projectId);
+
+	const [commitRes, mergeRequestsRes, pipelinesRes] = await Promise.all([
+		axios.get(
+			`${gitlabApiBaseUrl}/projects/${encodeURIComponent(config.repo_id)}/repository/commits/${encodeURIComponent(commitSha)}`,
+			{ headers: { 'PRIVATE-TOKEN': config.access_token }, params: { stats: true } },
+		),
+		axios
+			.get(
+				`${gitlabApiBaseUrl}/projects/${encodeURIComponent(config.repo_id)}/repository/commits/${encodeURIComponent(commitSha)}/merge_requests`,
+				{ headers: { 'PRIVATE-TOKEN': config.access_token }, params: { per_page: 20 } },
+			)
+			.catch(() => ({ data: [] })),
+		axios
+			.get(
+				`${gitlabApiBaseUrl}/projects/${encodeURIComponent(config.repo_id)}/pipelines`,
+				{ headers: { 'PRIVATE-TOKEN': config.access_token }, params: { sha: commitSha, per_page: 20 } },
+			)
+			.catch(() => ({ data: [] })),
+	]);
+
+	const commit = commitRes.data ?? {};
+	const mergeRequests = (mergeRequestsRes.data ?? []).map((mr: any) => ({
+		id: mr.id,
+		iid: mr.iid,
+		title: mr.title,
+		state: mr.state,
+		web_url: mr.web_url,
+	}));
+
+	const pipelines = (pipelinesRes.data ?? []).map((pipeline: any) => ({
+		id: pipeline.id,
+		status: pipeline.status,
+		ref: pipeline.ref,
+		web_url: pipeline.web_url,
+		updated_at: pipeline.updated_at,
+	}));
+
+	return {
+		id: commit.id,
+		short_id: commit.short_id,
+		title: commit.title,
+		message: commit.message,
+		author_name: commit.author_name,
+		author_email: commit.author_email,
+		committed_date: commit.committed_date,
+		created_at: commit.created_at,
+		web_url: commit.web_url,
+		stats: commit.stats ?? null,
+		parent_ids: commit.parent_ids ?? [],
+		last_pipeline: commit.last_pipeline ?? null,
+		merge_requests: mergeRequests,
+		pipelines,
+		diff: Array.isArray(commit.diff)
+			? commit.diff.map((entry: any) => ({
+				old_path: entry.old_path,
+				new_path: entry.new_path,
+				new_file: Boolean(entry.new_file),
+				rename_file: Boolean(entry.renamed_file),
+				deleted_file: Boolean(entry.deleted_file),
+				diff: typeof entry.diff === 'string' ? entry.diff : '',
+			}))
+			: [],
+	};
 }
 
 export async function syncMergeRequests(projectId: number): Promise<number> {
@@ -811,6 +898,7 @@ export async function syncPipelines(projectId: number): Promise<number> {
 	);
 
 	const repo = AppDataSource.getRepository(GitlabPipeline);
+	const failedPipelines: Array<{ pipelineId: string; webUrl: string | null; ref: string | null }> = [];
 
 	// Keep pipeline data as a fresh snapshot to avoid duplicate growth across repeated sync/webhook calls.
 	await repo.delete({ gitlab_config_id: config.id });
@@ -826,8 +914,19 @@ export async function syncPipelines(projectId: number): Promise<number> {
 		if (!statusMap[item.status]) {
 			continue;
 		}
+		if (statusMap[item.status] === PipelineStatus.FAILED) {
+			failedPipelines.push({
+				pipelineId: String(item.id),
+				webUrl: item.web_url ?? null,
+				ref: item.ref ?? null,
+			});
+		}
 		await repo.save({
 			gitlab_config_id: config.id,
+			gitlab_pipeline_id: String(item.id),
+			ref: item.ref ?? null,
+			sha: item.sha ?? null,
+			web_url: item.web_url ?? null,
 			status: statusMap[item.status],
 			coverage: item.coverage ? parseFloat(item.coverage) : null,
 			duration_seconds: item.duration ?? null,
@@ -835,7 +934,75 @@ export async function syncPipelines(projectId: number): Promise<number> {
 		});
 		saved++;
 	}
+
+	await notifyPipelineFailedToProjectLeads(config.project_id, failedPipelines);
+
 	return saved;
+}
+
+async function notifyPipelineFailedToProjectLeads(
+	projectId: number,
+	failedPipelines: Array<{ pipelineId: string; webUrl: string | null; ref: string | null }>,
+): Promise<void> {
+	if (failedPipelines.length === 0) {
+		return;
+	}
+
+	const projectMemberRepo = AppDataSource.getRepository(ProjectMember);
+	const notificationRepo = AppDataSource.getRepository(Notification);
+
+	const leads = await projectMemberRepo.findBy({ projectId });
+	const leadUserIds = Array.from(
+		new Set(
+			leads
+				.filter((member) => member.role === ProjectRole.OWNER || member.role === ProjectRole.MENTOR)
+				.map((member) => member.userId),
+		),
+	);
+
+	if (leadUserIds.length === 0) {
+		return;
+	}
+
+	const refIds = failedPipelines.map((pipeline) => `pipeline:${pipeline.pipelineId}`);
+	const existing = await notificationRepo
+		.createQueryBuilder('n')
+		.select(['n.user_id', 'n.ref_id'])
+		.where('n.type = :type', { type: NotificationType.BUILD_FAILED })
+		.andWhere('n.user_id IN (:...userIds)', { userIds: leadUserIds })
+		.andWhere('n.ref_id IN (:...refIds)', { refIds })
+		.getMany();
+
+	const existingKeys = new Set(existing.map((item) => `${item.user_id}:${item.ref_id}`));
+
+	for (const pipeline of failedPipelines) {
+		const refId = `pipeline:${pipeline.pipelineId}`;
+		for (const userId of leadUserIds) {
+			const key = `${userId}:${refId}`;
+			if (existingKeys.has(key)) {
+				continue;
+			}
+
+			const title = 'Pipeline bị thất bại';
+			const content = pipeline.webUrl
+				? `Pipeline #${pipeline.pipelineId}${pipeline.ref ? ` (${pipeline.ref})` : ''} đã FAILED. Xem chi tiết: ${pipeline.webUrl}`
+				: `Pipeline #${pipeline.pipelineId}${pipeline.ref ? ` (${pipeline.ref})` : ''} đã FAILED.`;
+
+			try {
+				await notificationService.sendAndSaveByUserId({
+					userId,
+					type: NotificationType.BUILD_FAILED,
+					title,
+					content,
+					refId,
+					refTable: NotificationRefTable.MERGE_REQUEST,
+				});
+				existingKeys.add(key);
+			} catch (error) {
+				console.error('Failed to send pipeline failed notification:', error);
+			}
+		}
+	}
 }
 
 export async function syncAll(projectId: number) {
@@ -966,6 +1133,29 @@ export async function getPipelines(projectId: number) {
 		where: { gitlab_config_id: config.id },
 		order: { ran_at: 'DESC' },
 	});
+}
+
+export async function getPipelineJobs(projectId: number, pipelineId: number) {
+	const config = await getConfig(projectId);
+	const { data } = await axios.get(
+		`${gitlabApiBaseUrl}/projects/${encodeURIComponent(config.repo_id)}/pipelines/${pipelineId}/jobs`,
+		{
+			headers: { 'PRIVATE-TOKEN': config.access_token },
+			params: { per_page: 100, include_retried: true },
+		},
+	);
+
+	return (data ?? []).map((job: any) => ({
+		id: job.id,
+		name: job.name,
+		stage: job.stage,
+		status: job.status,
+		duration: job.duration ?? null,
+		started_at: job.started_at ?? null,
+		finished_at: job.finished_at ?? null,
+		web_url: job.web_url ?? null,
+		allow_failure: Boolean(job.allow_failure),
+	}));
 }
 
 async function fetchSastReportArtifact(
