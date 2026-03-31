@@ -618,6 +618,7 @@ export async function syncVulnerabilities(projectId: number): Promise<number> {
 		let saved = 0;
 		//duyệt qua từng finding
 		for (const item of data) {
+			const normalizedTitle = String(item.title || item.message || '').trim();
 			const locationFile =
 				item.location?.file ||
 				item.location?.blob_path ||
@@ -638,6 +639,7 @@ export async function syncVulnerabilities(projectId: number): Promise<number> {
 				item.uuid ||
 				(locationFile ? `${locationFile}:${locationStartLine ?? 'na'}:${item.id || item.title}` : null) ||
 				`${config.id}_${item.id || item.title}`;
+			const externalFindingId = item.id || item.uuid ? String(item.id || item.uuid) : null;
 			//map severity từ gitlab sang enum 
 			//gitlab sẽ trả về severity là critical, high, medium, low
 			// DB cần: CRITICAL, HIGH, MEDIUM, LOW
@@ -657,8 +659,24 @@ export async function syncVulnerabilities(projectId: number): Promise<number> {
 					? `File: ${locationFile}${locationStartLine ? `, line: ${locationStartLine}` : ''}`
 					: null);
 			// sau rồi check fingerprint đã có trong DB chưa
+			const dedupeWhere: any[] = [];
+			if (fingerprint) {
+				dedupeWhere.push({ gitlab_config_id: config.id, fingerprint });
+			}
+			if (externalFindingId) {
+				dedupeWhere.push({ gitlab_config_id: config.id, external_finding_id: externalFindingId });
+			}
+			if (normalizedTitle && locationFile) {
+				dedupeWhere.push({
+					gitlab_config_id: config.id,
+					title: normalizedTitle,
+					location_file: locationFile,
+					location_start_line: locationStartLine,
+				});
+			}
+
 			const exists = await repo.findOne({
-				where: { gitlab_config_id: config.id, fingerprint: fingerprint },
+				where: dedupeWhere.length > 0 ? dedupeWhere : { gitlab_config_id: config.id, fingerprint },
 			});
 			if (exists) {
 				// đã có rồi thì update
@@ -671,14 +689,14 @@ export async function syncVulnerabilities(projectId: number): Promise<number> {
 				exists.location_start_line = locationStartLine;
 				exists.location_end_line = locationEndLine;
 				exists.reference_url = referenceUrl;
-				exists.external_finding_id = String(item.id || item.uuid || exists.external_finding_id || '');
+				exists.external_finding_id = externalFindingId || exists.external_finding_id;
 				await repo.save(exists);
 			} else {
 				// chưa có thì tạo mới
 				await repo.save({
 					gitlab_config_id: config.id,
 					fingerprint: fingerprint,
-					external_finding_id: item.id || item.uuid,
+					external_finding_id: externalFindingId,
 					title: item.title,
 					description: issueDescription,
 					severity: severity,

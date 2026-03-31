@@ -231,7 +231,40 @@ export class GitlabController {
       if (req.query.status) where.status = req.query.status;
 
       const data = await vulnRepo.find({ where, order: { detected_at: 'DESC' } });
-      const formatted = data.map((v) => {
+
+      const deduped = data.filter((v, index, arr) => {
+        const fallbackLocation = extractLocationFromFingerprint(v.fingerprint);
+        const normalizedFile =
+          typeof v.location_file === 'string' &&
+          v.location_file.trim() !== '' &&
+          v.location_file !== 'undefined' &&
+          v.location_file !== 'null'
+            ? v.location_file
+            : fallbackLocation.file;
+        const normalizedLine = v.location_start_line ?? fallbackLocation.line;
+        const normalizedTitle = (v.title || '').trim().toLowerCase();
+        const extKey = v.external_finding_id ? `ext:${v.external_finding_id}` : null;
+        const fallbackKey = `fb:${normalizedTitle}|${normalizedFile || ''}|${normalizedLine || ''}|${v.severity || ''}`;
+        const key = extKey || fallbackKey;
+
+        return index === arr.findIndex((item) => {
+          const itemFallback = extractLocationFromFingerprint(item.fingerprint);
+          const itemFile =
+            typeof item.location_file === 'string' &&
+            item.location_file.trim() !== '' &&
+            item.location_file !== 'undefined' &&
+            item.location_file !== 'null'
+              ? item.location_file
+              : itemFallback.file;
+          const itemLine = item.location_start_line ?? itemFallback.line;
+          const itemTitle = (item.title || '').trim().toLowerCase();
+          const itemExtKey = item.external_finding_id ? `ext:${item.external_finding_id}` : null;
+          const itemFallbackKey = `fb:${itemTitle}|${itemFile || ''}|${itemLine || ''}|${item.severity || ''}`;
+          return (itemExtKey || itemFallbackKey) === key;
+        });
+      });
+
+      const formatted = deduped.map((v) => {
         const fallbackLocation = extractLocationFromFingerprint(v.fingerprint);
         const normalizedFile =
           typeof v.location_file === 'string' &&
