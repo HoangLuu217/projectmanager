@@ -34,6 +34,11 @@ router.use(authenticateAccessToken);
 
 router.post('/config/:projectId', (req, res) => controller.saveConfig(req, res));
 router.get('/config/:projectId', (req, res) => controller.getConfig(req, res));
+router.get('/webhook/:projectId', (req, res) => controller.getProjectWebhooks(req, res));
+router.post('/webhook/:projectId/create', (req, res) => controller.createProjectWebhook(req, res));
+router.put('/webhook/:projectId/:hookId', (req, res) => controller.updateProjectWebhook(req, res));
+router.delete('/webhook/:projectId/:hookId', (req, res) => controller.deleteProjectWebhook(req, res));
+router.post('/webhook/:projectId/:hookId/test', (req, res) => controller.testProjectWebhook(req, res));
 
 router.post('/sync/:projectId', (req, res) => controller.syncAll(req, res));
 router.post('/sync/:projectId/commits', (req, res) => controller.syncCommits(req, res));

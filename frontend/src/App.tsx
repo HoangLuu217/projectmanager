@@ -9,6 +9,8 @@ import { TeamDetailPage } from './pages/TeamDetailPage';
 import { Login } from './pages/Login';
 import { OAuthCallback } from './pages/OAuthCallback';
 import { ProjectDetailPage } from './pages/ProjectDetailPage';
+import { ProjectActivityPage } from './pages/ProjectActivityPage';
+import { ProjectWebhookPage } from './pages/ProjectWebhookPage';
 import { ProjectMembersPage } from './pages/ProjectMembersPage';
 import { ProtectedRoute } from './auth/ProtectedRoute';
 import { AppLayout } from './components/layout/AppLayout';
@@ -75,6 +77,14 @@ function App() {
         <Route
           path="/projects/:id"
           element={<ProjectDetailPage />}
+        />
+        <Route
+          path="/projects/:id/activity"
+          element={<ProjectActivityPage />}
+        />
+        <Route
+          path="/projects/:id/webhook"
+          element={<ProjectWebhookPage />}
         />
       </Route>
       <Route

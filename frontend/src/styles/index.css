@@ -2586,6 +2586,10 @@ body::before {
   align-content: start;
 }
 
+.project-overview-activity-panel {
+  align-content: start;
+}
+
 .project-overview-settings-actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2599,6 +2603,268 @@ body::before {
 
 .project-overview-settings-actions .project-settings-option:hover {
   border-color: rgba(15, 118, 110, 0.25);
+}
+
+.project-activity-list {
+  display: grid;
+  gap: 8px;
+}
+
+.project-activity-row {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: rgba(248, 250, 252, 0.66);
+}
+
+.project-activity-row__main {
+  display: grid;
+  gap: 3px;
+}
+
+.project-activity-row__main strong {
+  font-size: 14px;
+  color: #0f172a;
+}
+
+.project-activity-row__main span {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.project-activity-row__commit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.project-activity-row__commit span {
+  color: #334155;
+  font-size: 11px;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.85);
+  padding: 2px 8px;
+}
+
+.project-activity-row__meta {
+  color: #475569;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.project-webhook-trigger-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  margin-left: 15px;
+  margin-right: 15px;
+  background: rgba(248, 250, 252, 0.7);
+}
+
+.project-webhook-form .form-field .input-field[readonly] {
+  background: #f8fafc;
+  color: #64748b;
+}
+
+.project-webhook-form .form-field > span {
+  padding-left: 10px;
+  padding-right: 10px;
+}
+
+.project-webhook-form .input-field {
+  margin-left: 15px;
+  margin-right: 15px;
+  padding-left: 20px;
+  padding-right: 20px;
+}
+
+.project-webhook-trigger-item {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 14px;
+  color: #334155;
+}
+
+.project-webhook-trigger-item input {
+  margin-top: 3px;
+}
+
+.project-webhook-trigger-item span {
+  display: grid;
+  gap: 2px;
+}
+
+.project-webhook-trigger-item strong {
+  font-size: 15px;
+  color: #0f172a;
+}
+
+.project-webhook-trigger-item small {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.project-webhook-header-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0;
+  gap: 6px;
+}
+
+.project-webhook-shell {
+  display: grid;
+  gap: 8px;
+  margin-top: 0;
+  align-content: start;
+  align-self: start;
+  grid-auto-rows: max-content;
+}
+
+.project-webhook-head {
+  min-height: 0;
+  padding: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.project-webhook-head h1 {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 32px;
+  height: auto;
+  line-height: 1.1;
+}
+
+.project-webhook-head p {
+  margin-top: 0;
+  color: #64748b;
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.project-webhook-card {
+  border: 1px solid #d1d5db;
+  border-radius: 10px;
+  background: #fff;
+  padding: 0;
+  min-height: 0;
+  display: grid;
+  gap: 0;
+  overflow: hidden;
+  align-content: start;
+}
+
+.project-webhook-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 7px 10px;
+  background: #f3f4f6;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.project-webhook-card__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.project-webhook-card__title small {
+  border-radius: 999px;
+  padding: 1px 6px;
+  background: #e5e7eb;
+  color: #374151;
+  font-size: 11px;
+}
+
+.project-webhook-list {
+  display: grid;
+  gap: 0;
+}
+
+.project-webhook-row {
+  border-top: 1px solid #e5e7eb;
+  border-radius: 0;
+  padding: 8px 10px 10px;
+  background: #fff;
+}
+
+.project-webhook-row__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.project-webhook-row__top strong {
+  font-size: 16px;
+  color: #0f172a;
+  font-weight: 500;
+  word-break: break-all;
+}
+
+.project-webhook-row__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.project-webhook-row__actions .btn {
+  min-height: 26px;
+  padding: 3px 8px;
+  font-size: 12px;
+  border-radius: 8px;
+  box-shadow: none;
+  transform: none;
+}
+
+.project-webhook-header-actions .btn {
+  min-height: 28px;
+  padding: 4px 10px;
+  font-size: 14px;
+  border-radius: 8px;
+  box-shadow: none;
+  transform: none;
+}
+
+.project-webhook-header-actions .btn.btn-secondary {
+  background-color: rgba(247, 241, 249, 1);
+}
+
+.project-webhook-header-actions .btn:hover,
+.project-webhook-row__actions .btn:hover {
+  box-shadow: none;
+  transform: none;
+}
+
+.project-webhook-row__badges {
+  margin-top: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.project-webhook-badge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 2px 7px;
+  background: #f3f4f6;
+  color: #4b5563;
+  font-size: 11px;
 }
 
 .project-detail-hero {
@@ -2927,6 +3193,19 @@ body::before {
   border-top: 1px solid rgba(15, 23, 42, 0.08);
   padding-top: 14px;
   margin-top: 2px;
+}
+
+.project-webhook-form .project-detail-token-actions {
+  margin-bottom: 10px;
+}
+
+.project-webhook-form .project-detail-token-actions .btn.btn-secondary {
+  color: rgba(255, 20, 20, 1);
+}
+
+.project-webhook-form .project-detail-token-actions .btn.btn-primary {
+  margin-left: 10px;
+  margin-right: 10px;
 }
 
 .project-setting-modal .btn {
