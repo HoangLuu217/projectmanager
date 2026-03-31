@@ -656,3 +656,66 @@ function mapScanner(scannerName: string): VulnerabilityScanner | null {
   
   return null;
 }
+
+// Parse SAST report từ gl-sast-report.json file
+export async function syncVulnerabilitiesFromReport(projectId: number, reportContent: any): Promise<number> {
+	const config = await getConfig(projectId);
+	
+	try {
+		// Parse SAST report format
+		const report = typeof reportContent === 'string' ? JSON.parse(reportContent) : reportContent;
+		const vulnerabilities = report.vulnerabilities || [];
+		
+		const repo = AppDataSource.getRepository(Vulnerability);
+		let saved = 0;
+		
+		for (const item of vulnerabilities) {
+			// Tạo fingerprint từ file + line + rule id
+			const fingerprint = `${item.file}:${item.start_line}:${item.id || item.cwe?.split('/')[0] || 'unknown'}`;
+			
+			// Map severity
+			const severity = mapSeverity(item.severity || 'medium');
+			
+			// Map scanner type (Semgrep = SAST)
+			const scanner = item.scanner?.name ? mapScanner(item.scanner.name) : VulnerabilityScanner.SAST;
+			
+			// Lấy CWE/CVE nếu có
+			const cve = item.cwe ? item.cwe.split('/')[0] : null;
+			
+			// Check fingerprint đã tồn tại hay chưa
+			const exists = await repo.findOne({
+				where: { gitlab_config_id: config.id, fingerprint: fingerprint },
+			});
+			
+			if (exists) {
+				// Update existing
+				exists.title = item.title || item.message || 'SAST Finding';
+				exists.description = item.description || `File: ${item.file}, Lines: ${item.start_line}-${item.end_line}`;
+				exists.severity = severity;
+				exists.scanner = scanner;
+				exists.cve = cve;
+				await repo.save(exists);
+			} else {
+				// Create new
+				await repo.save({
+					gitlab_config_id: config.id,
+					fingerprint: fingerprint,
+					external_finding_id: item.id,
+					title: item.title || item.message || 'SAST Finding',
+					description: item.description || `File: ${item.file}, Lines: ${item.start_line}-${item.end_line}`,
+					severity: severity,
+					scanner: scanner,
+					cve: cve,
+					status: VulnerabilityStatus.OPEN,
+				});
+				saved++;
+			}
+		}
+		
+		console.log(`Synced ${saved} new vulnerabilities from SAST report for project ${projectId}`);
+		return saved;
+	} catch (error: any) {
+		console.error('Error syncing vulnerabilities from report:', error);
+		throw new Error(`Lỗi parse SAST report: ${error.message}`);
+	}
+}

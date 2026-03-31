@@ -915,7 +915,7 @@ export const TeamDetailPage = () => {
             <p className="notification-modal__content">
               Remove user #{confirmRemoveUserId} from this team?
             </p>
-            <div className="project-actions" style={{ justifyContent: 'flex-end' }}>
+            <div className="notification-modal__actions">
               <button
                 type="button"
                 className="btn btn-secondary"
@@ -944,7 +944,7 @@ export const TeamDetailPage = () => {
               <h3>Thông báo</h3>
             </div>
             <p className="notification-modal__content">{addMemberNotice}</p>
-            <div className="project-actions" style={{ justifyContent: 'flex-end' }}>
+            <div className="notification-modal__actions">
               <button
                 type="button"
                 className="btn btn-primary"
@@ -966,7 +966,7 @@ export const TeamDetailPage = () => {
             <p className="notification-modal__content">
               Bạn có chắc muốn xóa team này không? Hành động này không thể hoàn tác.
             </p>
-            <div className="project-actions" style={{ justifyContent: 'flex-end' }}>
+            <div className="notification-modal__actions">
               <button
                 type="button"
                 className="btn btn-secondary"
