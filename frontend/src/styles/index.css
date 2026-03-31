@@ -804,6 +804,43 @@ body::before {
   gap: 4px;
 }
 
+.gitlab-diff-pre {
+  margin-top: 8px;
+  margin-bottom: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #0f172a;
+  color: #e2e8f0;
+  font-family: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.55;
+  padding: 10px;
+  overflow: auto;
+}
+
+.diff-line {
+  display: block;
+  white-space: pre;
+}
+
+.diff-line-meta {
+  color: #93c5fd;
+}
+
+.diff-line-added {
+  background: rgba(34, 197, 94, 0.16);
+  color: #86efac;
+}
+
+.diff-line-removed {
+  background: rgba(239, 68, 68, 0.16);
+  color: #fca5a5;
+}
+
+.diff-line-neutral {
+  color: #cbd5e1;
+}
+
 .gitlab-filters {
   display: flex;
   flex-wrap: wrap;

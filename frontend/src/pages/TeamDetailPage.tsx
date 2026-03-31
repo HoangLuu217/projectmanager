@@ -37,7 +37,9 @@ export const TeamDetailPage = () => {
   const [confirmDeleteTeam, setConfirmDeleteTeam] = useState(false);
   const [deletingTeam, setDeletingTeam] = useState(false);
   const [addMemberNotice, setAddMemberNotice] = useState<string | null>(null);
-  const [newMemberUserId, setNewMemberUserId] = useState('');
+  const [isAddMemberModalOpen, setIsAddMemberModalOpen] = useState(false);
+  const [memberSearchQuery, setMemberSearchQuery] = useState('');
+  const [selectedProjectMember, setSelectedProjectMember] = useState<ProjectMember | null>(null);
   const [addingMember, setAddingMember] = useState(false);
   const [activeTab, setActiveTab] = useState<TeamDetailTab>('members');
   const [trendBy, setTrendBy] = useState<TrendBy>('week');
@@ -257,6 +259,43 @@ export const TeamDetailPage = () => {
     return apiMessage;
   };
 
+  const getProjectMemberName = (projectMember: ProjectMember) => {
+    return (
+      projectMember.user?.full_name ||
+      projectMember.userName ||
+      projectMember.user?.email ||
+      projectMember.email ||
+      `User #${projectMember.userId}`
+    );
+  };
+
+  const getProjectMemberEmail = (projectMember: ProjectMember) => {
+    return projectMember.user?.email || projectMember.email || null;
+  };
+
+  const getProjectMemberAvatar = (projectMember: ProjectMember) => {
+    return projectMember.user?.avatar_url || projectMember.avatar_url || null;
+  };
+
+  const availableProjectMembers = useMemo(() => {
+    const currentTeamUserIds = new Set(members.map((member) => member.user_id));
+    const query = memberSearchQuery.trim().toLowerCase();
+
+    const candidates = projectMembers.filter((projectMember) => !currentTeamUserIds.has(projectMember.userId));
+
+    if (!query) {
+      return candidates.slice(0, 8);
+    }
+
+    return candidates
+      .filter((projectMember) => {
+        const name = getProjectMemberName(projectMember).toLowerCase();
+        const email = (getProjectMemberEmail(projectMember) || '').toLowerCase();
+        return name.includes(query) || email.includes(query) || String(projectMember.userId).includes(query);
+      })
+      .slice(0, 8);
+  }, [memberSearchQuery, members, projectMembers]);
+
   const handleRemoveMember = async (userId: number) => {
     if (!isProjectOwner) {
       setAddMemberNotice('Chỉ owner của project mới được xóa thành viên khỏi team.');
@@ -294,7 +333,7 @@ export const TeamDetailPage = () => {
     }
   };
 
-  const handleAddMember = async () => {
+  const handleAddMember = async (targetUserId?: number) => {
     try {
       if (!isProjectOwner) {
         setAddMemberNotice('Chỉ owner của project mới được thêm thành viên vào team.');
@@ -305,9 +344,9 @@ export const TeamDetailPage = () => {
         return;
       }
 
-      const parsedUserId = Number(newMemberUserId);
+      const parsedUserId = Number(targetUserId ?? selectedProjectMember?.userId);
       if (Number.isNaN(parsedUserId) || parsedUserId <= 0) {
-        setAddMemberNotice('Vui lòng nhập User ID hợp lệ.');
+        setAddMemberNotice('Vui lòng chọn người dùng hợp lệ để thêm vào team.');
         return;
       }
 
@@ -318,7 +357,9 @@ export const TeamDetailPage = () => {
 
       setAddingMember(true);
       await teamService.addTeamMember(parsedProjectId, parsedTeamId, parsedUserId);
-      setNewMemberUserId('');
+      setMemberSearchQuery('');
+      setSelectedProjectMember(null);
+      setIsAddMemberModalOpen(false);
       setAddMemberNotice('Thêm người dùng vào team thành công.');
       await loadData();
     } catch (err) {
@@ -516,20 +557,16 @@ export const TeamDetailPage = () => {
           <div className="panel-card">
             {isProjectOwner ? (
               <div className="project-actions" style={{ marginBottom: '12px' }}>
-                <input
-                  type="number"
-                  className="role-select"
-                  placeholder="User ID"
-                  value={newMemberUserId}
-                  onChange={(event) => setNewMemberUserId(event.target.value)}
-                />
                 <button
                   type="button"
                   className="btn btn-primary"
-                  onClick={() => void handleAddMember()}
-                  disabled={addingMember}
+                  onClick={() => {
+                    setMemberSearchQuery('');
+                    setSelectedProjectMember(null);
+                    setIsAddMemberModalOpen(true);
+                  }}
                 >
-                  {addingMember ? 'Adding...' : 'Add User'}
+                  Add User
                 </button>
               </div>
             ) : null}
@@ -905,6 +942,96 @@ export const TeamDetailPage = () => {
           </div>
         )}
       </section>
+
+      {isAddMemberModalOpen && (
+        <div className="modal-overlay" onClick={() => !addingMember && setIsAddMemberModalOpen(false)}>
+          <div className="project-setting-modal" onClick={(event) => event.stopPropagation()}>
+            <div className="project-setting-modal__header">
+              <h2>Add team member</h2>
+              <button
+                type="button"
+                className="icon-button project-setting-modal__close"
+                onClick={() => !addingMember && setIsAddMemberModalOpen(false)}
+                disabled={addingMember}
+              >
+                <i className="bi bi-x-lg" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="project-setting-modal__content">
+              <p className="muted">Enter name, email, or user id, then choose a project member to add into this team.</p>
+
+              <div className="project-member-search-modal">
+                <input
+                  type="text"
+                  className="input-field"
+                  placeholder="Search by name, email, or user id"
+                  value={memberSearchQuery}
+                  onChange={(event) => {
+                    setMemberSearchQuery(event.target.value);
+                    setSelectedProjectMember(null);
+                  }}
+                />
+
+                {availableProjectMembers.length > 0 ? (
+                  <div className="project-member-search-modal__results">
+                    {availableProjectMembers.map((projectMember) => (
+                      <button
+                        type="button"
+                        key={`${projectMember.id}-${projectMember.userId}`}
+                        className="project-member-search-modal__item"
+                        onClick={() => {
+                          setSelectedProjectMember(projectMember);
+                          const memberName = getProjectMemberName(projectMember);
+                          const memberEmail = getProjectMemberEmail(projectMember);
+                          setMemberSearchQuery(memberEmail ? `${memberName} (${memberEmail})` : memberName);
+                        }}
+                      >
+                        {getProjectMemberAvatar(projectMember) ? (
+                          <img
+                            src={getProjectMemberAvatar(projectMember) || ''}
+                            alt={getProjectMemberName(projectMember)}
+                            className="project-member-avatar"
+                          />
+                        ) : (
+                          <span className="project-member-avatar">
+                            {getProjectMemberName(projectMember).trim().charAt(0).toUpperCase() || '?'}
+                          </span>
+                        )}
+                        <span>
+                          <strong>{getProjectMemberName(projectMember)}</strong>
+                          <small>{getProjectMemberEmail(projectMember) || `User ID: ${projectMember.userId}`}</small>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="helper-text">No available project members found.</p>
+                )}
+              </div>
+
+              <div className="project-detail-token-actions">
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setIsAddMemberModalOpen(false)}
+                  disabled={addingMember}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => void handleAddMember()}
+                  disabled={addingMember || !selectedProjectMember}
+                >
+                  {addingMember ? 'Adding...' : 'Add member'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {confirmRemoveUserId !== null && (
         <div className="modal-overlay" onClick={() => setConfirmRemoveUserId(null)}>

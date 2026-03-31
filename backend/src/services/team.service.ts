@@ -197,16 +197,18 @@ export class TeamService {
       throw new Error('User must be a project member before joining team');
     }
 
-    // 5.1 Kiểm tra user đã active ở team khác chưa (rule: 1 user chỉ active trong 1 team)
-    const activeMembershipAnywhere = await this.teamMemberRepository.findOne({
-      where: {
-        user_id: data.user_id,
-        status: TeamMemberStatus.ACTIVE,
-      },
-    });
+    // 5.1 Kiểm tra user đã active ở team khác trong CUNG project chưa
+    // Rule: 1 user có thể ở nhiều project, nhưng mỗi project chỉ active trong 1 team.
+    const activeMembershipInProject = await this.teamMemberRepository
+      .createQueryBuilder('team_member')
+      .innerJoin(Team, 'team', 'team.id = team_member.team_id')
+      .where('team_member.user_id = :userId', { userId: data.user_id })
+      .andWhere('team_member.status = :activeStatus', { activeStatus: TeamMemberStatus.ACTIVE })
+      .andWhere('team.project_id = :projectId', { projectId })
+      .getOne();
 
-    if (activeMembershipAnywhere && activeMembershipAnywhere.team_id !== teamId) {
-      throw new Error('User is already an active member of another team');
+    if (activeMembershipInProject && activeMembershipInProject.team_id !== teamId) {
+      throw new Error('User is already an active member of another team in this project');
     }
 
     // 5. Kiểm tra user đã có trong team với status Active chưa
