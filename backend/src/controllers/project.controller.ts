@@ -287,6 +287,10 @@ export class ProjectController {
         res.status(404).json({ error: err.message });
         return;
       }
+      if (err.message === "Project owner cannot be removed") {
+        res.status(400).json({ error: err.message });
+        return;
+      }
       res.status(500).json({ error: err.message });
     }
   }

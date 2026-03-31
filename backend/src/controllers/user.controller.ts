@@ -4,6 +4,7 @@ import { AppDataSource } from '../config/database';
 import { User } from '../models/user.model';
 import { userService } from '../services/user.service';
 import { FileUploadService } from '../services/file-upload.service';
+import { ILike } from 'typeorm';
 
 class UserController {
 	private buildAvatarUrl(req: AuthenticatedRequest, avatarUrl: string | null): string | null {
@@ -147,6 +148,40 @@ class UserController {
 		} catch (error) {
 			console.error('Upload avatar error:', error);
 			return res.status(500).json({ message: 'Failed to upload avatar' });
+		}
+	}
+
+	async searchUsers(req: AuthenticatedRequest, res: Response): Promise<Response> {
+		try {
+			const query = String(req.query.query || '').trim();
+			if (query.length < 2) {
+				return res.status(400).json({ message: 'Query must be at least 2 characters.' });
+			}
+
+			const rawLimit = Number(req.query.limit ?? 8);
+			const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(rawLimit, 1), 20) : 8;
+
+			const userRepo = AppDataSource.getRepository(User);
+			const users = await userRepo.find({
+				where: [
+					{ full_name: ILike(`%${query}%`) },
+					{ email: ILike(`%${query}%`) },
+				],
+				order: { full_name: 'ASC' },
+				take: limit,
+			});
+
+			return res.status(200).json(
+				users.map((user) => ({
+					id: user.id,
+					email: user.email,
+					full_name: user.full_name,
+					avatar_url: this.buildAvatarUrl(req, user.avatar_url),
+				})),
+			);
+		} catch (error) {
+			console.error('Search users error:', error);
+			return res.status(500).json({ message: 'Failed to search users' });
 		}
 	}
 }
