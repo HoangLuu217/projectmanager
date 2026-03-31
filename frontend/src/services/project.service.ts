@@ -25,6 +25,12 @@ export type CreateGitlabProjectPayload = CreateProjectPayload & {
   initialize_with_readme?: boolean;
 };
 
+export type UpdateProjectPayload = {
+  name?: string;
+  description?: string;
+  status?: ProjectStatus;
+};
+
 export type RotateProjectAccessTokenPayload = {
   scopes?: string[];
   access_level?: number;
@@ -32,8 +38,19 @@ export type RotateProjectAccessTokenPayload = {
 };
 
 export type RotateProjectAccessTokenResponse = {
-  token: string;
-  expiresAt: string | null;
+  project_id: number;
+  repo_id: string;
+  token_expires_at: string | null;
+  message: string;
+};
+
+export type AddProjectMemberPayload = {
+  user_id: number;
+  role: ProjectRole;
+};
+
+export type UpdateProjectMemberRolePayload = {
+  role: ProjectRole;
 };
 
 export type ProjectMember = {
@@ -42,6 +59,15 @@ export type ProjectMember = {
   userId: number;
   role: ProjectRole;
   joinedAt: string;
+  user?: {
+    id?: number;
+    full_name?: string;
+    email?: string;
+    avatar_url?: string;
+  };
+  userName?: string;
+  email?: string;
+  avatar_url?: string;
 };
 
 class ProjectService {
@@ -65,8 +91,32 @@ class ProjectService {
     return response.data;
   }
 
+  async updateProject(projectId: number, payload: UpdateProjectPayload): Promise<Project> {
+    const response = await api.put<Project>(`/projects/${projectId}`, payload);
+    return response.data;
+  }
+
+  async deleteProject(projectId: number): Promise<void> {
+    await api.delete(`/projects/${projectId}`);
+  }
+
   async getProjectMembers(projectId: number): Promise<ProjectMember[]> {
     const response = await api.get<ProjectMember[]>(`/projects/${projectId}/members`);
+    return response.data;
+  }
+
+  async addProjectMember(projectId: number, payload: AddProjectMemberPayload): Promise<ProjectMember> {
+    const response = await api.post<ProjectMember>(`/projects/${projectId}/members`, payload);
+    return response.data;
+  }
+
+  async updateProjectMemberRole(projectId: number, userId: number, payload: UpdateProjectMemberRolePayload): Promise<ProjectMember> {
+    const response = await api.put<ProjectMember>(`/projects/${projectId}/members/${userId}`, payload);
+    return response.data;
+  }
+
+  async removeProjectMember(projectId: number, userId: number): Promise<ProjectMember> {
+    const response = await api.delete<ProjectMember>(`/projects/${projectId}/members/${userId}`);
     return response.data;
   }
 

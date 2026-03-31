@@ -28,6 +28,13 @@ export interface UserActivity {
   timestamp: string;
 }
 
+export interface UserSearchResult {
+  id: number;
+  email: string;
+  full_name: string;
+  avatar_url: string | null;
+}
+
 class UserService {
   async getCurrentUser(): Promise<UserInfo> {
     const response = await axiosInstance.get<UserInfo>('/users/me');
@@ -54,6 +61,13 @@ class UserService {
       formData,
     );
 
+    return response.data;
+  }
+
+  async searchUsers(query: string, limit: number = 8): Promise<UserSearchResult[]> {
+    const response = await axiosInstance.get<UserSearchResult[]>('/users/search', {
+      params: { query, limit },
+    });
     return response.data;
   }
 }
