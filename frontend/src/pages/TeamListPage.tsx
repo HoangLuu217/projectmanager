@@ -173,41 +173,46 @@ export const TeamListPage = () => {
 
   return (
     <>
-      <section className="dashboard-section">
-        <div className="section-header">
-          <h2>Team List</h2>
-          <p>Project #{parsedProjectId} has {teams.length} team(s).</p>
+      <section className="dashboard-section team-list-page">
+        <div className="team-list-hero">
+          <div className="section-header team-list-header">
+            <h2>Team List</h2>
+            <p>Project #{parsedProjectId} has {teams.length} team(s).</p>
+          </div>
+
+          {isProjectOwner ? (
+            <div className="team-list-toolbar">
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => {
+                  setCreateNotice(null);
+                  setTeamName('');
+                  setIsCreateModalOpen(true);
+                }}
+              >
+                Create Team
+              </button>
+            </div>
+          ) : null}
         </div>
 
-        {isProjectOwner ? (
-          <div className="project-actions" style={{ marginBottom: '12px' }}>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => {
-                setCreateNotice(null);
-                setTeamName('');
-                setIsCreateModalOpen(true);
-              }}
-            >
-              Create Team
-            </button>
-          </div>
-        ) : null}
-
         {teams.length === 0 ? (
-          <div className="empty-card">
+          <div className="empty-card team-list-empty">
             <p>No teams found in this project.</p>
           </div>
         ) : (
-          <div className="project-grid">
+          <div className="project-grid project-grid--modern team-list-grid">
             {teams.map((team) => (
-              <article key={team.id} className="project-card">
-                <div>
+              <article key={team.id} className="project-card project-card--modern team-card">
+                <div className="project-card__header project-card__header--modern team-card__header">
                   <h3>{team.name}</h3>
-                  <p className="project-description">Team ID: #{team.id}</p>
+                  <span className="project-chip">Team #{team.id}</span>
                 </div>
-                <div className="project-actions">
+
+                <p className="project-description team-card__meta">Created {new Date(team.created_at).toLocaleDateString()}</p>
+
+                <div className="project-actions team-card__actions">
                   <Link className="btn btn-primary" to={`/projects/${parsedProjectId}/teams/${team.id}`}>
                     View Details
                   </Link>
