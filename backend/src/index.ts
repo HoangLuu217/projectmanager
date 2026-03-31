@@ -18,7 +18,6 @@ import taskRoutes from './routes/task.routes';
 import teamRoutes from './routes/team.routes';
 import gitlabRoutes from './routes/gitlab.routes';
 import notificationRoutes from './routes/notification.routes';
-import aiAgentRoutes from './routes/ai-agent.routes';
 import { initNotificationSocket } from './socket/notification.socket';
 import { initTeamRealtimeSocket } from './socket/team-realtime.socket';
 import { User, UserRole } from './models/user.model';
@@ -52,9 +51,9 @@ app.use('/api/projects', projectRoutes);
 app.use('/api/join-request', joinRequestRoutes);
 app.use('/api/sprints', sprintRoutes);
 app.use('/api/comments', commentRoutes);
-app.use('/api/tasks', taskRoutes);app.use('/api/gitlab', gitlabRoutes);
+app.use('/api/tasks', taskRoutes);
+app.use('/api/gitlab', gitlabRoutes);
 app.use('/api/notifications', notificationRoutes);
-app.use('/api/ai-agent', aiAgentRoutes);
 app.use('/api', teamRoutes);  // Keep this after specific routes to avoid auth blocking unrelated /api endpoints
 
 /* ================= HEALTH CHECK ================= */
