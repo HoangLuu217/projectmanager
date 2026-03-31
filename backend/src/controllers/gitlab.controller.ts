@@ -3,6 +3,7 @@ import { AppDataSource } from '../config/database'
 import { GitlabConfig } from '../models/gitlab-config.model'
 import { Vulnerability, VulnerabilityStatus, VulnerabilitySeverity, VulnerabilityScanner } from '../models/vulnerability.model'
 import * as gitlabService from '../services/gitlab.service'
+import { emitProjectActivityChanged } from '../socket/team-realtime.socket'
 
 function extractLocationFromFingerprint(fingerprint: string | null): { file: string | null; line: number | null } {
   if (!fingerprint) return { file: null, line: null };
@@ -126,11 +127,83 @@ export class GitlabController {
   async createProjectWebhook(req: Request, res: Response): Promise<Response> {
     try {
       const projectId = Number(req.params.projectId);
-      const data = await gitlabService.createOrEnsureProjectWebhook(projectId);
+      const payload = (req.body ?? {}) as {
+        name?: string;
+        triggers?: Record<string, boolean>;
+      };
+      const data = await gitlabService.createOrEnsureProjectWebhook(projectId, {
+        name: typeof payload.name === 'string' ? payload.name : undefined,
+        triggers: payload.triggers,
+      });
       const status = data.created ? 201 : 200;
       return res.status(status).json(data);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Lỗi tạo GitLab webhook';
+      return res.status(500).json({ message });
+    }
+  }
+
+  // PUT /api/gitlab/webhook/:projectId/:hookId
+  async updateProjectWebhook(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const hookId = Number(req.params.hookId);
+      const payload = (req.body ?? {}) as {
+        name?: string;
+        triggers?: Record<string, boolean>;
+      };
+
+      if (!Number.isFinite(hookId)) {
+        return res.status(400).json({ message: 'Invalid hook id' });
+      }
+
+      const data = await gitlabService.updateProjectWebhook(projectId, hookId, {
+        name: typeof payload.name === 'string' ? payload.name : undefined,
+        triggers: payload.triggers,
+      });
+      return res.status(200).json(data);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Lỗi cập nhật GitLab webhook';
+      return res.status(500).json({ message });
+    }
+  }
+
+  // DELETE /api/gitlab/webhook/:projectId/:hookId
+  async deleteProjectWebhook(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const hookId = Number(req.params.hookId);
+
+      if (!Number.isFinite(hookId)) {
+        return res.status(400).json({ message: 'Invalid hook id' });
+      }
+
+      const data = await gitlabService.deleteProjectWebhook(projectId, hookId);
+      return res.status(200).json(data);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Lỗi xoá GitLab webhook';
+      return res.status(500).json({ message });
+    }
+  }
+
+  // POST /api/gitlab/webhook/:projectId/:hookId/test
+  async testProjectWebhook(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const hookId = Number(req.params.hookId);
+      const trigger =
+        typeof req.body?.trigger === 'string' && req.body.trigger.trim().length > 0
+          ? req.body.trigger.trim()
+          : 'push_events';
+
+      if (!Number.isFinite(hookId)) {
+        return res.status(400).json({ message: 'Invalid hook id' });
+      }
+
+      const data = await gitlabService.testProjectWebhook(projectId, hookId, trigger);
+      return res.status(200).json(data);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Lỗi test GitLab webhook';
       return res.status(500).json({ message });
     }
   }
@@ -331,6 +404,18 @@ async handleWebhook(req: Request, res: Response): Promise<Response> {
       result.project_events_warning = message;
       console.warn('[gitlab-webhook] project events sync warning:', { projectId, eventType, message });
     }
+
+    emitProjectActivityChanged({
+      type: 'changed',
+      team_id: 0,
+      project_id: projectId,
+      source: 'gitlab-activity',
+      occurred_at: new Date().toISOString(),
+      data: {
+        event: eventType,
+        project_events_synced: result.project_events_synced ?? 0,
+      },
+    });
 
     return res.status(200).json({ message: 'Webhook processed successfully', ...result });
   } catch (error) {

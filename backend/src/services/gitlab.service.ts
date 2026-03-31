@@ -78,11 +78,20 @@ type CreateGitlabWebhookPayload = {
 	[key: string]: unknown;
 };
 
+type ProjectWebhookCreateOptions = {
+	name?: string;
+	triggers?: Partial<Record<keyof typeof allWebhookEventsPayload, boolean>>;
+};
+
+type ProjectWebhookUpdateOptions = ProjectWebhookCreateOptions;
+
 const allWebhookEventsPayload: Record<string, boolean> = {
 	push_events: true,
 	tag_push_events: true,
 	issues_events: true,
 	confidential_issues_events: true,
+	work_item_events: true,
+	confidential_work_item_events: true,
 	merge_requests_events: true,
 	note_events: true,
 	confidential_note_events: true,
@@ -90,7 +99,9 @@ const allWebhookEventsPayload: Record<string, boolean> = {
 	pipeline_events: true,
 	wiki_page_events: true,
 	deployment_events: true,
+	feature_flag_events: true,
 	releases_events: true,
+	milestone_events: true,
 	emoji_events: true,
 	resource_access_token_events: true,
 };
@@ -421,7 +432,10 @@ export async function getProjectWebhooks(projectId: number) {
 	};
 }
 
-export async function createOrEnsureProjectWebhook(projectId: number) {
+export async function createOrEnsureProjectWebhook(
+	projectId: number,
+	options?: ProjectWebhookCreateOptions,
+) {
 	const config = await getConfig(projectId);
 	const webhookUrl = buildGitlabWebhookUrl(projectId);
 	const webhookSecret = process.env.GITLAB_WEBHOOK_SECRET;
@@ -441,7 +455,26 @@ export async function createOrEnsureProjectWebhook(projectId: number) {
 	);
 
 	const repo = AppDataSource.getRepository(GitlabConfig);
+	const selectedTriggers = options?.triggers ?? {};
+	const effectiveTriggers = Object.keys(allWebhookEventsPayload).reduce<Record<string, boolean>>((acc, key) => {
+		const selected = selectedTriggers[key as keyof typeof allWebhookEventsPayload];
+		acc[key] = typeof selected === 'boolean' ? selected : allWebhookEventsPayload[key];
+		return acc;
+	}, {});
+
+	// Ensure at least one trigger is enabled to avoid invalid webhook payload.
+	const hasAnyTriggerEnabled = Object.values(effectiveTriggers).some(Boolean);
+	if (!hasAnyTriggerEnabled) {
+		throw new Error('At least one webhook trigger must be enabled');
+	}
+
 	const basePayload = {
+		url: webhookUrl,
+		token: webhookSecret,
+		enable_ssl_verification: webhookUrl.startsWith('https://'),
+		...(options?.name?.trim() ? { name: options.name.trim() } : {}),
+	};
+	const basePayloadWithoutName = {
 		url: webhookUrl,
 		token: webhookSecret,
 		enable_ssl_verification: webhookUrl.startsWith('https://'),
@@ -450,11 +483,7 @@ export async function createOrEnsureProjectWebhook(projectId: number) {
 	const createOrUpdateWithFallback = async (webhookId?: number) => {
 		const fullPayload: CreateGitlabWebhookPayload = {
 			...basePayload,
-			...allWebhookEventsPayload,
-		};
-		const compatiblePayload: CreateGitlabWebhookPayload = {
-			...basePayload,
-			...compatibleWebhookEventsPayload,
+			...effectiveTriggers,
 		};
 
 		try {
@@ -481,10 +510,17 @@ export async function createOrEnsureProjectWebhook(projectId: number) {
 			}
 
 			try {
+				const compatiblePayloadWithoutName: CreateGitlabWebhookPayload = {
+					...basePayloadWithoutName,
+					...Object.keys(compatibleWebhookEventsPayload).reduce<Record<string, boolean>>((acc, key) => {
+						acc[key] = effectiveTriggers[key] ?? compatibleWebhookEventsPayload[key];
+						return acc;
+					}, {}),
+				};
 				if (webhookId) {
 					const { data } = await axios.put<GitlabProjectWebhook>(
 						`${gitlabApiBaseUrl}/projects/${config.repo_id}/hooks/${webhookId}`,
-						compatiblePayload,
+						compatiblePayloadWithoutName,
 						{ headers: { 'PRIVATE-TOKEN': config.access_token } },
 					);
 					return data;
@@ -492,7 +528,7 @@ export async function createOrEnsureProjectWebhook(projectId: number) {
 
 				const { data } = await axios.post<GitlabProjectWebhook>(
 					`${gitlabApiBaseUrl}/projects/${config.repo_id}/hooks`,
-					compatiblePayload,
+					compatiblePayloadWithoutName,
 					{ headers: { 'PRIVATE-TOKEN': config.access_token } },
 				);
 				return data;
@@ -561,6 +597,136 @@ export async function createOrEnsureProjectWebhook(projectId: number) {
 		repo_id: config.repo_id,
 		webhook: createdWebhook,
 	};
+}
+
+export async function updateProjectWebhook(
+	projectId: number,
+	webhookId: number,
+	options?: ProjectWebhookUpdateOptions,
+) {
+	const config = await getConfig(projectId);
+	const webhookUrl = buildGitlabWebhookUrl(projectId);
+	const webhookSecret = process.env.GITLAB_WEBHOOK_SECRET;
+
+	if (!webhookSecret) {
+		throw new Error('GITLAB_WEBHOOK_SECRET is not configured');
+	}
+
+	const selectedTriggers = options?.triggers ?? {};
+	const effectiveTriggers = Object.keys(allWebhookEventsPayload).reduce<Record<string, boolean>>((acc, key) => {
+		const selected = selectedTriggers[key as keyof typeof allWebhookEventsPayload];
+		acc[key] = typeof selected === 'boolean' ? selected : allWebhookEventsPayload[key];
+		return acc;
+	}, {});
+
+	if (!Object.values(effectiveTriggers).some(Boolean)) {
+		throw new Error('At least one webhook trigger must be enabled');
+	}
+
+	const basePayload = {
+		url: webhookUrl,
+		token: webhookSecret,
+		enable_ssl_verification: webhookUrl.startsWith('https://'),
+		...(options?.name?.trim() ? { name: options.name.trim() } : {}),
+	};
+	const basePayloadWithoutName = {
+		url: webhookUrl,
+		token: webhookSecret,
+		enable_ssl_verification: webhookUrl.startsWith('https://'),
+	};
+
+	const fullPayload: CreateGitlabWebhookPayload = {
+		...basePayload,
+		...effectiveTriggers,
+	};
+
+	try {
+		const { data } = await axios.put<GitlabProjectWebhook>(
+			`${gitlabApiBaseUrl}/projects/${config.repo_id}/hooks/${webhookId}`,
+			fullPayload,
+			{ headers: { 'PRIVATE-TOKEN': config.access_token } },
+		);
+		return data;
+	} catch (error: unknown) {
+		const axiosError = error as any;
+		const status = axiosError?.response?.status;
+		if (status !== 400 && status !== 422) {
+			throw new Error(getAxiosErrorMessage(error));
+		}
+
+		const compatiblePayloadWithoutName: CreateGitlabWebhookPayload = {
+			...basePayloadWithoutName,
+			...Object.keys(compatibleWebhookEventsPayload).reduce<Record<string, boolean>>((acc, key) => {
+				acc[key] = effectiveTriggers[key] ?? compatibleWebhookEventsPayload[key];
+				return acc;
+			}, {}),
+		};
+
+		try {
+			const { data } = await axios.put<GitlabProjectWebhook>(
+				`${gitlabApiBaseUrl}/projects/${config.repo_id}/hooks/${webhookId}`,
+				compatiblePayloadWithoutName,
+				{ headers: { 'PRIVATE-TOKEN': config.access_token } },
+			);
+			return data;
+		} catch (retryError: unknown) {
+			throw new Error(getAxiosErrorMessage(retryError));
+		}
+	}
+}
+
+export async function deleteProjectWebhook(projectId: number, webhookId: number) {
+	const config = await getConfig(projectId);
+	await axios.delete(
+		`${gitlabApiBaseUrl}/projects/${config.repo_id}/hooks/${webhookId}`,
+		{ headers: { 'PRIVATE-TOKEN': config.access_token } },
+	);
+
+	if (config.gitlab_webhook_id === webhookId) {
+		await AppDataSource.getRepository(GitlabConfig).update(
+			{ id: config.id },
+			{
+				gitlab_webhook_id: null,
+				gitlab_webhook_url: null,
+			},
+		);
+	}
+
+	return { deleted: true, webhook_id: webhookId };
+}
+
+export async function testProjectWebhook(
+	projectId: number,
+	webhookId: number,
+	trigger: string = 'push_events',
+) {
+	const config = await getConfig(projectId);
+
+	const attempts = [
+		`${gitlabApiBaseUrl}/projects/${config.repo_id}/hooks/${webhookId}/test/${trigger}`,
+		`${gitlabApiBaseUrl}/projects/${config.repo_id}/hooks/${webhookId}/test`,
+	];
+
+	let lastError: unknown;
+	for (const url of attempts) {
+		try {
+			const { data } = await axios.post(
+				url,
+				{},
+				{ headers: { 'PRIVATE-TOKEN': config.access_token } },
+			);
+			return {
+				tested: true,
+				webhook_id: webhookId,
+				trigger,
+				result: data,
+			};
+		} catch (error: unknown) {
+			lastError = error;
+		}
+	}
+
+	throw new Error(getAxiosErrorMessage(lastError));
 }
 
 export async function syncCommits(projectId: number): Promise<number> {

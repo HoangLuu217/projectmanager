@@ -58,6 +58,47 @@ export type Vulnerability = {
   detected_at: string;
 };
 
+export type GitlabProjectWebhook = {
+  id: number;
+  url: string;
+  push_events: boolean;
+  merge_requests_events: boolean;
+  pipeline_events: boolean;
+  enable_ssl_verification: boolean;
+  created_at?: string;
+  [key: string]: unknown;
+};
+
+export type ProjectWebhookInfo = {
+  project_id: number;
+  repo_id: string;
+  expected_webhook_url: string;
+  saved_webhook_id: number | null;
+  saved_webhook_url: string | null;
+  matched_webhook: GitlabProjectWebhook | null;
+  webhooks: GitlabProjectWebhook[];
+};
+
+export type CreateWebhookResponse = {
+  created: boolean;
+  project_id: number;
+  repo_id: string;
+  webhook: GitlabProjectWebhook;
+};
+
+export type CreateWebhookPayload = {
+  name?: string;
+  triggers?: Record<string, boolean>;
+};
+
+export type UpdateWebhookPayload = CreateWebhookPayload;
+export type TestWebhookResponse = {
+  tested: boolean;
+  webhook_id: number;
+  trigger: string;
+  result: unknown;
+};
+
 type SyncResponse = {
   message: string;
   count?: number;
@@ -96,6 +137,31 @@ class GitlabService {
 
   async getVulnerabilities(projectId: number): Promise<Vulnerability[]> {
     const response = await api.get<Vulnerability[]>(`/gitlab/${projectId}/vulnerabilities`);
+    return response.data;
+  }
+
+  async getProjectWebhooks(projectId: number): Promise<ProjectWebhookInfo> {
+    const response = await api.get<ProjectWebhookInfo>(`/gitlab/webhook/${projectId}`);
+    return response.data;
+  }
+
+  async createProjectWebhook(projectId: number, payload: CreateWebhookPayload = {}): Promise<CreateWebhookResponse> {
+    const response = await api.post<CreateWebhookResponse>(`/gitlab/webhook/${projectId}/create`, payload);
+    return response.data;
+  }
+
+  async updateProjectWebhook(projectId: number, hookId: number, payload: UpdateWebhookPayload = {}): Promise<GitlabProjectWebhook> {
+    const response = await api.put<GitlabProjectWebhook>(`/gitlab/webhook/${projectId}/${hookId}`, payload);
+    return response.data;
+  }
+
+  async deleteProjectWebhook(projectId: number, hookId: number): Promise<{ deleted: boolean; webhook_id: number }> {
+    const response = await api.delete<{ deleted: boolean; webhook_id: number }>(`/gitlab/webhook/${projectId}/${hookId}`);
+    return response.data;
+  }
+
+  async testProjectWebhook(projectId: number, hookId: number, trigger = 'push_events'): Promise<TestWebhookResponse> {
+    const response = await api.post<TestWebhookResponse>(`/gitlab/webhook/${projectId}/${hookId}/test`, { trigger });
     return response.data;
   }
 

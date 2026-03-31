@@ -252,8 +252,24 @@ export const ProjectDetailPage = () => {
 		const requested = params.get('settings');
 		if (requested === 'token' || requested === 'repository' || requested === 'edit' || requested === 'delete') {
 			openModal(requested);
+		} else {
+			setActiveModal(null);
 		}
 	}, [location.search, project]);
+
+	useEffect(() => {
+		if (!location.hash) {
+			return;
+		}
+		const idFromHash = location.hash.slice(1);
+		if (!idFromHash) {
+			return;
+		}
+		const target = document.getElementById(idFromHash);
+		if (target) {
+			target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+		}
+	}, [location.hash, project]);
 
 	const handleUpdateProject = async () => {
 		if (!project) return;
