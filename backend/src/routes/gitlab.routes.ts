@@ -14,12 +14,6 @@ router.post('/webhook/:projectId',
 // Route không cần JWT để test dễ hơn (XÓA SAU KHI PRODUCTION)
 router.post('/config-no-auth/:projectId', (req, res) => controller.saveConfig(req, res));
 
-// Mock webhook để test mà không cần GitLab (dùng cho học sinh test)
-router.post('/webhook-mock/:projectId', (req, res) => controller.handleWebhookMock(req, res));
-
-// Mock sync - sinh sample vulnerabilities và lưu vào DB
-router.post('/sync-mock/:projectId', (req, res) => controller.syncVulnerabilitiesMock(req, res));
-
 // Sync từ file gl-sast-report.json (không cần JWT để test)
 router.post('/sync-report/:projectId', async (req, res) => {
   try {
@@ -40,6 +34,11 @@ router.use(authenticateAccessToken);
 
 router.post('/config/:projectId', (req, res) => controller.saveConfig(req, res));
 router.get('/config/:projectId', (req, res) => controller.getConfig(req, res));
+router.get('/webhook/:projectId', (req, res) => controller.getProjectWebhooks(req, res));
+router.post('/webhook/:projectId/create', (req, res) => controller.createProjectWebhook(req, res));
+router.put('/webhook/:projectId/:hookId', (req, res) => controller.updateProjectWebhook(req, res));
+router.delete('/webhook/:projectId/:hookId', (req, res) => controller.deleteProjectWebhook(req, res));
+router.post('/webhook/:projectId/:hookId/test', (req, res) => controller.testProjectWebhook(req, res));
 
 router.post('/sync/:projectId', (req, res) => controller.syncAll(req, res));
 router.post('/sync/:projectId/commits', (req, res) => controller.syncCommits(req, res));

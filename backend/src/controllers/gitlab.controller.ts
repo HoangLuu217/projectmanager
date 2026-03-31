@@ -3,12 +3,17 @@ import { AppDataSource } from '../config/database'
 import { GitlabConfig } from '../models/gitlab-config.model'
 import { Vulnerability, VulnerabilityStatus, VulnerabilitySeverity, VulnerabilityScanner } from '../models/vulnerability.model'
 import * as gitlabService from '../services/gitlab.service'
+import { emitProjectActivityChanged } from '../socket/team-realtime.socket'
 
 function extractLocationFromFingerprint(fingerprint: string | null): { file: string | null; line: number | null } {
   if (!fingerprint) return { file: null, line: null };
   const [file, line] = fingerprint.split(':');
+  const normalizedFile =
+    typeof file === 'string' && file.trim() !== '' && file !== 'undefined' && file !== 'null'
+      ? file
+      : null;
   return {
-    file: file ?? null,
+    file: normalizedFile,
     line: Number.isFinite(Number(line)) ? Number(line) : null,
   };
 }
@@ -109,6 +114,104 @@ export class GitlabController {
             return res.status(500).json({ message: 'Lỗi server' });
         }
 }
+
+  // GET /api/gitlab/webhook/:projectId
+  async getProjectWebhooks(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const data = await gitlabService.getProjectWebhooks(projectId);
+      return res.status(200).json(data);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Lỗi lấy GitLab webhooks';
+      return res.status(500).json({ message });
+    }
+  }
+
+  // POST /api/gitlab/webhook/:projectId/create
+  async createProjectWebhook(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const payload = (req.body ?? {}) as {
+        name?: string;
+        triggers?: Record<string, boolean>;
+      };
+      const data = await gitlabService.createOrEnsureProjectWebhook(projectId, {
+        name: typeof payload.name === 'string' ? payload.name : undefined,
+        triggers: payload.triggers,
+      });
+      const status = data.created ? 201 : 200;
+      return res.status(status).json(data);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Lỗi tạo GitLab webhook';
+      return res.status(500).json({ message });
+    }
+  }
+
+  // PUT /api/gitlab/webhook/:projectId/:hookId
+  async updateProjectWebhook(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const hookId = Number(req.params.hookId);
+      const payload = (req.body ?? {}) as {
+        name?: string;
+        triggers?: Record<string, boolean>;
+      };
+
+      if (!Number.isFinite(hookId)) {
+        return res.status(400).json({ message: 'Invalid hook id' });
+      }
+
+      const data = await gitlabService.updateProjectWebhook(projectId, hookId, {
+        name: typeof payload.name === 'string' ? payload.name : undefined,
+        triggers: payload.triggers,
+      });
+      return res.status(200).json(data);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Lỗi cập nhật GitLab webhook';
+      return res.status(500).json({ message });
+    }
+  }
+
+  // DELETE /api/gitlab/webhook/:projectId/:hookId
+  async deleteProjectWebhook(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const hookId = Number(req.params.hookId);
+
+      if (!Number.isFinite(hookId)) {
+        return res.status(400).json({ message: 'Invalid hook id' });
+      }
+
+      const data = await gitlabService.deleteProjectWebhook(projectId, hookId);
+      return res.status(200).json(data);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Lỗi xoá GitLab webhook';
+      return res.status(500).json({ message });
+    }
+  }
+
+  // POST /api/gitlab/webhook/:projectId/:hookId/test
+  async testProjectWebhook(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const hookId = Number(req.params.hookId);
+      const trigger =
+        typeof req.body?.trigger === 'string' && req.body.trigger.trim().length > 0
+          ? req.body.trigger.trim()
+          : 'push_events';
+
+      if (!Number.isFinite(hookId)) {
+        return res.status(400).json({ message: 'Invalid hook id' });
+      }
+
+      const data = await gitlabService.testProjectWebhook(projectId, hookId, trigger);
+      return res.status(200).json(data);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Lỗi test GitLab webhook';
+      return res.status(500).json({ message });
+    }
+  }
+
   // POST /api/gitlab/sync/:projectId  → sync tất cả cùng lúc
   async syncAll(req: Request, res: Response): Promise<Response> {
     try {
@@ -227,8 +330,54 @@ export class GitlabController {
       if (req.query.status) where.status = req.query.status;
 
       const data = await vulnRepo.find({ where, order: { detected_at: 'DESC' } });
-      const formatted = data.map((v) => {
-        const location = extractLocationFromFingerprint(v.fingerprint);
+
+      const deduped = data.filter((v, index, arr) => {
+        const fallbackLocation = extractLocationFromFingerprint(v.fingerprint);
+        const normalizedFile =
+          typeof v.location_file === 'string' &&
+          v.location_file.trim() !== '' &&
+          v.location_file !== 'undefined' &&
+          v.location_file !== 'null'
+            ? v.location_file
+            : fallbackLocation.file;
+        const normalizedLine = v.location_start_line ?? fallbackLocation.line;
+        const normalizedTitle = (v.title || '').trim().toLowerCase();
+        const extKey = v.external_finding_id ? `ext:${v.external_finding_id}` : null;
+        const fallbackKey = `fb:${normalizedTitle}|${normalizedFile || ''}|${normalizedLine || ''}|${v.severity || ''}`;
+        const key = extKey || fallbackKey;
+
+        return index === arr.findIndex((item) => {
+          const itemFallback = extractLocationFromFingerprint(item.fingerprint);
+          const itemFile =
+            typeof item.location_file === 'string' &&
+            item.location_file.trim() !== '' &&
+            item.location_file !== 'undefined' &&
+            item.location_file !== 'null'
+              ? item.location_file
+              : itemFallback.file;
+          const itemLine = item.location_start_line ?? itemFallback.line;
+          const itemTitle = (item.title || '').trim().toLowerCase();
+          const itemExtKey = item.external_finding_id ? `ext:${item.external_finding_id}` : null;
+          const itemFallbackKey = `fb:${itemTitle}|${itemFile || ''}|${itemLine || ''}|${item.severity || ''}`;
+          return (itemExtKey || itemFallbackKey) === key;
+        });
+      });
+
+      const formatted = deduped.map((v) => {
+        const fallbackLocation = extractLocationFromFingerprint(v.fingerprint);
+        const normalizedFile =
+          typeof v.location_file === 'string' &&
+          v.location_file.trim() !== '' &&
+          v.location_file !== 'undefined' &&
+          v.location_file !== 'null'
+            ? v.location_file
+            : fallbackLocation.file;
+        const location = {
+          file: normalizedFile,
+          line: v.location_start_line ?? fallbackLocation.line,
+          start_line: v.location_start_line ?? null,
+          end_line: v.location_end_line ?? null,
+        };
         const fullText = `${v.title ?? ''} ${v.description ?? ''}`;
         const issueType = detectIssueType(fullText);
 
@@ -240,6 +389,11 @@ export class GitlabController {
           status_label: v.status,
           scanner_label: v.scanner ?? VulnerabilityScanner.SAST,
           location,
+          location_file: normalizedFile,
+          location_start_line: v.location_start_line,
+          location_end_line: v.location_end_line,
+          reference_url: v.reference_url,
+          cve: v.cve,
           risk_summary: getRiskSummary(issueType),
           fix_hint: getFixHint(issueType),
         };
@@ -295,6 +449,29 @@ async handleWebhook(req: Request, res: Response): Promise<Response> {
       result.message = `Event "${eventType}" received but not handled`;
     }
 
+    // Luôn đồng bộ project events để activity feed cập nhật realtime.
+    // Không làm fail webhook nếu events API trả chậm hoặc chưa kịp phản ánh dữ liệu mới.
+    try {
+      const eventsSaved = await gitlabService.syncProjectEvents(projectId, { perPage: 100, page: 1 });
+      result.project_events_synced = eventsSaved;
+    } catch (eventsError) {
+      const message = eventsError instanceof Error ? eventsError.message : 'Failed to sync project events';
+      result.project_events_warning = message;
+      console.warn('[gitlab-webhook] project events sync warning:', { projectId, eventType, message });
+    }
+
+    emitProjectActivityChanged({
+      type: 'changed',
+      team_id: 0,
+      project_id: projectId,
+      source: 'gitlab-activity',
+      occurred_at: new Date().toISOString(),
+      data: {
+        event: eventType,
+        project_events_synced: result.project_events_synced ?? 0,
+      },
+    });
+
     return res.status(200).json({ message: 'Webhook processed successfully', ...result });
   } catch (error) {
     console.error('Webhook error:', error);
@@ -312,154 +489,16 @@ async syncVulnerabilities(req: Request, res: Response): Promise<Response> {
       count: saved 
     });
   } catch (error) {
+    if (error instanceof gitlabService.GitlabSyncError) {
+      return res.status(error.statusCode).json({
+        message: error.message,
+        code: error.code,
+      });
+    }
     const message = error instanceof Error ? error.message : 'Lỗi sync vulnerabilities';
     return res.status(500).json({ message });
   }
 }
-
-// POST /api/gitlab/webhook-mock/:projectId - Mock webhook để test (dùng cho sinh viên)
-async handleWebhookMock(req: Request, res: Response): Promise<Response> {
-  try {
-    const projectId = Number(req.params.projectId);
-    
-    // Gọi mock sync vulnerabilities
-    const saved = await this.createMockVulnerabilities(projectId);
-    
-    return res.status(200).json({ 
-      message: 'Mock webhook processed successfully',
-      vulnerabilities_synced: saved,
-      note: 'Đây là mock data cho testing, không từ GitLab API thực'
-    });
-  } catch (error) {
-    console.error('Mock webhook error:', error);
-    const message = error instanceof Error ? error.message : 'Mock webhook processing failed';
-    return res.status(500).json({ message });
-  }
 }
 
-// POST /api/gitlab/sync-mock/:projectId - Manual mock sync để tạo sample vulnerabilities
-async syncVulnerabilitiesMock(req: Request, res: Response): Promise<Response> {
-  try {
-    const projectId = Number(req.params.projectId);
-    const saved = await this.createMockVulnerabilities(projectId);
-    return res.status(200).json({ 
-      message: `Created ${saved} mock vulnerabilities for testing`,
-      count: saved,
-      note: 'Sample data - for testing only'
-    });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Lỗi tạo mock vulnerabilities';
-    return res.status(500).json({ message });
-  }
-}
-
-// Helper: Tạo sample vulnerabilities cho testing
-private async createMockVulnerabilities(projectId: number): Promise<number> {
-  try {
-    // Lấy config Git Lab 
-    const configRepo = AppDataSource.getRepository(GitlabConfig);
-    const config = await configRepo.findOne({ where: { project_id: projectId } });
-    
-    if (!config) {
-      throw new Error(`Không tìm thấy GitLab config cho project ${projectId}`);
-    }
-
-    // Sample vulnerabilities data
-    const mockVulnerabilities = [
-      {
-        title: '[DEMO] SQL Injection in Login Form',
-        description: 'Potential SQL injection vulnerability detected in authentication module. Input validation is missing.',
-        severity: 'high',
-        scanner: 'semgrep',
-        cve: 'CVE-2024-1234'
-      },
-      {
-        title: '[DEMO] Cross-Site Scripting (XSS) in Comments',
-        description: 'XSS vulnerability found in user comment field. HTML/JavaScript injection possible.',
-        severity: 'medium',
-        scanner: 'eslint-plugin-security',
-        cve: null
-      },
-      {
-        title: '[DEMO] Hardcoded Credentials in Config',
-        description: 'Database credentials found hardcoded in configuration file.',
-        severity: 'critical',
-        scanner: 'gitguardian',
-        cve: 'CVE-2024-5678'
-      },
-      {
-        title: '[DEMO] Weak Password Policy',
-        description: 'Password policy allows weak passwords (less than 8 characters).',
-        severity: 'low',
-        scanner: 'custom-rule',
-        cve: null
-      },
-      {
-        title: '[DEMO] Missing CSRF Token',
-        description: 'Forms are missing CSRF token protection. Attackers can perform unauthorized actions.',
-        severity: 'high',
-        scanner: 'semgrep',
-        cve: 'CVE-2024-9012'
-      }
-    ];
-
-    const vulnRepo = AppDataSource.getRepository(Vulnerability);
-    let saved = 0;
-
-    // Helper: Map severity string to enum
-    const mapSeverity = (severity: string): VulnerabilitySeverity => {
-      const map: Record<string, VulnerabilitySeverity> = {
-        'critical': VulnerabilitySeverity.CRITICAL,
-        'high': VulnerabilitySeverity.HIGH,
-        'medium': VulnerabilitySeverity.MEDIUM,
-        'low': VulnerabilitySeverity.LOW,
-      };
-      return map[severity.toLowerCase()] || VulnerabilitySeverity.MEDIUM;
-    };
-
-    // Helper: Map scanner name to enum
-    const mapScanner = (scannerName: string): VulnerabilityScanner | null => {
-      const map: Record<string, VulnerabilityScanner> = {
-        'semgrep': VulnerabilityScanner.SAST,
-        'eslint-plugin-security': VulnerabilityScanner.SAST,
-        'gitguardian': VulnerabilityScanner.SECRET,
-      };
-      return map[scannerName.toLowerCase()] || null;
-    };
-
-    for (const item of mockVulnerabilities) {
-      const fingerprint = `mock_${projectId}_${item.title}`;
-      
-      // Check xem đã có chưa để tránh trùng
-      const exists = await vulnRepo.findOne({
-        where: { 
-          gitlab_config_id: config.id, 
-          fingerprint: fingerprint 
-        },
-      });
-
-      if (!exists) {
-        const newVuln = vulnRepo.create({
-          gitlab_config_id: config.id,
-          fingerprint: fingerprint,
-          external_finding_id: `mock-${Date.now()}-${saved}`,
-          title: item.title,
-          description: item.description,
-          severity: mapSeverity(item.severity),
-          scanner: mapScanner(item.scanner),
-          cve: item.cve,
-          status: VulnerabilityStatus.OPEN,
-        } as any);
-        await vulnRepo.save(newVuln);
-        saved++;
-      }
-    }
-
-    return saved;
-  } catch (error) {
-    console.error('Error creating mock vulnerabilities:', error);
-    throw error;
-  }
-}
-}
 

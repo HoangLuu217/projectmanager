@@ -2,7 +2,7 @@ import { type Request, type Response } from 'express';
 import crypto from 'crypto';
 import { type AuthenticatedRequest } from '../middlewares/auth.middleware';
 import { authService } from '../services/auth.service';
-import { otpAuthService } from '../services/otpAuth.service';
+import { otpAuthService, OtpAuthError } from '../services/otpAuth.service';
 import { otpRequestSchema, otpVerifySchema } from '../dtos/auth.dto';
 
 class AuthController {
@@ -176,6 +176,17 @@ class AuthController {
 				expires_at: result.expires_at,
 			});
 		} catch (error) {
+			if (error instanceof OtpAuthError) {
+				if (error.code === 'OTP_LOCKED') {
+					return res.status(429).json({
+						message: 'OTP_LOCKED',
+						retry_at: error.retryAt ? error.retryAt.toISOString() : null,
+						max_attempts: error.maxFailures ?? null,
+						lock_minutes: error.lockMinutes ?? null,
+					});
+				}
+			}
+
 			const message = error instanceof Error ? error.message : 'OTP request failed';
 			if (message === 'CAPTCHA_INVALID') {
 				return res.status(401).json({ message });
@@ -197,10 +208,31 @@ class AuthController {
 			const result = await otpAuthService.verifyOtp(parsed.data.email, parsed.data.otp);
 			return res.status(200).json(result);
 		} catch (error) {
-			const message = error instanceof Error ? error.message : 'OTP verification failed';
-			if (message === 'OTP_EXPIRED' || message === 'OTP_INVALID' || message === 'OTP_MAX_ATTEMPTS') {
-				return res.status(401).json({ message });
+			if (error instanceof OtpAuthError) {
+				if (error.code === 'OTP_LOCKED') {
+					return res.status(429).json({
+						message: 'OTP_LOCKED',
+						retry_at: error.retryAt ? error.retryAt.toISOString() : null,
+						max_attempts: error.maxFailures ?? null,
+						lock_minutes: error.lockMinutes ?? null,
+					});
+				}
+
+				if (error.code === 'OTP_EXPIRED' || error.code === 'OTP_INVALID' || error.code === 'OTP_MAX_ATTEMPTS') {
+					const remainingAttempts =
+						typeof error.failures === 'number' && typeof error.maxFailures === 'number'
+							? Math.max(0, error.maxFailures - error.failures)
+							: null;
+					return res.status(401).json({
+						message: error.code,
+						remaining_attempts: remainingAttempts,
+						max_attempts: error.maxFailures ?? null,
+						lock_minutes: error.lockMinutes ?? null,
+					});
+				}
 			}
+
+			const message = error instanceof Error ? error.message : 'OTP verification failed';
 			return res.status(400).json({ message });
 		}
 	}
