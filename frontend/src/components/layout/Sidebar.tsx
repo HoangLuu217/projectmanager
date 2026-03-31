@@ -1,6 +1,25 @@
-import { NavLink } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 
 export const Sidebar = () => {
+  const location = useLocation();
+  const projectMatch = location.pathname.match(/^\/projects\/(\d+)(?:\/|$)/);
+  const projectId = projectMatch ? Number(projectMatch[1]) : null;
+  const isProjectWorkspace = projectId !== null;
+  const [managePinned, setManagePinned] = useState(false);
+  const [manageHover, setManageHover] = useState(false);
+  const manageExpanded = managePinned || manageHover;
+  const [settingsPinned, setSettingsPinned] = useState(false);
+  const [settingsHover, setSettingsHover] = useState(false);
+  const settingsExpanded = settingsPinned || settingsHover;
+
+  useEffect(() => {
+    setManagePinned(location.pathname.endsWith('/members'));
+    setManageHover(false);
+    setSettingsPinned(false);
+    setSettingsHover(false);
+  }, [location.pathname]);
+
   return (
     <aside className="sidebar">
       <div className="sidebar-brand">
@@ -12,22 +31,118 @@ export const Sidebar = () => {
       </div>
 
       <nav className="sidebar-nav">
-        <NavLink to="/home" className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
-          Dashboard
-        </NavLink>
-        <NavLink to="/my-projects" className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
-          My Projects
-        </NavLink>
+        {isProjectWorkspace ? (
+          <>
+            <p className="sidebar-section-title">Project Workspace</p>
+            <NavLink to={`/projects/${projectId}`} className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
+              Overview
+            </NavLink>
+            <NavLink to={`/projects/${projectId}/teams`} className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
+              Teams
+            </NavLink>
+            <NavLink to={`/projects/${projectId}/gitlab`} className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
+              GitLab Hub
+            </NavLink>
+            <div
+              className={`sidebar-settings-shell${manageExpanded ? ' is-open' : ''}`}
+              onMouseEnter={() => setManageHover(true)}
+              onMouseLeave={() => setManageHover(false)}
+            >
+              <button
+                type="button"
+                className="sidebar-link sidebar-link--button"
+                onClick={() => setManagePinned((prev) => !prev)}
+                aria-expanded={manageExpanded}
+                aria-haspopup="menu"
+              >
+                <span>Manage</span>
+                <i className="bi bi-chevron-right sidebar-link__chevron" aria-hidden="true" />
+              </button>
+              <div className="sidebar-settings-submenu" role="menu">
+                <NavLink
+                  to={`/projects/${projectId}/members`}
+                  className={({ isActive }) => `sidebar-sub-link${isActive ? ' active' : ''}`}
+                  role="menuitem"
+                  onClick={() => setManagePinned(true)}
+                >
+                  Members
+                </NavLink>
+              </div>
+            </div>
+            <div
+              className={`sidebar-settings-shell${settingsExpanded ? ' is-open' : ''}`}
+              onMouseEnter={() => setSettingsHover(true)}
+              onMouseLeave={() => setSettingsHover(false)}
+            >
+              <button
+                type="button"
+                className="sidebar-link sidebar-link--button"
+                onClick={() => setSettingsPinned((prev) => !prev)}
+                aria-expanded={settingsExpanded}
+                aria-haspopup="menu"
+              >
+                <span>Settings</span>
+                <i className="bi bi-chevron-right sidebar-link__chevron" aria-hidden="true" />
+              </button>
+              <div className="sidebar-settings-submenu" role="menu">
+                <Link
+                  to={`/projects/${projectId}?settings=token#project-settings`}
+                  className="sidebar-sub-link"
+                  role="menuitem"
+                  onClick={() => setSettingsPinned(false)}
+                >
+                  Project Access Token
+                </Link>
+                <Link
+                  to={`/projects/${projectId}?settings=repository#project-settings`}
+                  className="sidebar-sub-link"
+                  role="menuitem"
+                  onClick={() => setSettingsPinned(false)}
+                >
+                  Repository
+                </Link>
+                <Link
+                  to={`/projects/${projectId}?settings=edit#project-settings`}
+                  className="sidebar-sub-link"
+                  role="menuitem"
+                  onClick={() => setSettingsPinned(false)}
+                >
+                  Edit project
+                </Link>
+                <Link
+                  to={`/projects/${projectId}?settings=delete#project-settings`}
+                  className="sidebar-sub-link danger"
+                  role="menuitem"
+                  onClick={() => setSettingsPinned(false)}
+                >
+                  Delete project
+                </Link>
+              </div>
+            </div>
+            <NavLink to="/my-projects" className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
+              Back to projects
+            </NavLink>
+          </>
+        ) : (
+          <>
+            <NavLink to="/home" className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
+              Dashboard
+            </NavLink>
+            <NavLink to="/my-projects" className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
+              My Projects
+            </NavLink>
 
-        <NavLink
-          to="/projects/14/gitlab"
-          className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
-          DevOps & Security
-        </NavLink>
+            <NavLink
+              to="/projects/14/gitlab"
+              className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
+              DevOps & Security
+            </NavLink>
 
-        <NavLink to="/profile" className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
-          Profile
-        </NavLink>
+            <NavLink to="/profile" className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
+              Profile
+            </NavLink>
+          </>
+        )}
       </nav>
     </aside>
   );

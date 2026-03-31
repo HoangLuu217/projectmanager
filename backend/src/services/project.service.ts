@@ -276,10 +276,7 @@ export class ProjectService {
   }
 
   async updateMemberRole(projectId: number, userId: number, data: UpdateProjectMemberRoleDto) {
-    const member = await this.projectMemberRepo.findOne({
-      where: { projectId: projectId, userId: userId },
-    });
-    if (!member) throw new Error("Project member not found");
+    const member = await this.findProjectMemberOrThrow(projectId, userId);
 
     member.role = data.role;
     const updated = await this.projectMemberRepo.save(member);
@@ -288,11 +285,13 @@ export class ProjectService {
   }
 
   async removeMember(projectId: number, userId: number) {
-    const member = await this.projectMemberRepo.findOne({
-      where: { projectId: projectId, userId: userId },
-    });
-    if (!member) throw new Error("Project member not found");
+    const member = await this.findProjectMemberOrThrow(projectId, userId);
+    if (member.role === ProjectRole.OWNER) {
+      throw new Error("Project owner cannot be removed");
+    }
 
+    // Remove dependent permission rows first to satisfy FK constraints.
+    await this.projectMemberPermissionRepo.delete({ project_member_id: member.id });
     await this.projectMemberRepo.remove(member);
     return member;
   }
@@ -307,12 +306,7 @@ export class ProjectService {
   // ------------------- PERMISSIONS -------------------
 
   async grantPermission(projectId: number, data: AddProjectMemberPermissionDto) {
-    const member = await this.projectMemberRepo.findOne({
-      where: { projectId: projectId, userId: data.user_id },
-    });
-    if (!member) {
-      throw new Error("Project member not found");
-    }
+    const member = await this.findProjectMemberOrThrow(projectId, data.user_id);
 
     const existing = await this.projectMemberPermissionRepo.findOne({
       where: { project_member_id: member.id, permission: data.permission },
@@ -330,12 +324,7 @@ export class ProjectService {
   }
 
   async revokePermission(projectId: number, data: RemoveProjectMemberPermissionDto) {
-    const member = await this.projectMemberRepo.findOne({
-      where: { projectId: projectId, userId: data.user_id },
-    });
-    if (!member) {
-      throw new Error("Project member not found");
-    }
+    const member = await this.findProjectMemberOrThrow(projectId, data.user_id);
 
     const perm = await this.projectMemberPermissionRepo.findOne({
       where: { project_member_id: member.id, permission: data.permission },
@@ -378,6 +367,16 @@ export class ProjectService {
       where: { project_member_id: member.id },
     });
     return perms.map((p) => p.permission);
+  }
+
+  private async findProjectMemberOrThrow(projectId: number, userId: number): Promise<ProjectMember> {
+    const member = await this.projectMemberRepo.findOne({
+      where: { projectId, userId },
+    });
+    if (!member) {
+      throw new Error("Project member not found");
+    }
+    return member;
   }
 
   private getDefaultPermissionsForRole(role: ProjectRole): ProjectPermission[] {
