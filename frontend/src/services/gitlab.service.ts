@@ -56,6 +56,11 @@ export type Vulnerability = {
   risk_summary?: string;
   fix_hint?: string;
   detected_at: string;
+  location_file?: string | null;
+  location_start_line?: number | null;
+  location_end_line?: number | null;
+  reference_url?: string | null;
+  cve?: string | null;
 };
 
 type SyncResponse = {
@@ -66,6 +71,11 @@ type SyncResponse = {
 class GitlabService {
   async getConfig(projectId: number): Promise<GitlabConfig> {
     const response = await api.get<GitlabConfig>(`/gitlab/config/${projectId}`);
+    return response.data;
+  }
+
+  async saveConfig(projectId: number, data: { gitlab_repo_url: string; repo_id: string; access_token?: string }): Promise<GitlabConfig> {
+    const response = await api.post<GitlabConfig>(`/gitlab/config/${projectId}`, data);
     return response.data;
   }
 

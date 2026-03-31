@@ -83,6 +83,18 @@ function getAxiosErrorMessage(error: unknown): string {
 
 	return `GitLab API error (${status}): ${details}`;
 }
+
+export class GitlabSyncError extends Error {
+	statusCode: number;
+	code: string;
+
+	constructor(message: string, statusCode = 500, code = 'GITLAB_SYNC_ERROR') {
+		super(message);
+		this.name = 'GitlabSyncError';
+		this.statusCode = statusCode;
+		this.code = code;
+	}
+}
  
  class GitlabService {
      private readonly baseUrl = process.env.GITLAB_BASE_URL ?? 'https://gitlab.com';
@@ -341,10 +353,17 @@ export async function syncMergeRequests(projectId: number): Promise<number> {
 	const config = await getConfig(projectId);
 	const { data } = await axios.get(
 		`${gitlabApiBaseUrl}/projects/${config.repo_id}/merge_requests`,
-		{ headers: { 'PRIVATE-TOKEN': config.access_token } }
+		{
+			headers: { 'PRIVATE-TOKEN': config.access_token },
+			params: { state: 'all', per_page: 100 },
+		}
 	);
 
 	const repo = AppDataSource.getRepository(GitlabMergeRequest);
+
+	// Keep MR data as a fresh snapshot to avoid duplicate growth across repeated sync/webhook calls.
+	await repo.delete({ gitlab_config_id: config.id });
+
 	let saved = 0;
 	const statusMap: Record<string, MergeRequestStatus> = {
 		opened: MergeRequestStatus.OPEN,
@@ -368,10 +387,17 @@ export async function syncPipelines(projectId: number): Promise<number> {
 	const config = await getConfig(projectId);
 	const { data } = await axios.get(
 		`${gitlabApiBaseUrl}/projects/${config.repo_id}/pipelines`,
-		{ headers: { 'PRIVATE-TOKEN': config.access_token } }
+		{
+			headers: { 'PRIVATE-TOKEN': config.access_token },
+			params: { per_page: 100 },
+		}
 	);
 
 	const repo = AppDataSource.getRepository(GitlabPipeline);
+
+	// Keep pipeline data as a fresh snapshot to avoid duplicate growth across repeated sync/webhook calls.
+	await repo.delete({ gitlab_config_id: config.id });
+
 	let saved = 0;
 	const statusMap: Record<string, PipelineStatus> = {
 		success: PipelineStatus.SUCCESS,
@@ -388,6 +414,7 @@ export async function syncPipelines(projectId: number): Promise<number> {
 			status: statusMap[item.status],
 			coverage: item.coverage ? parseFloat(item.coverage) : null,
 			duration_seconds: item.duration ?? null,
+			ran_at: item.updated_at ? new Date(item.updated_at) : new Date(),
 		});
 		saved++;
 	}
@@ -395,15 +422,16 @@ export async function syncPipelines(projectId: number): Promise<number> {
 }
 
 export async function syncAll(projectId: number) {
-	const [commits, mrs, pipelines] = await Promise.all([
+	const [commits, mrs, pipelines, vulnerabilities] = await Promise.all([
 		syncCommits(projectId),
 		syncMergeRequests(projectId),
 		syncPipelines(projectId),
+		syncVulnerabilities(projectId).catch(() => 0),
 	]);
 
 	const repo = AppDataSource.getRepository(GitlabConfig);
 	await repo.update({ project_id: projectId }, { last_synced_at: new Date() });
-	return { commits, mrs, pipelines };
+	return { commits, mrs, pipelines, vulnerabilities };
 }
 
 export async function syncProjectEvents(
@@ -523,6 +551,57 @@ export async function getPipelines(projectId: number) {
 	});
 }
 
+async function fetchSastReportArtifact(
+	config: GitlabConfig,
+	options?: { refs?: string[]; jobName?: string; artifactPath?: string },
+) {
+	const refs = options?.refs ?? ['main', 'master'];
+	const jobName = options?.jobName ?? 'semgrep_scan';
+	const artifactPath = options?.artifactPath ?? 'backend/gl-sast-report.json';
+
+	for (const ref of refs) {
+		try {
+			const encodedArtifactPath = artifactPath
+				.split('/')
+				.map((segment) => encodeURIComponent(segment))
+				.join('/');
+			const url =
+				`${gitlabApiBaseUrl}/projects/${encodeURIComponent(config.repo_id)}/jobs/artifacts/` +
+				`${encodeURIComponent(ref)}/raw/${encodedArtifactPath}`;
+
+			const response = await axios.get(url, {
+				headers: { 'PRIVATE-TOKEN': config.access_token },
+				params: { job: jobName },
+				responseType: 'text',
+			});
+
+			const parsed =
+				typeof response.data === 'string'
+					? JSON.parse(response.data)
+					: response.data;
+
+			return {
+				report: parsed,
+				meta: {
+					ref,
+					jobName,
+					artifactPath,
+				},
+			};
+		} catch (error) {
+			if (axios.isAxiosError(error)) {
+				const status = error.response?.status;
+				if (status === 404 || status === 403) {
+					continue;
+				}
+			}
+			throw error;
+		}
+	}
+
+	return null;
+}
+
 export async function syncVulnerabilities(projectId: number): Promise<number> {
 	// đầu tiên lấy config để biết repo_id và access_token
 	const config = await getConfig(projectId);
@@ -539,17 +618,44 @@ export async function syncVulnerabilities(projectId: number): Promise<number> {
 		let saved = 0;
 		//duyệt qua từng finding
 		for (const item of data) {
-			//tính fingerprint tránh trùng vì có unique
-			//dùng id từ gilab nếu có không thì uuid
-			const fingerprint = item.id || item.uuid || `${config.id}_${item.title}`;
+			const locationFile =
+				item.location?.file ||
+				item.location?.blob_path ||
+				item.file ||
+				null;
+			const locationStartLine =
+				item.location?.start_line ||
+				item.location?.line ||
+				null;
+			const locationEndLine =
+				item.location?.end_line ||
+				locationStartLine ||
+				null;
+
+			// Ưu tiên fingerprint chuẩn từ GitLab, fallback theo location để giữ trace file/line.
+			const fingerprint =
+				item.fingerprint ||
+				item.uuid ||
+				(locationFile ? `${locationFile}:${locationStartLine ?? 'na'}:${item.id || item.title}` : null) ||
+				`${config.id}_${item.id || item.title}`;
 			//map severity từ gitlab sang enum 
 			//gitlab sẽ trả về severity là critical, high, medium, low
 			// DB cần: CRITICAL, HIGH, MEDIUM, LOW
 			const severity = mapSeverity(item.severity);
 			//map scanner type
-			const scanner = mapScanner(item.scanner?.name);
+			const scanner = mapScanner(item.scanner?.name) ?? VulnerabilityScanner.SAST;
 			//lấy CVE nếu có
 			const cve = item.identifiers?.find((i: any) => i.type === 'cve')?.value || null;
+			const referenceUrl =
+				item.identifiers?.find((i: any) => typeof i?.url === 'string')?.url ||
+				item.links?.[0]?.url ||
+				null;
+			const issueDescription =
+				item.description ||
+				(item.message ? String(item.message) : null) ||
+				(locationFile
+					? `File: ${locationFile}${locationStartLine ? `, line: ${locationStartLine}` : ''}`
+					: null);
 			// sau rồi check fingerprint đã có trong DB chưa
 			const exists = await repo.findOne({
 				where: { gitlab_config_id: config.id, fingerprint: fingerprint },
@@ -557,10 +663,15 @@ export async function syncVulnerabilities(projectId: number): Promise<number> {
 			if (exists) {
 				// đã có rồi thì update
 				exists.title = item.title;
-				exists.description = item.description;
+				exists.description = issueDescription;
 				exists.severity = severity;
 				exists.scanner = scanner;
 				exists.cve = cve;
+				exists.location_file = locationFile;
+				exists.location_start_line = locationStartLine;
+				exists.location_end_line = locationEndLine;
+				exists.reference_url = referenceUrl;
+				exists.external_finding_id = String(item.id || item.uuid || exists.external_finding_id || '');
 				await repo.save(exists);
 			} else {
 				// chưa có thì tạo mới
@@ -569,10 +680,14 @@ export async function syncVulnerabilities(projectId: number): Promise<number> {
 					fingerprint: fingerprint,
 					external_finding_id: item.id || item.uuid,
 					title: item.title,
-					description: item.description,
+					description: issueDescription,
 					severity: severity,
 					scanner: scanner,
 					cve: cve,
+					location_file: locationFile,
+					location_start_line: locationStartLine,
+					location_end_line: locationEndLine,
+					reference_url: referenceUrl,
 					status: VulnerabilityStatus.OPEN,
 				});
 				saved++;
@@ -580,14 +695,78 @@ export async function syncVulnerabilities(projectId: number): Promise<number> {
 		}
 		return saved;
 	} catch (error: any) {
-		console.error('Error syncing vulnerabilities:', error);
-		// Trả về chi tiết lỗi từ GitLab API
-		if (error.response) {
-			const status = error.response.status;
-			const message = error.response.data?.message || error.response.data?.error || 'Unknown error';
-			throw new Error(`GitLab API error (${status}): ${message}`);
+		if (axios.isAxiosError(error)) {
+			const status = error.response?.status ?? 500;
+
+			if (status === 401 || status === 403 || status === 404) {
+				try {
+					const artifact = await fetchSastReportArtifact(config, {
+						refs: ['main', 'master'],
+						jobName: 'semgrep_scan',
+						artifactPath: 'backend/gl-sast-report.json',
+					});
+
+					if (artifact?.report) {
+						const savedFromArtifact = await syncVulnerabilitiesFromReport(projectId, artifact.report);
+						console.log('[gitlab] syncVulnerabilities fallback via artifact success', {
+							projectId,
+							repoId: config.repo_id,
+							saved: savedFromArtifact,
+							ref: artifact.meta.ref,
+							job: artifact.meta.jobName,
+							artifactPath: artifact.meta.artifactPath,
+						});
+						return savedFromArtifact;
+					}
+				} catch (artifactError) {
+					console.error('[gitlab] fallback artifact sync failed', {
+						projectId,
+						repoId: config.repo_id,
+						error: artifactError instanceof Error ? artifactError.message : String(artifactError),
+					});
+				}
+			}
+
+			console.error('[gitlab] syncVulnerabilities failed', {
+				projectId,
+				repoId: config.repo_id,
+				status,
+				url: `${gitlabApiBaseUrl}/projects/${config.repo_id}/vulnerability_findings`,
+				response: error.response?.data,
+			});
+
+			if (status === 401) {
+				throw new GitlabSyncError(
+					'GitLab token không hợp lệ hoặc đã hết hạn. Vui lòng cập nhật lại Access Token.',
+					401,
+					'GITLAB_TOKEN_INVALID',
+				);
+			}
+
+			if (status === 403) {
+				throw new GitlabSyncError(
+					'GitLab từ chối truy cập Security findings (403). Token cần scope api/read_api và tài khoản phải có quyền Security của project.',
+					403,
+					'GITLAB_SECURITY_FORBIDDEN',
+				);
+			}
+
+			if (status === 404) {
+				throw new GitlabSyncError(
+					'Không tìm thấy project/repository trên GitLab hoặc endpoint Security không khả dụng cho project này.',
+					404,
+					'GITLAB_PROJECT_NOT_FOUND',
+				);
+			}
+
+			throw new GitlabSyncError(getAxiosErrorMessage(error), status, 'GITLAB_API_ERROR');
 		}
-		throw new Error(`Lỗi khi đồng bộ vulnerabilities: ${error.message}`);
+
+		throw new GitlabSyncError(
+			`Lỗi khi đồng bộ vulnerabilities: ${error?.message ?? 'Unknown error'}`,
+			500,
+			'GITLAB_SYNC_UNKNOWN',
+		);
 	}
 }
 // Hàm helper: Map severity từ GitLab sang enum
@@ -613,4 +792,127 @@ function mapScanner(scannerName: string): VulnerabilityScanner | null {
   if (name.includes('secret')) return VulnerabilityScanner.SECRET;
   
   return null;
+}
+
+// Parse SAST report từ gl-sast-report.json file
+export async function syncVulnerabilitiesFromReport(projectId: number, reportContent: any): Promise<number> {
+	const config = await getConfig(projectId);
+	
+	try {
+		// Parse SAST report format
+		const report = typeof reportContent === 'string' ? JSON.parse(reportContent) : reportContent;
+		const vulnerabilities = report.vulnerabilities || [];
+
+		const normalizeString = (value: unknown): string | null => {
+			if (typeof value !== 'string') return null;
+			const normalized = value.trim();
+			if (!normalized || normalized === 'undefined' || normalized === 'null') return null;
+			return normalized;
+		};
+
+		const normalizeLine = (value: unknown): number | null => {
+			if (typeof value === 'number' && Number.isFinite(value)) return value;
+			if (typeof value === 'string') {
+				const parsed = Number(value);
+				return Number.isFinite(parsed) ? parsed : null;
+			}
+			return null;
+		};
+		
+		const repo = AppDataSource.getRepository(Vulnerability);
+		let saved = 0;
+		
+		for (const item of vulnerabilities) {
+			const externalFindingId =
+				typeof item.id === 'string' || typeof item.id === 'number'
+					? String(item.id)
+					: typeof item.uuid === 'string' || typeof item.uuid === 'number'
+						? String(item.uuid)
+						: null;
+			const locationFile =
+				normalizeString(item.location?.file) ||
+				normalizeString(item.location?.blob_path) ||
+				normalizeString(item.file);
+			const locationStartLine =
+				normalizeLine(item.location?.start_line) ||
+				normalizeLine(item.location?.line) ||
+				normalizeLine(item.start_line);
+			const locationEndLine = normalizeLine(item.location?.end_line) || normalizeLine(item.end_line) || locationStartLine;
+			const ruleId = normalizeString(item.id) || normalizeString(item?.identifiers?.[0]?.value) || 'unknown';
+			const fingerprint =
+				normalizeString(item.fingerprint) ||
+				(locationFile ? `${locationFile}:${locationStartLine ?? 'na'}:${ruleId}` : `${config.id}:${ruleId}`);
+			
+			// Map severity
+			const severity = mapSeverity(item.severity || 'medium');
+			
+			// Map scanner type (Semgrep = SAST)
+			const scanner = item.scanner?.name ? mapScanner(item.scanner.name) : VulnerabilityScanner.SAST;
+			
+			// Lấy CWE/CVE nếu có
+			const cve =
+				normalizeString(item.identifiers?.find((i: any) => i.type === 'cve')?.value) ||
+				(normalizeString(item.cve)?.split('/')[0] ?? null) ||
+				(normalizeString(item.cwe)?.split('/')[0] ?? null);
+			const referenceUrl =
+				normalizeString(item.identifiers?.find((i: any) => typeof i?.url === 'string')?.url) ||
+				normalizeString(item.links?.[0]?.url) ||
+				normalizeString(item.url);
+			const issueDescription =
+				normalizeString(item.description) ||
+				normalizeString(item.message) ||
+				(locationFile
+					? `File: ${locationFile}${locationStartLine ? `, line: ${locationStartLine}` : ''}`
+					: 'SAST finding');
+			
+			// Check fingerprint đã tồn tại hay chưa
+			const exists = await repo.findOne({
+				where: externalFindingId
+					? [
+							{ gitlab_config_id: config.id, fingerprint: fingerprint },
+							{ gitlab_config_id: config.id, external_finding_id: externalFindingId },
+						]
+					: { gitlab_config_id: config.id, fingerprint: fingerprint },
+			});
+			
+			if (exists) {
+				// Update existing
+				exists.title = normalizeString(item.title) || normalizeString(item.message) || 'SAST Finding';
+				exists.description = issueDescription;
+				exists.severity = severity;
+				exists.scanner = scanner;
+				exists.cve = cve;
+				exists.location_file = locationFile;
+				exists.location_start_line = locationStartLine;
+				exists.location_end_line = locationEndLine;
+				exists.reference_url = referenceUrl;
+				exists.external_finding_id = externalFindingId || exists.external_finding_id;
+				await repo.save(exists);
+			} else {
+				// Create new
+				await repo.save({
+					gitlab_config_id: config.id,
+					fingerprint: fingerprint,
+					external_finding_id: externalFindingId,
+					title: normalizeString(item.title) || normalizeString(item.message) || 'SAST Finding',
+					description: issueDescription,
+					severity: severity,
+					scanner: scanner,
+					cve: cve,
+					location_file: locationFile,
+					location_start_line: locationStartLine,
+					location_end_line: locationEndLine,
+					reference_url: referenceUrl,
+					status: VulnerabilityStatus.OPEN,
+				});
+				saved++;
+			}
+		}
+		
+		console.log(`Synced ${saved} new vulnerabilities from SAST report for project ${projectId}`);
+		return saved;
+	} catch (error: any) {
+		console.error('Error syncing vulnerabilities from report:', error);
+		throw new Error(`Lỗi parse SAST report: ${error.message}`);
+	}
 }

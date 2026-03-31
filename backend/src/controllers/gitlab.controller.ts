@@ -7,8 +7,12 @@ import * as gitlabService from '../services/gitlab.service'
 function extractLocationFromFingerprint(fingerprint: string | null): { file: string | null; line: number | null } {
   if (!fingerprint) return { file: null, line: null };
   const [file, line] = fingerprint.split(':');
+  const normalizedFile =
+    typeof file === 'string' && file.trim() !== '' && file !== 'undefined' && file !== 'null'
+      ? file
+      : null;
   return {
-    file: file ?? null,
+    file: normalizedFile,
     line: Number.isFinite(Number(line)) ? Number(line) : null,
   };
 }
@@ -228,7 +232,20 @@ export class GitlabController {
 
       const data = await vulnRepo.find({ where, order: { detected_at: 'DESC' } });
       const formatted = data.map((v) => {
-        const location = extractLocationFromFingerprint(v.fingerprint);
+        const fallbackLocation = extractLocationFromFingerprint(v.fingerprint);
+        const normalizedFile =
+          typeof v.location_file === 'string' &&
+          v.location_file.trim() !== '' &&
+          v.location_file !== 'undefined' &&
+          v.location_file !== 'null'
+            ? v.location_file
+            : fallbackLocation.file;
+        const location = {
+          file: normalizedFile,
+          line: v.location_start_line ?? fallbackLocation.line,
+          start_line: v.location_start_line ?? null,
+          end_line: v.location_end_line ?? null,
+        };
         const fullText = `${v.title ?? ''} ${v.description ?? ''}`;
         const issueType = detectIssueType(fullText);
 
@@ -240,6 +257,11 @@ export class GitlabController {
           status_label: v.status,
           scanner_label: v.scanner ?? VulnerabilityScanner.SAST,
           location,
+          location_file: normalizedFile,
+          location_start_line: v.location_start_line,
+          location_end_line: v.location_end_line,
+          reference_url: v.reference_url,
+          cve: v.cve,
           risk_summary: getRiskSummary(issueType),
           fix_hint: getFixHint(issueType),
         };
@@ -312,9 +334,16 @@ async syncVulnerabilities(req: Request, res: Response): Promise<Response> {
       count: saved 
     });
   } catch (error) {
+    if (error instanceof gitlabService.GitlabSyncError) {
+      return res.status(error.statusCode).json({
+        message: error.message,
+        code: error.code,
+      });
+    }
     const message = error instanceof Error ? error.message : 'Lỗi sync vulnerabilities';
     return res.status(500).json({ message });
   }
 }
 }
+
 

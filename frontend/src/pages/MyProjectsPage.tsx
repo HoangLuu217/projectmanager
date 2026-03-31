@@ -30,36 +30,53 @@ const getStatusTone = (status: string | null | undefined): string => {
   return 'is-planning';
 };
 
+type MyProjectsCache = {
+  projects: Project[];
+  savedAt: number;
+};
+
+let myProjectsCache: MyProjectsCache | null = null;
+
 export const MyProjectsPage = () => {
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [projects, setProjects] = useState<Project[]>(myProjectsCache?.projects ?? []);
+  const [loading, setLoading] = useState(!myProjectsCache);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [sortBy, setSortBy] = useState<SortBy>('recent');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
 
-  const loadProjects = useCallback(async () => {
+  const loadProjects = useCallback(async (background = false) => {
     try {
-      setLoading(true);
+      if (background) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
       setError(null);
 
       const allProjects = await projectService.getProjects();
       setProjects(allProjects);
+      myProjectsCache = {
+        projects: allProjects,
+        savedAt: Date.now(),
+      };
     } catch (err) {
       console.error('Failed to load my projects:', err);
       setError('Unable to load your projects.');
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
-    void loadProjects();
+    void loadProjects(Boolean(myProjectsCache));
   }, [loadProjects]);
 
   useEffect(() => {
     const handleProjectsRefresh = () => {
-      void loadProjects();
+      void loadProjects(Boolean(myProjectsCache));
     };
 
     window.addEventListener(PROJECTS_REFRESH_EVENT, handleProjectsRefresh);
@@ -119,19 +136,11 @@ export const MyProjectsPage = () => {
     return sorted;
   }, [projects, query, sortBy, statusFilter]);
 
-  if (loading) {
-    return (
-      <div className="page-shell">
-        <p>Loading your projects...</p>
-      </div>
-    );
-  }
-
   if (error) {
     return (
       <div className="page-shell">
         <p className="error-text">{error}</p>
-        <button type="button" className="btn btn-secondary" onClick={loadProjects}>
+        <button type="button" className="btn btn-secondary" onClick={() => loadProjects()}>
           Try again
         </button>
       </div>
@@ -206,7 +215,13 @@ export const MyProjectsPage = () => {
         </div>
       </div>
 
-      {filteredProjects.length === 0 ? (
+      {refreshing ? <div className="helper-text">Refreshing projects...</div> : null}
+
+      {loading ? (
+        <div className="empty-card projects-empty">
+          <p>Loading your projects...</p>
+        </div>
+      ) : filteredProjects.length === 0 ? (
         <div className="empty-card projects-empty">
           <p>No projects match your current view.</p>
           <button
