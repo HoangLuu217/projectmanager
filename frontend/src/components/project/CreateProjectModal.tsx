@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   projectService,
   type GitlabVisibility,
@@ -10,6 +10,8 @@ type CreateProjectModalProps = {
   isOpen: boolean;
   onClose: () => void;
   onCreated: (project: Project, mode: 'local' | 'gitlab') => void;
+  isGitlabConnected: boolean;
+  onRequestConnectGitlab: () => void;
 };
 
 const defaultFormState = {
@@ -20,11 +22,23 @@ const defaultFormState = {
   initialize_with_readme: true,
 };
 
-export const CreateProjectModal = ({ isOpen, onClose, onCreated }: CreateProjectModalProps) => {
+export const CreateProjectModal = ({
+  isOpen,
+  onClose,
+  onCreated,
+  isGitlabConnected,
+  onRequestConnectGitlab,
+}: CreateProjectModalProps) => {
   const [createMode, setCreateMode] = useState<'local' | 'gitlab'>('local');
   const [submittingCreate, setSubmittingCreate] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [createForm, setCreateForm] = useState(defaultFormState);
+
+  useEffect(() => {
+    if (!isGitlabConnected && createMode === 'gitlab') {
+      setCreateMode('local');
+    }
+  }, [isGitlabConnected, createMode]);
 
   const handleClose = () => {
     setCreateError(null);
@@ -38,6 +52,11 @@ export const CreateProjectModal = ({ isOpen, onClose, onCreated }: CreateProject
     const projectName = createForm.name.trim();
     if (!projectName) {
       setCreateError('Project name is required.');
+      return;
+    }
+
+    if (createMode === 'gitlab' && !isGitlabConnected) {
+      setCreateError('Your account is not connected to GitLab. Please connect GitLab in Profile first.');
       return;
     }
 
@@ -95,11 +114,25 @@ export const CreateProjectModal = ({ isOpen, onClose, onCreated }: CreateProject
           <button
             type="button"
             className={`btn btn-secondary${createMode === 'gitlab' ? ' is-active' : ''}`}
-            onClick={() => setCreateMode('gitlab')}
+            onClick={() => {
+              if (isGitlabConnected) {
+                setCreateMode('gitlab');
+              }
+            }}
+            disabled={!isGitlabConnected}
           >
             Create from GitLab
           </button>
         </div>
+
+        {!isGitlabConnected && (
+          <div className="create-project-alert">
+            <p>GitLab project creation is unavailable for this account.</p>
+            <button type="button" className="btn btn-secondary" onClick={onRequestConnectGitlab}>
+              Connect GitLab in Profile
+            </button>
+          </div>
+        )}
 
         <form className="create-project-form" onSubmit={handleSubmitCreate}>
           <label>
