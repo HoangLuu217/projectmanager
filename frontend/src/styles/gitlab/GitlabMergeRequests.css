@@ -3,14 +3,14 @@
 	flex-direction: column;
 	margin: -28px;
 	min-height: calc(100vh - 61px);
-	background: #f6f7fb;
+	background: #f8fafc;
 }
 
 .gl-page-path {
 	padding: 14px 24px;
 	background: #fff;
-	border-bottom: 1px solid #e5e7eb;
-	color: #3f3f46;
+	border-bottom: 1px solid #dbe7f5;
+	color: #334155;
 	font-size: 13px;
 	font-weight: 600;
 }
@@ -20,13 +20,13 @@
 	gap: 8px;
 	padding: 12px 24px;
 	background: #fff;
-	border-bottom: 1px solid #e5e7eb;
+	border-bottom: 1px solid #dbe7f5;
 }
 
 .gl-control-btn {
-	border: 1px solid #d4d4d8;
+	border: 1px solid #cbd5e1;
 	background: #fff;
-	color: #27272a;
+	color: #0f172a;
 	padding: 7px 12px;
 	border-radius: 6px;
 	font-size: 13px;
@@ -34,15 +34,15 @@
 }
 
 .gl-control-btn-primary {
-	background: #2563eb;
-	border-color: #2563eb;
+	background: #0f766e;
+	border-color: #0f766e;
 	color: #fff;
 }
 
 .gl-mr-header {
 	display: flex;
 	align-items: center;
-	border-bottom: 1px solid #e5e7eb;
+	border-bottom: 1px solid #dbe7f5;
 	padding: 0 24px;
 	background: #fff;
 }
@@ -68,12 +68,12 @@
 
 .gl-tab.active {
 	color: #111827;
-	border-bottom-color: #2563eb;
+	border-bottom-color: #0f766e;
 }
 
 .gl-badge {
-	background: #f4f4f5;
-	color: #52525b;
+	background: #ecfeff;
+	color: #0f766e;
 	padding: 1px 8px;
 	border-radius: 999px;
 	font-size: 12px;
@@ -85,23 +85,23 @@
 	gap: 10px;
 	padding: 12px 24px;
 	background: #fff;
-	border-bottom: 1px solid #e5e7eb;
+	border-bottom: 1px solid #dbe7f5;
 }
 
 .gl-icon-btn {
 	width: 34px;
 	height: 34px;
-	border: 1px solid #d4d4d8;
+	border: 1px solid #cbd5e1;
 	background: #fff;
 	border-radius: 6px;
-	color: #52525b;
+	color: #475569;
 }
 
 .gl-search-box {
 	display: flex;
 	align-items: center;
 	background: #fff;
-	border: 1px solid #d4d4d8;
+	border: 1px solid #cbd5e1;
 	border-radius: 6px;
 	padding: 0 10px;
 	gap: 8px;
@@ -127,7 +127,11 @@
 	justify-content: space-between;
 	align-items: flex-start;
 	padding: 14px 24px;
-	border-bottom: 1px solid #e5e7eb;
+	border-bottom: 1px solid #e2e8f0;
+}
+
+.gl-mr-item:hover {
+	background: #f8fbff;
 }
 
 .gl-mr-title {
@@ -140,12 +144,12 @@
 .gl-mr-meta-row {
 	margin-top: 4px;
 	font-size: 13px;
-	color: #71717a;
+	color: #64748b;
 }
 
 .gl-mr-updated {
 	font-size: 12px;
-	color: #71717a;
+	color: #64748b;
 	white-space: nowrap;
 }
 
