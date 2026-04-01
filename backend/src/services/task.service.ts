@@ -58,6 +58,8 @@ export class TaskService {
       title: data.title,
       description: data.description ?? null,
       priority: data.priority,
+      assigned_to: data.assigned_to ?? null,
+      due_date: data.due_date ?? null,
       created_by: userId,
       status: TaskStatus.NOT_STARTED
     });
@@ -269,6 +271,20 @@ async getBySprint(sprintId: number, userId: number) {
     return [];
 
   await this.checkProjectMember(tasks[0].project_id, userId);
+
+  return tasks;
+}
+
+async getByProject(projectId: number, userId: number) {
+
+  const tasks = await this.repo.find({
+    where: { project_id: projectId }
+  });
+
+  if (tasks.length === 0)
+    return [];
+
+  await this.checkProjectMember(projectId, userId);
 
   return tasks;
 }

@@ -28,6 +28,27 @@ router.post(
 );
 
 router.get(
+  "/:id/gitlab/access-token",
+  authenticateAccessToken,
+  requireProjectPermission(ProjectPermission.MANAGE_PERMISSIONS),
+  controller.getGitlabProjectAccessToken.bind(controller)
+);
+
+router.get(
+  "/:id/gitlab/repositories",
+  authenticateAccessToken,
+  requireProjectPermission(ProjectPermission.MANAGE_PERMISSIONS),
+  controller.listGitlabRepositories.bind(controller)
+);
+
+router.put(
+  "/:id/gitlab/repository",
+  authenticateAccessToken,
+  requireProjectPermission(ProjectPermission.MANAGE_PERMISSIONS),
+  controller.linkGitlabRepository.bind(controller)
+);
+
+router.get(
   "/",
   authenticateAccessToken,
   controller.getAllProjects.bind(controller)
@@ -50,7 +71,7 @@ router.put(
 router.delete(
   "/:id",
   authenticateAccessToken,
-  requireProjectPermission(ProjectPermission.DELETE_PROJECT),
+  requireProjectPermission(ProjectPermission.MANAGE_MEMBER),
   controller.deleteProject.bind(controller)
 );
 

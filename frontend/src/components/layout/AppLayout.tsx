@@ -24,9 +24,33 @@ export const AppLayout = ({ children, notificationsCount }: AppLayoutProps) => {
         console.error('Failed to load current user for layout:', error);
       }
     };
+
+    const handleProfileUpdated = (event: Event) => {
+      const customEvent = event as CustomEvent<{ full_name?: string; avatar_url?: string | null }>;
+      const nextName = customEvent.detail?.full_name;
+      const nextAvatarUrl = customEvent.detail?.avatar_url;
+
+      setUser((prev) => {
+        if (!prev) {
+          return prev;
+        }
+
+        return {
+          ...prev,
+          full_name: nextName || prev.full_name,
+          avatar_url: typeof nextAvatarUrl === 'string' ? nextAvatarUrl : prev.avatar_url,
+        };
+      });
+
+      void loadCurrentUser();
+    };
+
     void loadCurrentUser();
+    window.addEventListener('user:profile-updated', handleProfileUpdated);
+
     return () => {
       isMounted = false;
+      window.removeEventListener('user:profile-updated', handleProfileUpdated);
     };
   }, []);
   return (

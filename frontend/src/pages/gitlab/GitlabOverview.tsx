@@ -1,6 +1,37 @@
 import { useMemo } from 'react';
 import { useGitlabContext } from './GitlabContext.ts';
 
+type KpiTone = 'good' | 'warn' | 'bad';
+
+function getTone(label: 'pipeline' | 'coverage' | 'vuln' | 'critical', value: number): KpiTone {
+  if (label === 'pipeline') {
+    if (value >= 80) return 'good';
+    if (value >= 55) return 'warn';
+    return 'bad';
+  }
+
+  if (label === 'coverage') {
+    if (value >= 70) return 'good';
+    if (value >= 40) return 'warn';
+    return 'bad';
+  }
+
+  if (label === 'vuln') {
+    if (value === 0) return 'good';
+    if (value <= 5) return 'warn';
+    return 'bad';
+  }
+
+  if (value === 0) return 'good';
+  return 'bad';
+}
+
+function toneText(tone: KpiTone): string {
+  if (tone === 'good') return 'Healthy';
+  if (tone === 'warn') return 'Needs attention';
+  return 'Critical';
+}
+
 export default function GitlabOverview() {
   const { commits, mergeRequests, pipelines, vulnerabilities, configMissing } = useGitlabContext();
 
@@ -25,6 +56,39 @@ export default function GitlabOverview() {
     };
   }, [commits, mergeRequests, pipelines, vulnerabilities]);
 
+  const cards = [
+    { key: 'commits', title: 'Total Commits', value: String(kpis.commits), tone: 'good' as KpiTone, note: 'Code activity' },
+    { key: 'mrs', title: 'Open MRs', value: String(kpis.openMrs), tone: 'good' as KpiTone, note: 'Review queue' },
+    {
+      key: 'pipeline',
+      title: 'Pipeline Success',
+      value: `${kpis.successRate}%`,
+      tone: getTone('pipeline', kpis.successRate),
+      note: 'Recent CI status',
+    },
+    {
+      key: 'coverage',
+      title: 'Avg Coverage',
+      value: `${kpis.avgCoverage}%`,
+      tone: getTone('coverage', kpis.avgCoverage),
+      note: 'Test confidence',
+    },
+    {
+      key: 'vulns',
+      title: 'Open Vulns',
+      value: String(kpis.openVulns),
+      tone: getTone('vuln', kpis.openVulns),
+      note: 'Pending security fixes',
+    },
+    {
+      key: 'critical',
+      title: 'Critical Open',
+      value: String(kpis.criticalOpen),
+      tone: getTone('critical', kpis.criticalOpen),
+      note: 'Highest priority issues',
+    },
+  ];
+
   if (configMissing) {
     return (
       <div className="empty-card">
@@ -37,13 +101,30 @@ export default function GitlabOverview() {
   }
 
   return (
-    <div className="gitlab-kpi-grid">
-      <article className="kpi-card"><p>Total Commits</p><strong>{kpis.commits}</strong></article>
-      <article className="kpi-card"><p>Open MRs</p><strong>{kpis.openMrs}</strong></article>
-      <article className="kpi-card"><p>Pipeline Success</p><strong>{kpis.successRate}%</strong></article>
-      <article className="kpi-card"><p>Avg Coverage</p><strong>{kpis.avgCoverage}%</strong></article>
-      <article className="kpi-card"><p>Open Vulns</p><strong>{kpis.openVulns}</strong></article>
-      <article className="kpi-card danger"><p>Critical Open</p><strong>{kpis.criticalOpen}</strong></article>
+    <div className="gitlab-overview-wrap">
+      <div className="gitlab-overview-topbar">
+        <h3>Operational Snapshot</h3>
+        <div className="gitlab-overview-riskline">
+          <span className="risk-pill risk-warn">Open MRs: {kpis.openMrs}</span>
+          <span className="risk-pill risk-bad">Critical: {kpis.criticalOpen}</span>
+        </div>
+      </div>
+
+      <div className="gitlab-kpi-grid">
+        {cards.map((card) => (
+          <article key={card.key} className={`kpi-card tone-${card.tone}`}>
+            <div className="kpi-card-head">
+              <p>{card.title}</p>
+              <span className="kpi-dot" />
+            </div>
+            <strong>{card.value}</strong>
+            <div className="kpi-card-foot">
+              <span className="kpi-status">{toneText(card.tone)}</span>
+              <span className="kpi-note">{card.note}</span>
+            </div>
+          </article>
+        ))}
+      </div>
     </div>
   );
 }

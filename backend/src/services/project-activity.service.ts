@@ -47,6 +47,17 @@ export interface ProjectActivityLogDto {
   };
 }
 
+const isGitlabBotAccount = (username: string | null, name: string | null): boolean => {
+  const normalizedUsername = (username ?? "").toLowerCase();
+  const normalizedName = (name ?? "").toLowerCase();
+
+  return (
+    normalizedUsername.includes("_bot_") ||
+    normalizedUsername.endsWith("_bot") ||
+    normalizedName === "****"
+  );
+};
+
 export class ProjectActivityService {
   static async log(params: LogProjectActivityParams) {
     const repo = AppDataSource.getRepository(ProjectActivity);
@@ -68,11 +79,11 @@ export class ProjectActivityService {
     const repo = AppDataSource.getRepository(ProjectActivity);
     const activities = await repo.find({
       where: { project_id: projectId },
-      order: { created_at: "DESC" },
+      order: { id: "DESC" },
       relations: ["user"],
     });
 
-    return activities.map((activity) => {
+    const mapped = activities.map((activity) => {
       const payload = activity.gitlab_payload as
         | {
             author?: { name?: string; username?: string; avatar_url?: string };
@@ -92,19 +103,26 @@ export class ProjectActivityService {
       const gitlabName = payload?.author?.name ?? null;
       const gitlabUsername = payload?.author?.username ?? payload?.author_username ?? null;
       const pushData = payload?.push_data;
+      const isBot = isGitlabBotAccount(gitlabUsername, gitlabName);
+      const normalizedType = String(activity.type ?? '').toUpperCase();
+      const normalizedAction = String(activity.gitlab_action_name ?? '').trim();
+      const action =
+        activity.source === "INTERNAL" && normalizedType === "CREATE_PROJECT"
+          ? "Create project"
+          : normalizedAction || activity.description || activity.type;
 
       return {
         id: activity.id,
         project_id: activity.project_id,
         source: activity.source,
         type: activity.type,
-        action: activity.gitlab_action_name ?? activity.description ?? activity.type,
+        action,
         entity_type: activity.entity_type,
         entity_id: activity.entity_id,
         occurred_at: activity.gitlab_created_at ?? activity.created_at,
         actor: {
           user_id: activity.user_id ?? null,
-          name: activity.user?.full_name ?? gitlabName,
+          name: activity.user?.full_name ?? (isBot ? "GitLab Bot" : gitlabName),
           username: gitlabUsername,
           email: activity.user?.email ?? null,
           avatar_url: activity.user?.avatar_url ?? payload?.author?.avatar_url ?? null,
@@ -121,6 +139,12 @@ export class ProjectActivityService {
             }
           : undefined,
       };
+    });
+
+    return mapped.sort((a, b) => {
+      const timeA = new Date(a.occurred_at).getTime();
+      const timeB = new Date(b.occurred_at).getTime();
+      return timeB - timeA;
     });
   }
 

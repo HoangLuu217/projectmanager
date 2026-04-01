@@ -15,12 +15,18 @@ import { ProjectMembersPage } from './pages/ProjectMembersPage';
 import { ProtectedRoute } from './auth/ProtectedRoute';
 import { AppLayout } from './components/layout/AppLayout';
 import TaskPage from './pages/TasksPage';
+import SprintPage from './pages/SprintPage';
 import GitlabPage from './pages/GitlabPage';
 import GitlabOverview from './pages/gitlab/GitlabOverview';
 import GitlabCommits from './pages/gitlab/GitlabCommits';
+import GitlabCommitChanges from './pages/gitlab/GitlabCommitChanges';
 import GitlabMergeRequests from './pages/gitlab/GitlabMergeRequests';
+import GitlabFileChanges from './pages/gitlab/GitlabFileChanges';
 import GitlabPipelines from './pages/gitlab/GitlabPipelines';
 import GitlabSecurity from './pages/gitlab/GitlabSecurity';
+import GitlabIssuePage from './pages/GitlabIssuePage';
+import { InviteAcceptancePage } from './pages/InviteAcceptancePage';
+import { ProjectJoinByLinkPage } from './pages/ProjectJoinByLinkPage';
 
 function App() {
   return (
@@ -29,6 +35,14 @@ function App() {
       <Route path="/login" element={<Login />} />
       <Route path="/auth/callback" element={<AuthCallback />} />
       <Route path="/oauth-callback" element={<OAuthCallback />} />
+      <Route
+        path="/invite/:token"
+        element={<InviteAcceptancePage />}
+      />
+      <Route
+        path="/join/:token"
+        element={<ProjectJoinByLinkPage />}
+      />
       <Route
         element={
           <ProtectedRoute>
@@ -58,16 +72,21 @@ function App() {
           element={<ProfilePage />}
         />
 
-        <Route path="/sprint/:id/tasks" element={<TaskPage />} />
+        <Route path="/projects/:projectId/sprint/:sprintId/tasks" element={<TaskPage />} />
+
+        <Route path="/projects/:projectId/sprint" element={<SprintPage />} />
 
         <Route path="/projects/:projectId/gitlab" element={<GitlabPage />}>
           <Route index element={<Navigate to="overview" replace />} />
           <Route path="overview" element={<GitlabOverview />} />
           <Route path="commits" element={<GitlabCommits />} />
+          <Route path="commits/:commitSha/changes" element={<GitlabCommitChanges />} />
           <Route path="merge-requests" element={<GitlabMergeRequests />} />
+          <Route path="merge-requests/:mrId/changes" element={<GitlabFileChanges />} />
           <Route path="pipelines" element={<GitlabPipelines />} />
           <Route path="security" element={<GitlabSecurity />} />
         </Route>
+        <Route path="/projects/:projectId/gitlab/issues" element={<GitlabIssuePage />} />
 
         <Route
           path="/projects/:projectId/members"

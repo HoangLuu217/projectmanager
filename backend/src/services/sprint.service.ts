@@ -1,6 +1,8 @@
 import { AppDataSource } from "../config/database";
 import { Sprint, SprintStatus } from "../models/sprint.model";
 import { Task, TaskStatus } from "../models/task.model";
+import { TaskComment } from "../models/task-comment.model";
+import { GitlabIssue } from "../models/gitlab-issue.model";
 import { ProjectMember } from "../models/project-member.model";
 import { ProjectMemberPermission, ProjectPermission } from "../models/project-member-permission.model";
 import { CreateSprintDto, UpdateSprintDto } from "../dtos/sprint.dto";
@@ -9,6 +11,8 @@ export class SprintService {
 
   private sprintRepo = AppDataSource.getRepository(Sprint);
   private taskRepo = AppDataSource.getRepository(Task);
+  private taskCommentRepo = AppDataSource.getRepository(TaskComment);
+  private gitlabIssueRepo = AppDataSource.getRepository(GitlabIssue);
   private memberRepo = AppDataSource.getRepository(ProjectMember);
   private permissionRepo = AppDataSource.getRepository(ProjectMemberPermission);
 
@@ -148,6 +152,60 @@ async delete(id: number, userId: number) {
 
   await this.checkPermission(member.id, ProjectPermission.UPDATE_SPRINT);
 
-  await this.sprintRepo.delete(id);
+  try {
+    // Get all tasks for this sprint using sprint_id
+    const tasks = await this.taskRepo.find({
+      where: { sprint_id: id }
+    });
+
+    console.log(`Found ${tasks.length} tasks for sprint ${id}`);
+    const taskIds = tasks.map(t => t.id);
+
+    // 1. Delete task_comment records
+    if (taskIds.length > 0) {
+      console.log(`Deleting task_comments for tasks`);
+      const commentDeleteResult = await AppDataSource.createQueryBuilder()
+        .delete()
+        .from('task_comments')
+        .where('task_id IN (:...taskIds)', { taskIds })
+        .execute();
+      console.log(`Deleted ${commentDeleteResult.affected} task_comments`);
+    }
+
+    // 2. Delete gitlab_issue references (set task_id to null)
+    if (taskIds.length > 0) {
+      console.log(`Clearing task_id from gitlab_issues`);
+      const issueUpdateResult = await AppDataSource.createQueryBuilder()
+        .update('gitlab_issues')
+        .set({ task_id: null })
+        .where('task_id IN (:...taskIds)', { taskIds })
+        .execute();
+      console.log(`Updated ${issueUpdateResult.affected} gitlab_issues`);
+    }
+
+    // 3. Delete task_history for all tasks in this sprint first
+    for (const task of tasks) {
+      console.log(`Deleting task_history for task ${task.id}`);
+      const result = await AppDataSource.createQueryBuilder()
+        .delete()
+        .from('task_history')
+        .where('task_id = :taskId', { taskId: task.id })
+        .execute();
+      console.log(`Deleted ${result.affected} task_history records for task ${task.id}`);
+    }
+
+    // 4. Delete all tasks associated with this sprint
+    console.log(`Deleting tasks for sprint ${id}`);
+    const taskDeleteResult = await this.taskRepo.delete({ sprint_id: id });
+    console.log(`Deleted ${taskDeleteResult.affected} tasks`);
+
+    // 5. Then delete the sprint
+    console.log(`Deleting sprint ${id}`);
+    await this.sprintRepo.delete(id);
+    console.log(`Sprint ${id} deleted successfully`);
+  } catch (err: any) {
+    console.error('Error in sprint delete:', err);
+    throw err;
+  }
 }
 }
