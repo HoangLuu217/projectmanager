@@ -26,6 +26,21 @@ export class GitlabCommit {
   @Column({ type: 'text' })
   message: string;
 
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  short_hash: string | null;
+
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  title: string | null;
+
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  author_name: string | null;
+
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  author_email: string | null;
+
+  @Column({ type: 'varchar', length: 1000, nullable: true })
+  web_url: string | null;
+
   // FK → users, NULL nếu không match được user nào
   @Column({ type: 'int', nullable: true })
   author_id: number | null;

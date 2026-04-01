@@ -17,6 +17,11 @@ import { AppLayout } from './components/layout/AppLayout';
 import TaskPage from './pages/TasksPage';
 import SprintPage from './pages/SprintPage';
 import GitlabPage from './pages/GitlabPage';
+import GitlabOverview from './pages/gitlab/GitlabOverview';
+import GitlabCommits from './pages/gitlab/GitlabCommits';
+import GitlabMergeRequests from './pages/gitlab/GitlabMergeRequests';
+import GitlabPipelines from './pages/gitlab/GitlabPipelines';
+import GitlabSecurity from './pages/gitlab/GitlabSecurity';
 import GitlabIssuePage from './pages/GitlabIssuePage';
 import { InviteAcceptancePage } from './pages/InviteAcceptancePage';
 import { ProjectJoinByLinkPage } from './pages/ProjectJoinByLinkPage';
@@ -69,7 +74,14 @@ function App() {
 
         <Route path="/projects/:projectId/sprint" element={<SprintPage />} />
 
-        <Route path="/projects/:projectId/gitlab" element={<GitlabPage />} />
+        <Route path="/projects/:projectId/gitlab" element={<GitlabPage />}>
+          <Route index element={<Navigate to="overview" replace />} />
+          <Route path="overview" element={<GitlabOverview />} />
+          <Route path="commits" element={<GitlabCommits />} />
+          <Route path="merge-requests" element={<GitlabMergeRequests />} />
+          <Route path="pipelines" element={<GitlabPipelines />} />
+          <Route path="security" element={<GitlabSecurity />} />
+        </Route>
         <Route path="/projects/:projectId/gitlab/issues" element={<GitlabIssuePage />} />
 
         <Route
