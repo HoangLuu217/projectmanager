@@ -69,6 +69,54 @@ function isValidHttpUrl(value: string): boolean {
     return false;
   }
 }
+
+function runWebhookSyncInBackground(projectId: number, eventType: string): void {
+  setImmediate(async () => {
+    const result: Record<string, unknown> = { event: eventType };
+
+    try {
+      if (eventType === 'Push Hook' || eventType === 'Tag Push Hook') {
+        const saved = await gitlabService.syncCommits(projectId);
+        result.commits_synced = saved;
+      } else if (eventType === 'Merge Request Hook') {
+        const saved = await gitlabService.syncMergeRequests(projectId);
+        result.merge_requests_synced = saved;
+      } else if (eventType === 'Pipeline Hook') {
+        const saved = await gitlabService.syncPipelines(projectId);
+        result.pipelines_synced = saved;
+      } else {
+        result.message = `Event "${eventType}" received but not handled`;
+      }
+
+      try {
+        const eventsSaved = await gitlabService.syncProjectEvents(projectId, { perPage: 100, page: 1 });
+        result.project_events_synced = eventsSaved;
+      } catch (eventsError) {
+        const message = eventsError instanceof Error ? eventsError.message : 'Failed to sync project events';
+        result.project_events_warning = message;
+        console.warn('[gitlab-webhook] project events sync warning:', { projectId, eventType, message });
+      }
+
+      emitProjectActivityChanged({
+        type: 'changed',
+        team_id: 0,
+        project_id: projectId,
+        source: 'gitlab-activity',
+        occurred_at: new Date().toISOString(),
+        data: {
+          event: eventType,
+          project_events_synced: result.project_events_synced ?? 0,
+        },
+      });
+    } catch (error) {
+      console.error('[gitlab-webhook] background sync failed:', {
+        projectId,
+        eventType,
+        message: error instanceof Error ? error.message : error,
+      });
+    }
+  });
+}
 export class GitlabController {
     // POST /api/gitlab/config/:projectID
     async saveConfig(req: Request, res: Response): Promise<Response> {
@@ -292,9 +340,9 @@ export class GitlabController {
   async backfillPipelineData(req: Request, res: Response): Promise<Response> {
     try {
       const updated = await gitlabService.backfillPipelineData(Number(req.params.projectId));
-      return res.status(200).json({ 
+      return res.status(200).json({
         message: `Đã cập nhật ${updated} pipelines cũ với gitlab_pipeline_id`,
-        count: updated 
+        count: updated,
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Lỗi backfill pipeline data';
@@ -311,11 +359,12 @@ export class GitlabController {
       const saved = await gitlabService.syncProjectEvents(projectId, { perPage, page });
       return res.status(200).json({ message: `Đã sync ${saved} project events mới`, count: saved });
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Lỗi sync project events";
+      const message = error instanceof Error ? error.message : 'Lỗi sync project events';
       return res.status(500).json({ message });
     }
   }
-    // GET /api/gitlab/:projectId/commits
+
+  // GET /api/gitlab/:projectId/commits
   async getCommits(req: Request, res: Response): Promise<Response> {
     try {
       const data = await gitlabService.getCommits(Number(req.params.projectId));
@@ -716,50 +765,16 @@ async handleWebhook(req: Request, res: Response): Promise<Response> {
     const projectId = Number(req.params.projectId);
     const eventType = req.headers['x-gitlab-event'] as string;
 
-    let result: any = { event: eventType };
+    runWebhookSyncInBackground(projectId, eventType);
 
-    if (eventType === 'Push Hook' || eventType === 'Tag Push Hook') {
-      const saved = await gitlabService.syncCommits(projectId);
-      result.commits_synced = saved;
-    } else if (eventType === 'Merge Request Hook') {
-      const saved = await gitlabService.syncMergeRequests(projectId);
-      result.merge_requests_synced = saved;
-    } else if (eventType === 'Pipeline Hook') {
-      const saved = await gitlabService.syncPipelines(projectId);
-      result.pipelines_synced = saved;
-    } else {
-      // Event không xử lý - trả 200 để GitLab không retry
-      result.message = `Event "${eventType}" received but not handled`;
-    }
-
-    // Luôn đồng bộ project events để activity feed cập nhật realtime.
-    // Không làm fail webhook nếu events API trả chậm hoặc chưa kịp phản ánh dữ liệu mới.
-    try {
-      const eventsSaved = await gitlabService.syncProjectEvents(projectId, { perPage: 100, page: 1 });
-      result.project_events_synced = eventsSaved;
-    } catch (eventsError) {
-      const message = eventsError instanceof Error ? eventsError.message : 'Failed to sync project events';
-      result.project_events_warning = message;
-      console.warn('[gitlab-webhook] project events sync warning:', { projectId, eventType, message });
-    }
-
-    emitProjectActivityChanged({
-      type: 'changed',
-      team_id: 0,
+    return res.status(200).json({
+      message: 'Webhook accepted and processing asynchronously',
+      event: eventType,
       project_id: projectId,
-      source: 'gitlab-activity',
-      occurred_at: new Date().toISOString(),
-      data: {
-        event: eventType,
-        project_events_synced: result.project_events_synced ?? 0,
-      },
     });
-
-    return res.status(200).json({ message: 'Webhook processed successfully', ...result });
   } catch (error) {
     console.error('Webhook error:', error);
-    const message = error instanceof Error ? error.message : 'Webhook processing failed';
-    return res.status(500).json({ message });
+    return res.status(500).json({ message: 'Webhook processing failed' });
   }
 }
 // POST /api/gitlab/sync/:projectId/vulnerabilities - Manual trigger
