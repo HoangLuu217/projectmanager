@@ -291,9 +291,6 @@ export default function GitlabPage() {
             <p>
               Project: <strong>{project?.name ?? `#${effectiveProjectId}`}</strong>
             </p>
-            <p className="helper-text">
-              Permission cua ban: {myPermissions.length > 0 ? myPermissions.join(', ') : 'Khong co permission dac biet (chi xem co ban).'}
-            </p>
           </div>
           <div className="gitlab-actions">
             <button
