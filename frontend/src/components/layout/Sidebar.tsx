@@ -14,7 +14,11 @@ export const Sidebar = () => {
   const settingsExpanded = settingsPinned || settingsHover;
 
   useEffect(() => {
-    setManagePinned(location.pathname.endsWith('/members'));
+    const onManageRoute =
+      location.pathname.includes('/members') ||
+      location.pathname.includes('/teams') ||
+      location.pathname.includes('/activity');
+    setManagePinned(onManageRoute);
     setManageHover(false);
     setSettingsPinned(false);
     setSettingsHover(false);
@@ -36,9 +40,6 @@ export const Sidebar = () => {
             <p className="sidebar-section-title">Project Workspace</p>
             <NavLink to={`/projects/${projectId}`} className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
               Overview
-            </NavLink>
-            <NavLink to={`/projects/${projectId}/teams`} className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
-              Teams
             </NavLink>
             <NavLink to={`/projects/${projectId}/gitlab`} className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
               GitLab Hub
@@ -66,6 +67,22 @@ export const Sidebar = () => {
                   onClick={() => setManagePinned(true)}
                 >
                   Members
+                </NavLink>
+                <NavLink
+                  to={`/projects/${projectId}/teams`}
+                  className={({ isActive }) => `sidebar-sub-link${isActive ? ' active' : ''}`}
+                  role="menuitem"
+                  onClick={() => setManagePinned(true)}
+                >
+                  Teams
+                </NavLink>
+                <NavLink
+                  to={`/projects/${projectId}/activity`}
+                  className={({ isActive }) => `sidebar-sub-link${isActive ? ' active' : ''}`}
+                  role="menuitem"
+                  onClick={() => setManagePinned(true)}
+                >
+                  Activity
                 </NavLink>
               </div>
             </div>
@@ -109,6 +126,14 @@ export const Sidebar = () => {
                 >
                   Edit project
                 </Link>
+                <NavLink
+                  to={`/projects/${projectId}/webhook`}
+                  className={({ isActive }) => `sidebar-sub-link${isActive ? ' active' : ''}`}
+                  role="menuitem"
+                  onClick={() => setSettingsPinned(false)}
+                >
+                  Webhook
+                </NavLink>
                 <Link
                   to={`/projects/${projectId}?settings=delete#project-settings`}
                   className="sidebar-sub-link danger"

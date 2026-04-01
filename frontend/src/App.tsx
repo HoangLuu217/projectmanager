@@ -9,11 +9,15 @@ import { TeamDetailPage } from './pages/TeamDetailPage';
 import { Login } from './pages/Login';
 import { OAuthCallback } from './pages/OAuthCallback';
 import { ProjectDetailPage } from './pages/ProjectDetailPage';
+import { ProjectActivityPage } from './pages/ProjectActivityPage';
+import { ProjectWebhookPage } from './pages/ProjectWebhookPage';
 import { ProjectMembersPage } from './pages/ProjectMembersPage';
 import { ProtectedRoute } from './auth/ProtectedRoute';
 import { AppLayout } from './components/layout/AppLayout';
 import TaskPage from './pages/TasksPage';
 import GitlabPage from './pages/GitlabPage';
+import { InviteAcceptancePage } from './pages/InviteAcceptancePage';
+import { ProjectJoinByLinkPage } from './pages/ProjectJoinByLinkPage';
 
 function App() {
   return (
@@ -22,6 +26,14 @@ function App() {
       <Route path="/login" element={<Login />} />
       <Route path="/auth/callback" element={<AuthCallback />} />
       <Route path="/oauth-callback" element={<OAuthCallback />} />
+      <Route
+        path="/invite/:token"
+        element={<InviteAcceptancePage />}
+      />
+      <Route
+        path="/join/:token"
+        element={<ProjectJoinByLinkPage />}
+      />
       <Route
         element={
           <ProtectedRoute>
@@ -63,6 +75,14 @@ function App() {
         <Route
           path="/projects/:id"
           element={<ProjectDetailPage />}
+        />
+        <Route
+          path="/projects/:id/activity"
+          element={<ProjectActivityPage />}
+        />
+        <Route
+          path="/projects/:id/webhook"
+          element={<ProjectWebhookPage />}
         />
       </Route>
       <Route

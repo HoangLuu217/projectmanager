@@ -71,7 +71,7 @@ router.put(
 router.delete(
   "/:id",
   authenticateAccessToken,
-  requireProjectPermission(ProjectPermission.DELETE_PROJECT),
+  requireProjectPermission(ProjectPermission.MANAGE_MEMBER),
   controller.deleteProject.bind(controller)
 );
 

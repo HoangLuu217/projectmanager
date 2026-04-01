@@ -35,6 +35,12 @@ export class GitlabConfig {
   @Column({ type: 'timestamp', nullable: true })
   last_synced_at: Date | null;
 
+  @Column({ type: 'int', nullable: true })
+  gitlab_webhook_id: number | null;
+
+  @Column({ type: 'varchar', length: 1000, nullable: true })
+  gitlab_webhook_url: string | null;
+
   @UpdateDateColumn({ type: 'timestamp' })
   updated_at: Date;
 

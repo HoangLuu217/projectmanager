@@ -41,6 +41,18 @@ export type GitlabPipeline = {
   ran_at: string;
 };
 
+export type GitlabChangedFile = {
+  old_path: string;
+  new_path: string;
+  a_mode?: string | null;
+  b_mode?: string | null;
+  new_file?: boolean;
+  renamed_file?: boolean;
+  deleted_file?: boolean;
+  diff?: string;
+  too_large?: boolean;
+};
+
 export type VulnerabilityStatus = 'OPEN' | 'IN_PROGRESS' | 'FIXED' | 'VERIFIED';
 export type VulnerabilitySeverity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
 
@@ -56,6 +68,47 @@ export type Vulnerability = {
   risk_summary?: string;
   fix_hint?: string;
   detected_at: string;
+};
+
+export type GitlabProjectWebhook = {
+  id: number;
+  url: string;
+  push_events: boolean;
+  merge_requests_events: boolean;
+  pipeline_events: boolean;
+  enable_ssl_verification: boolean;
+  created_at?: string;
+  [key: string]: unknown;
+};
+
+export type ProjectWebhookInfo = {
+  project_id: number;
+  repo_id: string;
+  expected_webhook_url: string;
+  saved_webhook_id: number | null;
+  saved_webhook_url: string | null;
+  matched_webhook: GitlabProjectWebhook | null;
+  webhooks: GitlabProjectWebhook[];
+};
+
+export type CreateWebhookResponse = {
+  created: boolean;
+  project_id: number;
+  repo_id: string;
+  webhook: GitlabProjectWebhook;
+};
+
+export type CreateWebhookPayload = {
+  name?: string;
+  triggers?: Record<string, boolean>;
+};
+
+export type UpdateWebhookPayload = CreateWebhookPayload;
+export type TestWebhookResponse = {
+  tested: boolean;
+  webhook_id: number;
+  trigger: string;
+  result: unknown;
 };
 
 type SyncResponse = {
@@ -94,8 +147,53 @@ class GitlabService {
     return response.data;
   }
 
+  async getChangedFiles(projectId: number, options: { mrIid?: string; commitSha?: string }): Promise<GitlabChangedFile[]> {
+    const params = new URLSearchParams();
+
+    if (options.mrIid) {
+      params.set('mr_iid', options.mrIid);
+    }
+
+    if (options.commitSha) {
+      params.set('commit_sha', options.commitSha);
+    }
+
+    const query = params.toString();
+    const endpoint = query
+      ? `/gitlab/${projectId}/changed-files?${query}`
+      : `/gitlab/${projectId}/changed-files`;
+
+    const response = await api.get<GitlabChangedFile[]>(endpoint);
+    return response.data;
+  }
+
   async getVulnerabilities(projectId: number): Promise<Vulnerability[]> {
     const response = await api.get<Vulnerability[]>(`/gitlab/${projectId}/vulnerabilities`);
+    return response.data;
+  }
+
+  async getProjectWebhooks(projectId: number): Promise<ProjectWebhookInfo> {
+    const response = await api.get<ProjectWebhookInfo>(`/gitlab/webhook/${projectId}`);
+    return response.data;
+  }
+
+  async createProjectWebhook(projectId: number, payload: CreateWebhookPayload = {}): Promise<CreateWebhookResponse> {
+    const response = await api.post<CreateWebhookResponse>(`/gitlab/webhook/${projectId}/create`, payload);
+    return response.data;
+  }
+
+  async updateProjectWebhook(projectId: number, hookId: number, payload: UpdateWebhookPayload = {}): Promise<GitlabProjectWebhook> {
+    const response = await api.put<GitlabProjectWebhook>(`/gitlab/webhook/${projectId}/${hookId}`, payload);
+    return response.data;
+  }
+
+  async deleteProjectWebhook(projectId: number, hookId: number): Promise<{ deleted: boolean; webhook_id: number }> {
+    const response = await api.delete<{ deleted: boolean; webhook_id: number }>(`/gitlab/webhook/${projectId}/${hookId}`);
+    return response.data;
+  }
+
+  async testProjectWebhook(projectId: number, hookId: number, trigger = 'push_events'): Promise<TestWebhookResponse> {
+    const response = await api.post<TestWebhookResponse>(`/gitlab/webhook/${projectId}/${hookId}/test`, { trigger });
     return response.data;
   }
 

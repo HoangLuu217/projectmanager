@@ -337,6 +337,8 @@ export const ProjectDetailPage = () => {
 			params.delete('settings');
 			const nextSearch = params.toString();
 			navigate(`${location.pathname}${nextSearch ? `?${nextSearch}` : ''}${location.hash}`, { replace: true });
+		} else {
+			setActiveModal(null);
 		}
 	}, [location.search, location.pathname, location.hash, project]);
 
@@ -414,6 +416,20 @@ export const ProjectDetailPage = () => {
 			setRepoLinking(false);
 		}
 	};
+
+	useEffect(() => {
+		if (!location.hash) {
+			return;
+		}
+		const idFromHash = location.hash.slice(1);
+		if (!idFromHash) {
+			return;
+		}
+		const target = document.getElementById(idFromHash);
+		if (target) {
+			target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+		}
+	}, [location.hash, project]);
 
 	const handleUpdateProject = async () => {
 		if (!project) return;
