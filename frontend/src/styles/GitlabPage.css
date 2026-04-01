@@ -1,0 +1,56 @@
+﻿
+.gitlab-page {
+	display: grid;
+	gap: 18px;
+}
+
+.gitlab-header {
+	align-items: center;
+}
+
+.gitlab-actions {
+	display: flex;
+	gap: 10px;
+	align-items: center;
+}
+
+.access-denied-card {
+	border: 1px solid rgba(185, 28, 28, 0.25);
+	background: rgba(254, 242, 242, 0.9);
+	border-radius: 16px;
+	padding: 18px;
+	display: grid;
+	gap: 8px;
+}
+
+.helper-text {
+	color: #475569;
+	font-size: 13px;
+}
+
+.gitlab-kpi-grid {
+	display: grid;
+	gap: 12px;
+	grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+}
+
+.kpi-card {
+	background: #fff;
+	border: 1px solid var(--line);
+	border-radius: 14px;
+	padding: 14px;
+	display: grid;
+	gap: 6px;
+}
+
+.kpi-card strong {
+	font-family: 'Space Grotesk', sans-serif;
+	font-size: 26px;
+	line-height: 1;
+}
+
+.kpi-card.danger {
+	border-color: rgba(220, 38, 38, 0.25);
+	background: rgba(254, 242, 242, 0.8);
+}
+

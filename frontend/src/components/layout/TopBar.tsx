@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import type { UserInfo } from '../../services/user.service';
 import { useAuth } from '../../auth/AuthContext';
 import { notificationService, type NotificationItem } from '../../services/notification.service';
@@ -17,8 +17,26 @@ type TopBarProps = {
   notificationsCount?: number;
 };
 
+const generateBreadcrumbs = (pathname: string) => {
+  const parts = pathname.split('/').filter(Boolean);
+  if (parts.length === 0) return 'Project Hub Workspace';
+
+  const formattedParts = parts.map((part) => {
+    if (!isNaN(Number(part))) {
+      return `[ID: ${part}]`;
+    }
+    return part
+      .split('-')
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(' ');
+  });
+
+  return ['Project Hub', ...formattedParts].join(' / ');
+};
+
 export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { logout, accessToken } = useAuth();
   const [isAvatarMenuOpen, setIsAvatarMenuOpen] = useState(false);
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
@@ -39,6 +57,10 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
       .map((part) => part[0]?.toUpperCase())
       .join('');
   }, [user?.full_name]);
+
+  const isGitlabConnected = useMemo(() => {
+    return Boolean(user?.providers?.some((provider) => provider.provider === 'gitlab'));
+  }, [user?.providers]);
 
   useEffect(() => {
     if (!user?.id) {
@@ -168,6 +190,11 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
     setIsNotificationOpen(false);
   };
 
+  const handleRequestConnectGitlab = () => {
+    setIsCreateOpen(false);
+    navigate('/profile');
+  };
+
   const handleProjectCreated = (project: Project, mode: 'local' | 'gitlab') => {
     emitProjectsRefresh({ projectId: project.id, mode });
     setToastMessage(mode === 'gitlab' ? 'Project created from GitLab successfully.' : 'Project created successfully.');
@@ -178,7 +205,7 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
   return (
     <header className="topbar">
       <div className="topbar-left">
-        <h1 className="topbar-title">Project Hub Workspace</h1>
+        <h1 className="topbar-title">{generateBreadcrumbs(location.pathname)}</h1>
       </div>
       <div className="topbar-actions">
         <div className="notification-shell">
@@ -256,7 +283,6 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
         </button>
         {isAvatarMenuOpen && (
           <div className="dropdown-menu">
-            <button type="button">Profile</button>
             <button type="button" onClick={() => void logout()}>
               Logout
             </button>
@@ -281,6 +307,8 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
         isOpen={isCreateOpen}
         onClose={() => setIsCreateOpen(false)}
         onCreated={handleProjectCreated}
+        isGitlabConnected={isGitlabConnected}
+        onRequestConnectGitlab={handleRequestConnectGitlab}
       />
       {toastMessage && (
         <div className="app-toast app-toast--success" role="status" aria-live="polite">
@@ -291,3 +319,4 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
     </header>
   );
 };
+

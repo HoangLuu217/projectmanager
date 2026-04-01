@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { authService } from '../auth/authService';
 import { useAuth } from '../auth/AuthContext';
+import { getPostLoginPath } from '../auth/authUtils';
+import { Modal } from '../components/ui/Modal';
 
 type Turnstile = {
   render: (element: HTMLElement, options: Record<string, unknown>) => string;
@@ -21,12 +23,53 @@ export const Login = () => {
   const [info, setInfo] = useState<string | null>(null);
   const [expiresAt, setExpiresAt] = useState<string | null>(null);
   const [secondsLeft, setSecondsLeft] = useState<number>(0);
+  const [otpModal, setOtpModal] = useState<{ title: string; message: string } | null>(null);
   const captchaRef = useRef<HTMLDivElement | null>(null);
   const widgetIdRef = useRef<string | null>(null);
   const otpRefs = useRef<Array<HTMLInputElement | null>>([]);
   const siteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined;
   const isEmailValid = useMemo(() => /\S+@\S+\.\S+/.test(email.trim()), [email]);
   const otpValue = otpDigits.join('');
+
+  const openOtpModal = (title: string, message: string) => {
+    setError(null);
+    setInfo(null);
+    setOtpModal({ title, message });
+  };
+
+  const resetOtpFlow = () => {
+    setStep('email');
+    setOtpDigits(Array.from({ length: 6 }, () => ''));
+    setExpiresAt(null);
+    setSecondsLeft(0);
+    setCaptchaToken(null);
+  };
+
+  const buildLockedMessage = (retryAt?: string | null, lockMinutes?: number | null) => {
+    const durationText = lockMinutes ? `trong ${lockMinutes} phút` : 'trong một khoảng thời gian';
+    const retryText = retryAt
+      ? `Bạn có thể thử lại lúc ${new Date(retryAt).toLocaleString('vi-VN')}.`
+      : 'Vui lòng thử lại sau.';
+    return `Tài khoản của bạn đang bị khóa ${durationText}. ${retryText}`;
+  };
+
+  const buildOtpErrorMessage = (code: string, data?: any) => {
+    const remaining = typeof data?.remaining_attempts === 'number' ? data.remaining_attempts : null;
+    const maxAttempts = typeof data?.max_attempts === 'number' ? data.max_attempts : 5;
+    const lockMinutes = typeof data?.lock_minutes === 'number' ? data.lock_minutes : 15;
+    const remainingText = remaining !== null ? `Bạn còn lại ${remaining} lần nhập.` : '';
+    const lockText = `Sau ${maxAttempts} lần sai bạn sẽ bị khóa ${lockMinutes} phút.`;
+
+    if (code === 'OTP_EXPIRED') {
+      return `Mã OTP đã hết hạn. ${remainingText} ${lockText}`.trim();
+    }
+
+    if (code === 'OTP_MAX_ATTEMPTS') {
+      return `Bạn đã nhập sai quá số lần cho phép. ${lockText}`.trim();
+    }
+
+    return `Mã OTP không đúng. ${remainingText} ${lockText}`.trim();
+  };
 
   useEffect(() => {
     // Kiểm tra error từ OAuth callback
@@ -134,14 +177,21 @@ export const Login = () => {
       setIsLoading(true);
       const response = await authService.requestOtp(email, captchaToken);
       setExpiresAt(response.expires_at);
-      setSecondsLeft(60);
+      setSecondsLeft(30);
       setStep('otp');
       setOtpDigits(Array.from({ length: 6 }, () => ''));
       setInfo('OTP đã được gửi. Kiểm tra email của bạn.');
       setCaptchaToken(null);
       window.setTimeout(() => otpRefs.current[0]?.focus(), 0);
     } catch (err: any) {
-      const message = err?.response?.data?.message || 'Không thể gửi OTP. Vui lòng thử lại.';
+      const data = err?.response?.data;
+      const code = data?.message;
+      if (code === 'OTP_LOCKED') {
+        openOtpModal('Tài khoản đang bị khóa', buildLockedMessage(data?.retry_at, data?.lock_minutes));
+        resetOtpFlow();
+        return;
+      }
+      const message = code || 'Không thể gửi OTP. Vui lòng thử lại.';
       setError(message);
     } finally {
       setIsLoading(false);
@@ -162,9 +212,21 @@ export const Login = () => {
       setIsLoading(true);
       const response = await authService.verifyOtp(email, otpValue);
       login(response.access_token, response.refresh_token, false, 'local');
-      navigate('/home');
+      navigate(getPostLoginPath(response.access_token));
     } catch (err: any) {
-      const message = err?.response?.data?.message || 'OTP không hợp lệ. Vui lòng thử lại.';
+      const data = err?.response?.data;
+      const code = data?.message;
+      if (code === 'OTP_LOCKED') {
+        openOtpModal('Tài khoản đang bị khóa', buildLockedMessage(data?.retry_at, data?.lock_minutes));
+        return;
+      }
+
+      if (code === 'OTP_INVALID' || code === 'OTP_EXPIRED' || code === 'OTP_MAX_ATTEMPTS') {
+        openOtpModal('Xác thực OTP', buildOtpErrorMessage(code, data));
+        return;
+      }
+
+      const message = code || 'OTP không hợp lệ. Vui lòng thử lại.';
       setError(message);
     } finally {
       setIsLoading(false);
@@ -382,6 +444,14 @@ export const Login = () => {
           )}
         </div>
       </div>
+      {otpModal ? (
+        <Modal
+          title={otpModal.title}
+          message={otpModal.message}
+          onClose={() => setOtpModal(null)}
+          actionLabel="Đã hiểu"
+        />
+      ) : null}
     </div>
   );
 };

@@ -1,21 +1,30 @@
 import { useEffect, useMemo, useState } from 'react';
 import { userService, type UserInfo } from '../services/user.service';
-import { projectService, type Project, type ProjectMember } from '../services/project.service';
+import { projectService, type Project } from '../services/project.service';
 import { notificationService, type NotificationItem } from '../services/notification.service';
 import { useAuth } from '../auth/AuthContext';
 import { connectNotificationSocket, onNotificationNew } from '../services/notification-socket.service';
 
+type HomeCache = {
+  user: UserInfo | null;
+  projects: Project[];
+  notifications: NotificationItem[];
+  savedAt: number;
+};
+
+let homeCache: HomeCache | null = null;
+
 export const HomePage = () => {
   const { accessToken } = useAuth();
-  const [user, setUser] = useState<UserInfo | null>(null);
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [membersByProject, setMembersByProject] = useState<Record<number, ProjectMember[]>>({});
-  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState<UserInfo | null>(homeCache?.user ?? null);
+  const [projects, setProjects] = useState<Project[]>(homeCache?.projects ?? []);
+  const [notifications, setNotifications] = useState<NotificationItem[]>(homeCache?.notifications ?? []);
+  const [loading, setLoading] = useState(!homeCache);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    void loadDashboard();
+    void loadDashboard(Boolean(homeCache));
   }, []);
 
   useEffect(() => {
@@ -38,74 +47,55 @@ export const HomePage = () => {
     };
   }, [user?.id, accessToken]);
 
-  const loadDashboard = async () => {
+  const loadDashboard = async (background = false) => {
     try {
-      setLoading(true);
+      if (background) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
       setError(null);
 
       const currentUser = await userService.getCurrentUser();
       setUser(currentUser);
 
-      const projectList = await projectService.getProjects();
+      const [projectList, userNotifications] = await Promise.all([
+        projectService.getProjects(),
+        notificationService.getByUser(currentUser.id),
+      ]);
+
       setProjects(projectList);
-
-      const membersEntries = await Promise.all(
-        projectList.map(async (project) => {
-          try {
-            const members = await projectService.getProjectMembers(project.id);
-            return [project.id, members] as const;
-          } catch {
-            return [project.id, []] as const;
-          }
-        }),
-      );
-
-      setMembersByProject(Object.fromEntries(membersEntries));
-
-      const userNotifications = await notificationService.getByUser(currentUser.id);
       setNotifications(userNotifications);
+
+      homeCache = {
+        user: currentUser,
+        projects: projectList,
+        notifications: userNotifications,
+        savedAt: Date.now(),
+      };
     } catch (err) {
       console.error('Failed to load dashboard:', err);
       setError('Unable to load dashboard data.');
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   };
 
-  const currentMemberByProject = useMemo(() => {
-    if (!user) {
-      return {} as Record<number, ProjectMember | null>;
-    }
-
-    const entries = Object.entries(membersByProject).map(([projectId, members]) => {
-      const match = members.find((member) => member.userId === user.id) ?? null;
-      return [Number(projectId), match] as const;
-    });
-    return Object.fromEntries(entries);
-  }, [membersByProject, user]);
-
   const myProjects = useMemo(() => {
-    return projects.filter((project) => currentMemberByProject[project.id]);
-  }, [projects, currentMemberByProject]);
+    return projects;
+  }, [projects]);
 
   const unreadNotificationCount = useMemo(() => {
     return notifications.filter((n) => !n.is_read).length;
   }, [notifications]);
 
 
-  if (loading) {
-    return (
-      <div className="page-shell">
-        <p>Loading dashboard...</p>
-      </div>
-    );
-  }
-
   if (error) {
     return (
       <div className="page-shell">
         <p className="error-text">{error}</p>
-        <button type="button" className="btn btn-secondary" onClick={loadDashboard}>
+        <button type="button" className="btn btn-secondary" onClick={() => void loadDashboard(false)}>
           Try again
         </button>
       </div>
@@ -138,6 +128,12 @@ export const HomePage = () => {
         </div>
       </section>
 
+      {refreshing ? (
+        <div className="helper-text" style={{ marginTop: '8px' }}>
+          Refreshing dashboard...
+        </div>
+      ) : null}
+
       <section className="dashboard-section">
         <div className="section-header">
           <div>
@@ -146,7 +142,11 @@ export const HomePage = () => {
           </div>
         </div>
 
-        {notifications.length === 0 ? (
+        {loading ? (
+          <div className="empty-card">
+            <p>Loading dashboard data...</p>
+          </div>
+        ) : notifications.length === 0 ? (
           <div className="empty-card">
             <p>No notifications yet.</p>
           </div>

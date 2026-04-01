@@ -4,13 +4,14 @@ type TeamRealtimeEventType =
   | 'team:updated'
   | 'team-member:updated'
   | 'task-history:changed'
-  | 'intern-tracking:changed';
+  | 'intern-tracking:changed'
+  | 'project-activity:changed';
 
 export type TeamRealtimeEventPayload = {
   type: 'created' | 'updated' | 'deleted' | 'added' | 'removed' | 'changed';
   team_id: number;
   project_id?: number;
-  source: 'team' | 'team-member' | 'task-history' | 'intern-tracking';
+  source: 'team' | 'team-member' | 'task-history' | 'intern-tracking' | 'gitlab-activity';
   occurred_at: string;
   data?: Record<string, unknown>;
 };
@@ -88,7 +89,7 @@ export const subscribeProjectRealtime = (
     return () => undefined;
   }
 
-  const events: TeamRealtimeEventType[] = ['team:updated'];
+  const events: TeamRealtimeEventType[] = ['team:updated', 'project-activity:changed'];
 
   const wrappedHandler = (payload: TeamRealtimeEventPayload) => {
     handler(payload);

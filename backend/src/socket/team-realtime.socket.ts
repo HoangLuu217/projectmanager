@@ -15,7 +15,7 @@ type TeamRealtimeEventPayload = {
   type: 'created' | 'updated' | 'deleted' | 'added' | 'removed' | 'changed';
   team_id: number;
   project_id?: number;
-  source: 'team' | 'team-member' | 'task-history' | 'intern-tracking';
+  source: 'team' | 'team-member' | 'task-history' | 'intern-tracking' | 'gitlab-activity';
   occurred_at: string;
   data?: Record<string, unknown>;
 };
@@ -222,4 +222,8 @@ export const emitTaskHistoryChanged = (payload: TeamRealtimeEventPayload) => {
 
 export const emitInternTrackingChanged = (payload: TeamRealtimeEventPayload) => {
   emitTeamRealtimeEvent('intern-tracking:changed', payload);
+};
+
+export const emitProjectActivityChanged = (payload: TeamRealtimeEventPayload) => {
+  emitTeamRealtimeEvent('project-activity:changed', payload);
 };
