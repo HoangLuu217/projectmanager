@@ -64,6 +64,15 @@ type ProjectAccessTokenOptions = {
 	expires_days?: number | null;
 };
 
+type GitlabRepositorySummary = {
+	id: number;
+	name: string;
+	path_with_namespace: string;
+	web_url: string;
+	visibility?: string;
+	default_branch?: string | null;
+};
+
 type GitlabProjectWebhook = {
 	id: number;
 	url: string;
@@ -309,6 +318,36 @@ function getAxiosErrorMessage(error: unknown): string {
 			token: response.data.token,
 			expiresAt: response.data.expires_at ? new Date(response.data.expires_at) : null,
 		};
+	}
+
+	async listUserProjects(accessToken: string): Promise<GitlabRepositorySummary[]> {
+		try {
+			const response = await axios.get<GitlabRepositorySummary[]>(
+				`${this.apiBaseUrl}/projects?membership=true&simple=true&order_by=last_activity_at&sort=desc&per_page=100`,
+				{
+					headers: { Authorization: `Bearer ${accessToken}` },
+				},
+			);
+
+			return response.data;
+		} catch (error: unknown) {
+			throw new Error(getAxiosErrorMessage(error));
+		}
+	}
+
+	async getProjectById(accessToken: string, projectId: number): Promise<GitlabRepositorySummary> {
+		try {
+			const response = await axios.get<GitlabRepositorySummary>(
+				`${this.apiBaseUrl}/projects/${projectId}`,
+				{
+					headers: { Authorization: `Bearer ${accessToken}` },
+				},
+			);
+
+			return response.data;
+		} catch (error: unknown) {
+			throw new Error(getAxiosErrorMessage(error));
+		}
 	}
  }
  
