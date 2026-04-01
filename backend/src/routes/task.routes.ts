@@ -14,6 +14,18 @@ router.post("/", authenticateAccessToken, requireProjectPermission(ProjectPermis
   controller.create(req as AuthenticatedRequest, res as Response)
 );
 
+// SPECIFIC ROUTES (must come before /:id to avoid route conflicts)
+
+// GET tasks by sprint - requires VIEW_TASK permission
+router.get("/sprint/:sprintId", authenticateAccessToken, requireProjectPermission(ProjectPermission.VIEW_TASK), (req, res) =>
+  controller.getBySprint(req as AuthenticatedRequest, res as Response)
+);
+
+// GET tasks by project - requires VIEW_TASK permission
+router.get("/project/:projectId", authenticateAccessToken, requireProjectPermission(ProjectPermission.VIEW_TASK), (req, res) =>
+  controller.getByProject(req as AuthenticatedRequest, res as Response)
+);
+
 // UPDATE task status - requires UPDATE_TASK permission
 router.patch("/:id/status", authenticateAccessToken, requireProjectPermission(ProjectPermission.UPDATE_TASK), (req, res) =>
   controller.changeStatus(req as AuthenticatedRequest, res as Response)
@@ -23,6 +35,13 @@ router.patch("/:id/status", authenticateAccessToken, requireProjectPermission(Pr
 router.patch("/:id/move", authenticateAccessToken, requireProjectPermission(ProjectPermission.UPDATE_TASK), (req, res) =>
   controller.moveSprint(req as AuthenticatedRequest, res as Response)
 );
+
+// GET task history - requires VIEW_TASK permission
+router.get("/:id/history", authenticateAccessToken, requireProjectPermission(ProjectPermission.VIEW_TASK), (req, res) =>
+  controller.getHistory(req, res)
+);
+
+// GENERIC ID ROUTES (must come last to avoid route conflicts)
 
 // GET task by ID - requires VIEW_TASK permission
 router.get("/:id", authenticateAccessToken, requireProjectPermission(ProjectPermission.VIEW_TASK), (req, res) =>
@@ -37,16 +56,6 @@ router.put("/:id", authenticateAccessToken, requireProjectPermission(ProjectPerm
 // DELETE task - requires DELETE_TASK permission
 router.delete("/:id", authenticateAccessToken, requireProjectPermission(ProjectPermission.DELETE_TASK), (req, res) =>
   controller.delete(req as AuthenticatedRequest, res as Response)
-);
-
-// GET tasks by sprint - requires VIEW_TASK permission
-router.get("/sprint/:sprintId", authenticateAccessToken, requireProjectPermission(ProjectPermission.VIEW_TASK), (req, res) =>
-  controller.getBySprint(req as AuthenticatedRequest, res as Response)
-);
-
-// GET task history - requires VIEW_TASK permission
-router.get("/:id/history", authenticateAccessToken, requireProjectPermission(ProjectPermission.VIEW_TASK), (req, res) =>
-  controller.getHistory(req, res)
 );
 
 export default router;

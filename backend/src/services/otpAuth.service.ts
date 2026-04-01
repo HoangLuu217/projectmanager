@@ -69,7 +69,29 @@ const loginFailStore = new Map<string, LoginFailRecord>();
 class OtpAuthService {
   private userRepo = AppDataSource.getRepository(User);
 
+  private isRedisConnectionReset(error: unknown): boolean {
+    if (!error || typeof error !== 'object' || !('code' in error)) {
+      return false;
+    }
+
+    return String((error as { code?: unknown }).code) === 'ECONNRESET';
+  }
+
+  private logRedisFallback(error: unknown, context: string): void {
+    if (this.isRedisConnectionReset(error)) {
+      console.warn(`[redis] fallback to in-memory in ${context} due to ECONNRESET`);
+      return;
+    }
+
+    console.warn(`[redis] fallback to in-memory in ${context}:`, error);
+  }
+
   private async verifyTurnstile(token: string, remoteIp?: string): Promise<void> {
+    const bypassCaptcha = process.env.NODE_ENV !== 'production' && process.env.TURNSTILE_BYPASS === 'true';
+    if (bypassCaptcha) {
+      return;
+    }
+
     const secret = process.env.TURNSTILE_SECRET_KEY;
     if (!secret) {
       throw new Error('TURNSTILE_SECRET_KEY is not configured');
@@ -84,11 +106,19 @@ class OtpAuthService {
       payload.append('remoteip', remoteIp);
     }
 
-    const response = await axios.post(
-      'https://challenges.cloudflare.com/turnstile/v0/siteverify',
-      payload,
-      { headers: { 'Content-Type': 'application/x-www-form-urlencoded' } },
-    );
+    let response;
+    try {
+      response = await axios.post(
+        'https://challenges.cloudflare.com/turnstile/v0/siteverify',
+        payload,
+        {
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          timeout: 10000,
+        },
+      );
+    } catch {
+      throw new Error('CAPTCHA_UNREACHABLE');
+    }
 
     if (!response.data?.success) {
       throw new Error('CAPTCHA_INVALID');
@@ -120,19 +150,23 @@ class OtpAuthService {
   private async getActiveLock(email: string, now: Date): Promise<Date | null> {
     const redis = await getRedisClient();
     if (redis) {
-      const lockKey = `${LOCK_KEY_PREFIX}${email}`;
-      const lockValue = await redis.get(lockKey);
-      if (!lockValue) {
-        return null;
-      }
+      try {
+        const lockKey = `${LOCK_KEY_PREFIX}${email}`;
+        const lockValue = await redis.get(lockKey);
+        if (!lockValue) {
+          return null;
+        }
 
-      const lockUntil = new Date(lockValue);
-      if (Number.isNaN(lockUntil.getTime()) || lockUntil.getTime() <= now.getTime()) {
-        await redis.del(lockKey);
-        return null;
-      }
+        const lockUntil = new Date(lockValue);
+        if (Number.isNaN(lockUntil.getTime()) || lockUntil.getTime() <= now.getTime()) {
+          await redis.del(lockKey);
+          return null;
+        }
 
-      return lockUntil;
+        return lockUntil;
+      } catch (error) {
+        this.logRedisFallback(error, 'getActiveLock');
+      }
     }
 
     const record = loginFailStore.get(email);
@@ -151,26 +185,30 @@ class OtpAuthService {
   private async registerFailure(email: string, now: Date): Promise<FailureResult> {
     const redis = await getRedisClient();
     if (redis) {
-      const failKey = `${FAIL_KEY_PREFIX}${email}`;
-      const lockKey = `${LOCK_KEY_PREFIX}${email}`;
-      const failures = await redis.incr(failKey);
-      if (failures === 1) {
-        await redis.expire(failKey, FAIL_TTL_SECONDS);
+      try {
+        const failKey = `${FAIL_KEY_PREFIX}${email}`;
+        const lockKey = `${LOCK_KEY_PREFIX}${email}`;
+        const failures = await redis.incr(failKey);
+        if (failures === 1) {
+          await redis.expire(failKey, FAIL_TTL_SECONDS);
+        }
+
+        const lockMs = failures >= LOGIN_LOCK_HARD_THRESHOLD
+          ? LOGIN_LOCK_24_HOURS_MS
+          : failures >= LOGIN_LOCK_THRESHOLD
+            ? LOGIN_LOCK_15_MINUTES_MS
+            : 0;
+
+        if (lockMs > 0) {
+          const lockUntil = new Date(now.getTime() + lockMs);
+          await redis.set(lockKey, lockUntil.toISOString(), { PX: lockMs });
+          return { failures, lockUntil, lockMs };
+        }
+
+        return { failures, lockUntil: null, lockMs: 0 };
+      } catch (error) {
+        this.logRedisFallback(error, 'registerFailure');
       }
-
-      const lockMs = failures >= LOGIN_LOCK_HARD_THRESHOLD
-        ? LOGIN_LOCK_24_HOURS_MS
-        : failures >= LOGIN_LOCK_THRESHOLD
-          ? LOGIN_LOCK_15_MINUTES_MS
-          : 0;
-
-      if (lockMs > 0) {
-        const lockUntil = new Date(now.getTime() + lockMs);
-        await redis.set(lockKey, lockUntil.toISOString(), { PX: lockMs });
-        return { failures, lockUntil, lockMs };
-      }
-
-      return { failures, lockUntil: null, lockMs: 0 };
     }
 
     const record = loginFailStore.get(email) ?? {
@@ -198,10 +236,14 @@ class OtpAuthService {
   private async clearFailures(email: string): Promise<void> {
     const redis = await getRedisClient();
     if (redis) {
-      const failKey = `${FAIL_KEY_PREFIX}${email}`;
-      const lockKey = `${LOCK_KEY_PREFIX}${email}`;
-      await redis.del([failKey, lockKey]);
-      return;
+      try {
+        const failKey = `${FAIL_KEY_PREFIX}${email}`;
+        const lockKey = `${LOCK_KEY_PREFIX}${email}`;
+        await redis.del([failKey, lockKey]);
+        return;
+      } catch (error) {
+        this.logRedisFallback(error, 'clearFailures');
+      }
     }
 
     loginFailStore.delete(email);
@@ -266,11 +308,14 @@ class OtpAuthService {
     const title = 'Your login OTP code';
     const content = `Your OTP code is ${otp}. It expires in ${ttlMinutes} minutes.`;
 
-    await notificationService.sendAndSave({
+    // Return OTP response immediately; sending email runs in background to avoid blocking the login UI.
+    void notificationService.sendAndSave({
       userEmail: user.email,
       type: NotificationType.OTP_LOGIN,
       title,
       content,
+    }).catch((error) => {
+      console.error('[otp] failed to enqueue OTP notification', error);
     });
 
     return { expires_at: expiresAt };

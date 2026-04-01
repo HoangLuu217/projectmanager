@@ -78,7 +78,12 @@ export class SprintController {
       res.json({ message: "Sprint deleted" });
 
     } catch (err: any) {
-      res.status(400).json({ message: err.message });
+      console.error('Delete sprint error:', err);
+      const message = err?.message || err?.toString?.() || 'Unknown error';
+      res.status(400).json({ 
+        message: `Delete failed: ${message}`,
+        error: err?.toString?.()
+      });
     }
   }
 

@@ -1,5 +1,5 @@
 ﻿import { useMemo, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { useGitlabContext } from './GitlabContext.ts';
 import '../../styles/gitlab/GitlabMergeRequests.css';
 
@@ -45,8 +45,6 @@ export default function GitlabMergeRequests() {
 
   return (
     <section className="gl-mr-container">
-      <div className="gl-page-path">Project Hub / Projects / [ID: {projectId}] / Gitlab / Merge Requests</div>
-
       <div className="gl-mr-top-actions">
         <button type="button" className="gl-control-btn">Bulk edit</button>
         <button type="button" className="gl-control-btn gl-control-btn-primary">New merge request</button>
@@ -81,10 +79,12 @@ export default function GitlabMergeRequests() {
             <div key={mr.id} className="gl-mr-item">
               <div className="gl-mr-item-content">
                 <div className="gl-mr-title-row">
-                  <a href="#" className="gl-mr-title">{mr.title}</a>
+                  <Link to={`/projects/${projectId}/gitlab/merge-requests/${mr.gitlab_mr_iid ?? mr.id}/changes`} className="gl-mr-title">
+                    {mr.title}
+                  </Link>
                 </div>
                 <div className="gl-mr-meta-row">
-                  <span className="gl-mr-id">!{mr.id}</span>
+                  <span className="gl-mr-id">!{mr.gitlab_mr_iid ?? mr.id}</span>
                   <span className="gl-mr-meta-text"> created {getTimeAgo(mr.created_at)}</span>
                 </div>
               </div>

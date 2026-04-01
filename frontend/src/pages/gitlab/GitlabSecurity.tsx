@@ -18,20 +18,40 @@ function normalizeText(value: unknown): string | null {
   return normalized;
 }
 
+const DUE_SOON_DAYS = 2;
+
+function getDueRisk(dueDate?: string | null): 'none' | 'soon' | 'overdue' {
+  if (!dueDate) return 'none';
+  const due = new Date(dueDate);
+  if (Number.isNaN(due.getTime())) return 'none';
+
+  const now = new Date();
+  const dueStart = new Date(due.getFullYear(), due.getMonth(), due.getDate());
+  const nowStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const diffDays = Math.floor((dueStart.getTime() - nowStart.getTime()) / (1000 * 60 * 60 * 24));
+
+  if (diffDays < 0) return 'overdue';
+  if (diffDays <= DUE_SOON_DAYS) return 'soon';
+  return 'none';
+}
+
 export default function GitlabSecurity() {
   const {
     vulnerabilities,
+    projectMembers,
     configMissing,
     canSync,
     syncing,
     canUpdateVulnerability,
-    handleUpdateVulnerabilityStatus,
+    canManageVulnerabilityPlanning,
+    handleUpdateVulnerability,
     handleSyncVulnerabilities,
   } = useGitlabContext();
 
   const [severityFilter, setSeverityFilter] = useState<'ALL' | VulnerabilitySeverity>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | VulnerabilityStatus>('ALL');
   const [selectedVuln, setSelectedVuln] = useState<Vulnerability | null>(null);
+  const [evidenceDrafts, setEvidenceDrafts] = useState<Record<number, { fix?: string; verify?: string }>>({});
   const { projectId } = useParams();
 
   const filteredVulnerabilities = useMemo(() => {
@@ -46,6 +66,19 @@ export default function GitlabSecurity() {
     });
   }, [vulnerabilities, severityFilter, statusFilter]);
 
+  const dueRiskSummary = useMemo(() => {
+    return vulnerabilities.reduce(
+      (acc, item) => {
+        if (item.status === 'FIXED' || item.status === 'VERIFIED') return acc;
+        const risk = getDueRisk(item.due_date);
+        if (risk === 'overdue') acc.overdue += 1;
+        if (risk === 'soon') acc.soon += 1;
+        return acc;
+      },
+      { overdue: 0, soon: 0 },
+    );
+  }, [vulnerabilities]);
+
   const selectedLocationFile =
     normalizeText(selectedVuln?.location_file) ||
     normalizeText((selectedVuln as any)?.location?.file);
@@ -53,6 +86,67 @@ export default function GitlabSecurity() {
     selectedVuln?.location_start_line ||
     (typeof (selectedVuln as any)?.location?.line === 'number' ? (selectedVuln as any).location.line : null);
   const selectedReferenceUrl = normalizeText(selectedVuln?.reference_url);
+
+  const getMemberLabel = (member: (typeof projectMembers)[number]) => {
+    const fallback = member.userId ? `User #${member.userId}` : `Member #${member.id}`;
+    return member.user?.full_name || member.userName || member.email || member.user?.email || fallback;
+  };
+
+  const formatDueDateInput = (value?: string | null) => {
+    if (!value) return '';
+    return value.slice(0, 10);
+  };
+
+  const getEvidenceDraftValue = (vulnId: number, type: 'fix' | 'verify', fallback?: string | null) => {
+    const draft = evidenceDrafts[vulnId]?.[type];
+    if (draft !== undefined) return draft;
+    return fallback ?? '';
+  };
+
+  const setEvidenceDraftValue = (vulnId: number, type: 'fix' | 'verify', value: string) => {
+    setEvidenceDrafts((prev) => ({
+      ...prev,
+      [vulnId]: {
+        ...(prev[vulnId] ?? {}),
+        [type]: value,
+      },
+    }));
+  };
+
+  const persistEvidence = async (vulnId: number, type: 'fix' | 'verify') => {
+    const draft = evidenceDrafts[vulnId]?.[type];
+    if (draft === undefined) return;
+    const saved = await handleUpdateVulnerability(vulnId, {
+      [type === 'fix' ? 'fix_evidence_url' : 'verify_evidence_url']: draft.trim() || null,
+    });
+
+    if (!saved) {
+      const serverValue = vulnerabilities.find((v) => v.id === vulnId)?.[type === 'fix' ? 'fix_evidence_url' : 'verify_evidence_url'];
+      setEvidenceDraftValue(vulnId, type, serverValue ?? '');
+    }
+  };
+
+  // Helper: Khi ở FIXED/VERIFIED, thêm evidence URLs vào payload
+  const addEvidenceIfFixed = (vulnId: number, payload: any) => {
+    const vuln = vulnerabilities.find((v) => v.id === vulnId);
+    if (!vuln) return payload;
+
+    const isFixed = vuln.status === 'FIXED' || vuln.status === 'VERIFIED';
+    if (!isFixed) return payload;
+
+    const fixEvidenceUrl = getEvidenceDraftValue(vulnId, 'fix', vuln.fix_evidence_url).trim();
+    const verifyEvidenceUrl = getEvidenceDraftValue(vulnId, 'verify', vuln.verify_evidence_url).trim();
+
+    return {
+      ...payload,
+      fix_evidence_url: Object.prototype.hasOwnProperty.call(payload, 'fix_evidence_url')
+        ? payload.fix_evidence_url
+        : fixEvidenceUrl || null,
+      verify_evidence_url: Object.prototype.hasOwnProperty.call(payload, 'verify_evidence_url')
+        ? payload.verify_evidence_url
+        : verifyEvidenceUrl || null,
+    };
+  };
 
   if (configMissing) return null;
 
@@ -65,8 +159,6 @@ export default function GitlabSecurity() {
 
   return (
     <div className="gl-sec-container">
-      <div className="gl-page-path">Project Hub / Projects / [ID: {projectId}] / Gitlab / Security</div>
-
       <div className="gl-sec-header">
         <h3><i className="bi bi-shield-check"></i> Vulnerability Report</h3>
         <div className="gl-pipeline-actions">
@@ -98,6 +190,7 @@ export default function GitlabSecurity() {
           <select className="gl-sec-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as 'ALL' | VulnerabilityStatus)}>
             <option value="ALL">All statuses</option>
             <option value="OPEN">Open</option>
+            <option value="ACKNOWLEDGED">Acknowledged</option>
             <option value="IN_PROGRESS">In Progress</option>
             <option value="FIXED">Fixed</option>
             <option value="VERIFIED">Verified</option>
@@ -105,11 +198,20 @@ export default function GitlabSecurity() {
         </div>
       </div>
 
+      {(dueRiskSummary.overdue > 0 || dueRiskSummary.soon > 0) && (
+        <div className="gl-sec-deadline-alert" role="status" aria-live="polite">
+          <strong>Deadline warning:</strong>{' '}
+          {dueRiskSummary.overdue > 0 ? `${dueRiskSummary.overdue} overdue` : '0 overdue'}
+          {' | '}
+          {dueRiskSummary.soon > 0 ? `${dueRiskSummary.soon} due soon (<= ${DUE_SOON_DAYS} days)` : `0 due soon (<= ${DUE_SOON_DAYS} days)`}
+        </div>
+      )}
+
       <div className="gl-sec-list">
         <div className="gl-sec-table-header">
           <div>Vulnerability</div>
           <div>Severity</div>
-          <div>Status</div>
+          <div>Status / Assignment</div>
           <div>Detected</div>
         </div>
 
@@ -118,22 +220,127 @@ export default function GitlabSecurity() {
             <div className="gl-sec-issue">
               <div className="gl-sec-issue-title">{item.short_title || item.title}</div>
               <div className="gl-sec-issue-desc">{item.risk_summary || item.description || 'Security risk can impact quality and safety.'}</div>
+              {(() => {
+                const dueRisk = getDueRisk(item.due_date);
+                if (dueRisk === 'none') return null;
+                if (dueRisk === 'overdue') {
+                  return <span className="gl-deadline-badge gl-deadline-overdue">Overdue</span>;
+                }
+                return <span className="gl-deadline-badge gl-deadline-soon">Due soon</span>;
+              })()}
             </div>
 
             <div><span className={`gl-sev-badge sev-${item.severity.toLowerCase()}`}>{item.severity}</span></div>
 
             <div onClick={(e) => e.stopPropagation()}>
-              <select
-                className="gl-sec-select gl-status-select"
-                value={item.status}
-                onChange={(e) => void handleUpdateVulnerabilityStatus(item.id, e.target.value as VulnerabilityStatus)}
-                disabled={!canUpdateVulnerability}
-              >
-                <option value="OPEN">Open</option>
-                <option value="IN_PROGRESS">In Progress</option>
-                <option value="FIXED">Fixed</option>
-                <option value="VERIFIED">Verified</option>
-              </select>
+              <div className="gl-sec-actions-stack">
+                <select
+                  className="gl-sec-select gl-status-select"
+                  value={item.status}
+                  onChange={(e) => {
+                    const nextStatus = e.target.value as VulnerabilityStatus;
+                    const fixEvidenceUrl = getEvidenceDraftValue(item.id, 'fix', item.fix_evidence_url).trim();
+                    const verifyEvidenceUrl = getEvidenceDraftValue(item.id, 'verify', item.verify_evidence_url).trim();
+                    const payload: {
+                      status: VulnerabilityStatus;
+                      fix_evidence_url?: string | null;
+                      verify_evidence_url?: string | null;
+                    } = {
+                      status: nextStatus,
+                    };
+
+                    // Nếu hiện tại hoặc tiếp theo là FIXED/VERIFIED, phải gửi evidence URLs
+                    const isCurFixed = item.status === 'FIXED' || item.status === 'VERIFIED';
+                    const isNextFixed = nextStatus === 'FIXED' || nextStatus === 'VERIFIED';
+                    const isNextVerified = nextStatus === 'VERIFIED';
+
+                    if (isCurFixed || isNextFixed) {
+                      payload.fix_evidence_url = fixEvidenceUrl || null;
+                    }
+
+                    if (isCurFixed || isNextVerified) {
+                      payload.verify_evidence_url = verifyEvidenceUrl || null;
+                    }
+
+                    void handleUpdateVulnerability(item.id, payload);
+                  }}
+                  disabled={!canUpdateVulnerability || !item.assigned_to}
+                  title={!item.assigned_to ? 'Owner can set assignee before changing status' : undefined}
+                >
+                  <option value="OPEN">Open</option>
+                  <option value="ACKNOWLEDGED">Acknowledged</option>
+                  <option value="IN_PROGRESS">In Progress</option>
+                  <option value="FIXED">Fixed</option>
+                  <option value="VERIFIED">Verified</option>
+                </select>
+
+                <select
+                  className="gl-sec-select gl-assignee-select"
+                  value={item.assigned_to ?? ''}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    void handleUpdateVulnerability(
+                      item.id,
+                      addEvidenceIfFixed(item.id, {
+                        assigned_to: value ? Number(value) : null,
+                      }),
+                    );
+                  }}
+                  disabled={
+                    !canManageVulnerabilityPlanning ||
+                    item.status === 'IN_PROGRESS' ||
+                    item.status === 'FIXED' ||
+                    item.status === 'VERIFIED'
+                  }
+                  title={
+                    item.status === 'IN_PROGRESS' || item.status === 'FIXED' || item.status === 'VERIFIED'
+                      ? 'Assignee is locked after IN_PROGRESS'
+                      : undefined
+                  }
+                >
+                  <option value="">Unassigned</option>
+                  {projectMembers.map((member) => (
+                    <option key={member.id} value={member.userId}>
+                      {getMemberLabel(member)}
+                    </option>
+                  ))}
+                </select>
+
+                <input
+                  type="date"
+                  className="gl-sec-select gl-due-date-input"
+                  value={formatDueDateInput(item.due_date)}
+                  onChange={(e) => {
+                    void handleUpdateVulnerability(
+                      item.id,
+                      addEvidenceIfFixed(item.id, {
+                        due_date: e.target.value || null,
+                      }),
+                    );
+                  }}
+                  disabled={!canManageVulnerabilityPlanning}
+                />
+
+                <input
+                  type="url"
+                  className="gl-sec-select gl-evidence-input"
+                  value={getEvidenceDraftValue(item.id, 'fix', item.fix_evidence_url)}
+                  placeholder="MR link for FIXED"
+                  onChange={(e) => setEvidenceDraftValue(item.id, 'fix', e.target.value)}
+                  onBlur={() => void persistEvidence(item.id, 'fix')}
+                  disabled={!canUpdateVulnerability}
+                />
+
+                <input
+                  type="url"
+                  className="gl-sec-select gl-evidence-input"
+                  value={getEvidenceDraftValue(item.id, 'verify', item.verify_evidence_url)}
+                  placeholder="Verification link for VERIFIED"
+                  onChange={(e) => setEvidenceDraftValue(item.id, 'verify', e.target.value)}
+                  onBlur={() => void persistEvidence(item.id, 'verify')}
+                  disabled={!canUpdateVulnerability}
+                />
+              </div>
             </div>
 
             <div className="gl-sec-date">{formatDateStr(item.detected_at)}</div>
