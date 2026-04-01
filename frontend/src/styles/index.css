@@ -2523,7 +2523,7 @@ body::before {
 .team-list-page {
   align-content: start;
   grid-auto-rows: max-content;
-  gap: 14px;
+  gap: 10px;
 }
 
 .team-list-hero {
@@ -2543,11 +2543,15 @@ body::before {
 }
 
 .team-list-grid {
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  justify-content: stretch;
+  gap: 10px;
 }
 
 .team-list-grid .team-card {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
   min-height: 170px;
   height: auto;
   padding: 16px;
@@ -2571,6 +2575,30 @@ body::before {
 .team-list-grid .team-card__actions .btn {
   min-height: 40px;
   min-width: 130px;
+}
+
+@media (max-width: 1400px) {
+  .team-list-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1120px) {
+  .team-list-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .team-list-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .team-list-grid .team-card {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+  }
 }
 
 
