@@ -54,6 +54,7 @@ export async function syncVulnerabilitiesFromReport(projectId: number, reportCon
 			const severity = mapSeverity(item.severity || 'medium');
 			const scanner = item.scanner?.name ? mapScanner(item.scanner.name) ?? VulnerabilityScanner.SAST : VulnerabilityScanner.SAST;
 			const cve = extractCve(item.cve) || extractCve(item.message) || extractCve(item.description);
+			const refUrl = item.identifiers && item.identifiers.length > 0 ? item.identifiers[0].url : null;
 			
 			const exists = await repo.findOne({
 				where: { gitlab_config_id: config.id, fingerprint: fingerprint },
@@ -65,6 +66,10 @@ export async function syncVulnerabilitiesFromReport(projectId: number, reportCon
 				exists.severity = severity;
 				exists.scanner = scanner;
 				exists.cve = cve;
+				exists.location_file = item.location?.file || null;
+				exists.location_start_line = item.location?.start_line || null;
+				exists.location_end_line = item.location?.end_line || null;
+				exists.reference_url = refUrl;
 				await repo.save(exists);
 			} else {
 				await repo.save({
@@ -76,6 +81,10 @@ export async function syncVulnerabilitiesFromReport(projectId: number, reportCon
 					severity: severity,
 					scanner: scanner,
 					cve: cve,
+					location_file: item.location?.file || null,
+					location_start_line: item.location?.start_line || null,
+					location_end_line: item.location?.end_line || null,
+					reference_url: refUrl,
 					status: VulnerabilityStatus.OPEN,
 				});
 				saved++;

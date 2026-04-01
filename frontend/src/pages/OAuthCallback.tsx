@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
+import { getPostLoginPath } from '../auth/authUtils';
 
 export const OAuthCallback = () => {
   const [searchParams] = useSearchParams();
@@ -46,14 +47,9 @@ export const OAuthCallback = () => {
       }
       // Persist tokens for OAuth logins
       login(token, refreshToken, true, provider);
-      
-      setStatus('success');
-      setMessage('Đăng nhập thành công! Đang chuyển hướng...');
-      
-      // Redirect về home sau 1 giây
-      setTimeout(() => {
-        navigate('/home');
-      }, 1000);
+
+      navigate(getPostLoginPath(token));
+      return;
     } catch (err) {
       console.error('OAuth callback error:', err);
       setStatus('error');

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
+import { getPostLoginPath } from '../auth/authUtils';
 
 export const AuthCallback = () => {
   const navigate = useNavigate();
@@ -13,7 +14,7 @@ export const AuthCallback = () => {
 
     if (accessToken) {
       login(accessToken, refreshToken);
-      navigate('/home', { replace: true });
+      navigate(getPostLoginPath(accessToken), { replace: true });
       return;
     }
 

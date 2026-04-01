@@ -25,6 +25,7 @@ export enum ProjectPermission {
   VIEW_SECURITY       = 'VIEW_SECURITY',
   MANAGE_MEMBER       = 'MANAGE_MEMBER',
   MANAGE_PERMISSIONS  = 'MANAGE_PERMISSIONS',
+  DELETE_PROJECT      = 'DELETE_PROJECT',
 }
 
 @Entity('project_member_permissions')

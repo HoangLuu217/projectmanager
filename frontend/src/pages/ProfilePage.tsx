@@ -5,31 +5,53 @@ import { ProfileEditForm } from '../components/profile/ProfileEditForm';
 import { ActivityTable } from '../components/profile/ActivityTable';
 import { userService, type UserInfo, type UserActivity } from '../services/user.service';
 
+type ProfileCache = {
+  user: UserInfo | null;
+  activities: UserActivity[];
+  savedAt: number;
+};
+
+let profileCache: ProfileCache | null = null;
+
 export const ProfilePage = () => {
-  const [user, setUser] = useState<UserInfo | null>(null);
-  const [activities, setActivities] = useState<UserActivity[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState<UserInfo | null>(profileCache?.user ?? null);
+  const [activities, setActivities] = useState<UserActivity[]>(profileCache?.activities ?? []);
+  const [loading, setLoading] = useState(!profileCache);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    void loadProfile();
+    void loadProfile(Boolean(profileCache));
   }, []);
 
-  const loadProfile = async () => {
+  const loadProfile = async (background = false) => {
     try {
-      setLoading(true);
+      if (background) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
       setError(null);
 
-      const currentUser = await userService.getCurrentUser();
-      setUser(currentUser);
+      const [currentUser, userActivities] = await Promise.all([
+        userService.getCurrentUser(),
+        userService.getUserActivities(50),
+      ]);
 
-      const userActivities = await userService.getUserActivities(50);
+      setUser(currentUser);
       setActivities(userActivities);
+
+      profileCache = {
+        user: currentUser,
+        activities: userActivities,
+        savedAt: Date.now(),
+      };
     } catch (err) {
       console.error('Failed to load profile:', err);
       setError('Unable to load profile.');
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   };
 
@@ -37,19 +59,11 @@ export const ProfilePage = () => {
     return user?.providers?.find((provider) => provider.provider === 'gitlab') ?? null;
   }, [user]);
 
-  if (loading) {
-    return (
-      <div className="page-shell">
-        <p>Loading profile...</p>
-      </div>
-    );
-  }
-
-  if (error || !user) {
+  if (error && !user) {
     return (
       <div className="page-shell">
         <p className="error-text">{error ?? 'User not found.'}</p>
-        <button type="button" className="btn btn-secondary" onClick={loadProfile}>
+        <button type="button" className="btn btn-secondary" onClick={() => loadProfile()}>
           Try again
         </button>
       </div>
@@ -58,9 +72,17 @@ export const ProfilePage = () => {
 
   return (
     <>
-      <ProfileHeader user={user} joinedLabel={new Date(user.created_at).toLocaleDateString()} />
+      {user ? (
+        <ProfileHeader user={user} joinedLabel={new Date(user.created_at).toLocaleDateString()} />
+      ) : (
+        <section className="profile-hero">
+          <div>
+            <h1>Loading profile...</h1>
+          </div>
+        </section>
+      )}
 
-      <ProfileInfo user={user} gitlabUsername={gitlabProvider?.provider_email ?? gitlabProvider?.provider_id ?? null} />
+      {user ? <ProfileInfo user={user} gitlabUsername={gitlabProvider?.provider_email ?? gitlabProvider?.provider_id ?? null} /> : null}
 
       <section className="dashboard-section">
         <div className="section-header">
@@ -83,9 +105,19 @@ export const ProfilePage = () => {
         </div>
       </section>
 
-      <ProfileEditForm initialName={user.full_name} onProfileUpdated={loadProfile} />
+      {user ? <ProfileEditForm initialName={user.full_name} onProfileUpdated={loadProfile} /> : null}
 
-      <ActivityTable activities={activities} />
+      {loading ? (
+        <section className="dashboard-section">
+          <div className="empty-card">
+            <p>Loading recent activity...</p>
+          </div>
+        </section>
+      ) : (
+        <ActivityTable activities={activities} />
+      )}
+
+      {refreshing ? <div className="helper-text">Refreshing profile...</div> : null}
     </>
   );
 };

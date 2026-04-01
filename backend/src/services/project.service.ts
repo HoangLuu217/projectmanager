@@ -6,6 +6,11 @@ import { ProjectActivity } from "../models/project-activity.model";
 import { GitlabConfig } from "../models/gitlab-config.model";
 import { AuthProvider, UserProvider } from "../models/user-provider.model";
 import { User } from "../models/user.model";
+import { Sprint } from "../models/sprint.model";
+import { Task } from "../models/task.model";
+import { TaskComment } from "../models/task-comment.model";
+import { TaskHistory } from "../models/task-history.model";
+import { QualityScore } from "../models/quality-score.model";
 import { gitlabService } from "./gitlab.service";
 import {
   CreateProjectDto,
@@ -27,6 +32,11 @@ export class ProjectService {
   private gitlabConfigRepo = AppDataSource.getRepository(GitlabConfig);
   private userProviderRepo = AppDataSource.getRepository(UserProvider);
   private userRepo = AppDataSource.getRepository(User);
+  private sprintRepo = AppDataSource.getRepository(Sprint);
+  private taskRepo = AppDataSource.getRepository(Task);
+  private taskCommentRepo = AppDataSource.getRepository(TaskComment);
+  private taskHistoryRepo = AppDataSource.getRepository(TaskHistory);
+  private qualityScoreRepo = AppDataSource.getRepository(QualityScore);
 
   // ------------------- PROJECTS -------------------
 
@@ -191,9 +201,47 @@ export class ProjectService {
     const project = await this.projectRepo.findOneBy({ id });
     if (!project) throw new Error("Project not found");
 
-    // Clean up dependent rows first to satisfy FK constraints.
-    // Note: this will also remove any activities logged for this project.
+    // Xóa theo thứ tự để thoả mãn FK constraints
+    // 1. Lấy tất cả task của project
+    const tasks = await this.taskRepo.find({ where: { project_id: id } });
+    const taskIds = tasks.map((t) => t.id);
+
+    if (taskIds.length > 0) {
+      // 2. Xóa TaskComment (phụ thuộc Task)
+      await this.taskCommentRepo.delete({ task_id: In(taskIds) });
+
+      // 3. Xóa TaskHistory (phụ thuộc Task)
+      await this.taskHistoryRepo.delete({ task_id: In(taskIds) });
+    }
+
+    // 4. Xóa Task (phụ thuộc Sprint/Project)
+    await this.taskRepo.delete({ project_id: id });
+
+    // 5. Xóa Sprint (phụ thuộc Project)
+    await this.sprintRepo.delete({ project_id: id });
+
+    // 6. Xóa QualityScore (phụ thuộc Project)
+    await this.qualityScoreRepo.delete({ project_id: id });
+
+    // 7. Lấy tất cả members của project
+    const members = await this.projectMemberRepo.find({ where: { projectId: id } });
+    const memberIds = members.map((m) => m.id);
+
+    if (memberIds.length > 0) {
+      // 8. Xóa ProjectMemberPermission (phụ thuộc ProjectMember)
+      await this.projectMemberPermissionRepo.delete({ project_member_id: In(memberIds) });
+    }
+
+    // 9. Xóa ProjectMember (phụ thuộc Project)
+    await this.projectMemberRepo.delete({ projectId: id });
+
+    // 10. Xóa ProjectActivity (phụ thuộc Project)
     await this.projectActivityRepo.delete({ project_id: id });
+
+    // 11. Xóa GitlabConfig (phụ thuộc Project)
+    await this.gitlabConfigRepo.delete({ project_id: id });
+
+    // 12. Xóa Project record
     await this.projectRepo.remove(project);
   }
 
@@ -228,10 +276,7 @@ export class ProjectService {
   }
 
   async updateMemberRole(projectId: number, userId: number, data: UpdateProjectMemberRoleDto) {
-    const member = await this.projectMemberRepo.findOne({
-      where: { projectId: projectId, userId: userId },
-    });
-    if (!member) throw new Error("Project member not found");
+    const member = await this.findProjectMemberOrThrow(projectId, userId);
 
     member.role = data.role;
     const updated = await this.projectMemberRepo.save(member);
@@ -240,28 +285,28 @@ export class ProjectService {
   }
 
   async removeMember(projectId: number, userId: number) {
-    const member = await this.projectMemberRepo.findOne({
-      where: { projectId: projectId, userId: userId },
-    });
-    if (!member) throw new Error("Project member not found");
+    const member = await this.findProjectMemberOrThrow(projectId, userId);
+    if (member.role === ProjectRole.OWNER) {
+      throw new Error("Project owner cannot be removed");
+    }
 
+    // Remove dependent permission rows first to satisfy FK constraints.
+    await this.projectMemberPermissionRepo.delete({ project_member_id: member.id });
     await this.projectMemberRepo.remove(member);
     return member;
   }
 
   async getMembers(projectId: number) {
-    return this.projectMemberRepo.find({ where: { projectId: projectId } });
+    return this.projectMemberRepo.find({ 
+      where: { projectId: projectId },
+      relations: ['user']
+    });
   }
 
   // ------------------- PERMISSIONS -------------------
 
   async grantPermission(projectId: number, data: AddProjectMemberPermissionDto) {
-    const member = await this.projectMemberRepo.findOne({
-      where: { projectId: projectId, userId: data.user_id },
-    });
-    if (!member) {
-      throw new Error("Project member not found");
-    }
+    const member = await this.findProjectMemberOrThrow(projectId, data.user_id);
 
     const existing = await this.projectMemberPermissionRepo.findOne({
       where: { project_member_id: member.id, permission: data.permission },
@@ -279,12 +324,7 @@ export class ProjectService {
   }
 
   async revokePermission(projectId: number, data: RemoveProjectMemberPermissionDto) {
-    const member = await this.projectMemberRepo.findOne({
-      where: { projectId: projectId, userId: data.user_id },
-    });
-    if (!member) {
-      throw new Error("Project member not found");
-    }
+    const member = await this.findProjectMemberOrThrow(projectId, data.user_id);
 
     const perm = await this.projectMemberPermissionRepo.findOne({
       where: { project_member_id: member.id, permission: data.permission },
@@ -314,11 +354,36 @@ export class ProjectService {
     return result;
   }
 
+
+  async getMyPermissions(projectId: number, userId: number) {
+    const member = await this.projectMemberRepo.findOne({
+      where: { projectId, userId },
+    });
+    if (!member) {
+      throw new Error("You are not a member of this project");
+    }
+
+    const perms = await this.projectMemberPermissionRepo.find({
+      where: { project_member_id: member.id },
+    });
+    return perms.map((p) => p.permission);
+  }
+
+  private async findProjectMemberOrThrow(projectId: number, userId: number): Promise<ProjectMember> {
+    const member = await this.projectMemberRepo.findOne({
+      where: { projectId, userId },
+    });
+    if (!member) {
+      throw new Error("Project member not found");
+    }
+    return member;
+  }
+
   private getDefaultPermissionsForRole(role: ProjectRole): ProjectPermission[] {
     switch (role) {
       case ProjectRole.OWNER:
         return [
-          ProjectPermission.VIEW_PROJECT,
+          ProjectPermission.VIEW_PROJECT,  
           ProjectPermission.VIEW_MEMBERS,
           ProjectPermission.MANAGE_PERMISSIONS,
           ProjectPermission.VIEW_TASK,
@@ -332,6 +397,7 @@ export class ProjectService {
           ProjectPermission.MERGE_MR,
           ProjectPermission.VIEW_QUALITY_SCORE,
           ProjectPermission.VIEW_SECURITY,
+          ProjectPermission.DELETE_PROJECT,
         ];
       case ProjectRole.MENTOR:
         return [
@@ -384,54 +450,5 @@ export class ProjectService {
     );
 
     await this.projectMemberPermissionRepo.save(toSave);
-  }
-
-  // Sync permissions with current role - removes extra permissions and adds missing ones
-  private async syncPermissionsWithRole(member: ProjectMember) {
-    const desired = this.getDefaultPermissionsForRole(member.role);
-    const existing = await this.projectMemberPermissionRepo.find({
-      where: { project_member_id: member.id },
-    });
-
-    const existingSet = new Set(existing.map((p) => p.permission));
-    const desiredSet = new Set(desired);
-
-    // Find permissions to add (in desired but not in existing)
-    const toAdd = desired.filter((p) => !existingSet.has(p));
-
-    // Find permissions to remove (in existing but not in desired)
-    const toRemove = existing.filter((p) => !desiredSet.has(p.permission));
-
-    // Add missing permissions
-    if (toAdd.length > 0) {
-      const permissionsToAdd = toAdd.map((permission) =>
-        this.projectMemberPermissionRepo.create({
-          project_member_id: member.id,
-          permission,
-        }),
-      );
-      await this.projectMemberPermissionRepo.save(permissionsToAdd);
-    }
-
-    // Remove extra permissions
-    if (toRemove.length > 0) {
-      await this.projectMemberPermissionRepo.remove(toRemove);
-    }
-  }
-
-  async getMyPermissions(projectId: number, userId: number) {
-    const member = await this.projectMemberRepo.findOne({
-      where: { projectId, userId },
-    });
-
-    if (!member) {
-      throw new Error("User is not a member of this project");
-    }
-
-    const perms = await this.projectMemberPermissionRepo.find({
-      where: { project_member_id: member.id },
-    });
-
-    return perms.map((p) => p.permission);
   }
 }

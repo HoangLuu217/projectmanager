@@ -3,36 +3,80 @@ import { Link } from 'react-router-dom';
 import { projectService, type Project } from '../services/project.service';
 import { PROJECTS_REFRESH_EVENT } from '../utils/project-events';
 type SortBy = 'recent' | 'name';
+type StatusFilter = 'all' | 'planning' | 'active' | 'on_hold' | 'completed' | 'cancelled';
+
+const formatStatusLabel = (status: string | null | undefined): string => {
+  const value = (status ?? 'planning').toLowerCase();
+  switch (value) {
+    case 'on_hold':
+      return 'On hold';
+    case 'completed':
+      return 'Completed';
+    case 'cancelled':
+      return 'Cancelled';
+    case 'active':
+      return 'Active';
+    default:
+      return 'Planning';
+  }
+};
+
+const getStatusTone = (status: string | null | undefined): string => {
+  const value = (status ?? 'planning').toLowerCase();
+  if (value === 'active') return 'is-active';
+  if (value === 'completed') return 'is-completed';
+  if (value === 'on_hold') return 'is-on-hold';
+  if (value === 'cancelled') return 'is-cancelled';
+  return 'is-planning';
+};
+
+type MyProjectsCache = {
+  projects: Project[];
+  savedAt: number;
+};
+
+let myProjectsCache: MyProjectsCache | null = null;
 
 export const MyProjectsPage = () => {
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [projects, setProjects] = useState<Project[]>(myProjectsCache?.projects ?? []);
+  const [loading, setLoading] = useState(!myProjectsCache);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [sortBy, setSortBy] = useState<SortBy>('recent');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
 
-  const loadProjects = useCallback(async () => {
+  const loadProjects = useCallback(async (background = false) => {
     try {
-      setLoading(true);
+      if (background) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
       setError(null);
 
       const allProjects = await projectService.getProjects();
       setProjects(allProjects);
+      myProjectsCache = {
+        projects: allProjects,
+        savedAt: Date.now(),
+      };
     } catch (err) {
       console.error('Failed to load my projects:', err);
       setError('Unable to load your projects.');
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
-    void loadProjects();
+    void loadProjects(Boolean(myProjectsCache));
   }, [loadProjects]);
 
   useEffect(() => {
     const handleProjectsRefresh = () => {
-      void loadProjects();
+      void loadProjects(Boolean(myProjectsCache));
     };
 
     window.addEventListener(PROJECTS_REFRESH_EVENT, handleProjectsRefresh);
@@ -46,14 +90,22 @@ export const MyProjectsPage = () => {
     () => projects.filter((project) => Boolean(project.description?.trim())).length,
     [projects],
   );
+  const activeCount = useMemo(
+    () => projects.filter((project) => (project.status ?? 'planning').toLowerCase() === 'active').length,
+    [projects],
+  );
+  const planningCount = useMemo(
+    () => projects.filter((project) => (project.status ?? 'planning').toLowerCase() === 'planning').length,
+    [projects],
+  );
 
-  const truncateDescription = (text: string | null | undefined, wordLimit: number = 15): string => {
+  const truncateDescription = (text: string | null | undefined, wordLimit: number = 10): string => {
     if (!text) return '';
-    const words = text.split(' ');
+    const words = text.trim().split(/\s+/).filter(Boolean);
     if (words.length > wordLimit) {
       return words.slice(0, wordLimit).join(' ') + '...';
     }
-    return text;
+    return words.join(' ');
   };
 
   const filteredProjects = useMemo(() => {
@@ -67,7 +119,14 @@ export const MyProjectsPage = () => {
       return haystack.includes(normalizedQuery);
     });
 
-    const sorted = [...searched].sort((a, b) => {
+    const byStatus = searched.filter((project) => {
+      if (statusFilter === 'all') {
+        return true;
+      }
+      return (project.status ?? 'planning').toLowerCase() === statusFilter;
+    });
+
+    const sorted = [...byStatus].sort((a, b) => {
       if (sortBy === 'name') {
         return a.name.localeCompare(b.name);
       }
@@ -75,21 +134,13 @@ export const MyProjectsPage = () => {
     });
 
     return sorted;
-  }, [projects, query, sortBy]);
-
-  if (loading) {
-    return (
-      <div className="page-shell">
-        <p>Loading your projects...</p>
-      </div>
-    );
-  }
+  }, [projects, query, sortBy, statusFilter]);
 
   if (error) {
     return (
       <div className="page-shell">
         <p className="error-text">{error}</p>
-        <button type="button" className="btn btn-secondary" onClick={loadProjects}>
+        <button type="button" className="btn btn-secondary" onClick={() => loadProjects()}>
           Try again
         </button>
       </div>
@@ -108,6 +159,14 @@ export const MyProjectsPage = () => {
           <article className="projects-stat">
             <span>Total</span>
             <strong>{projects.length}</strong>
+          </article>
+          <article className="projects-stat">
+            <span>Active</span>
+            <strong>{activeCount}</strong>
+          </article>
+          <article className="projects-stat">
+            <span>Planning</span>
+            <strong>{planningCount}</strong>
           </article>
           <article className="projects-stat">
             <span>GitLab Linked</span>
@@ -133,6 +192,19 @@ export const MyProjectsPage = () => {
 
         <div className="projects-toolbar__controls">
           <select
+            value={statusFilter}
+            onChange={(event) => setStatusFilter(event.target.value as StatusFilter)}
+            aria-label="Filter projects by status"
+          >
+            <option value="all">All statuses</option>
+            <option value="planning">Planning</option>
+            <option value="active">Active</option>
+            <option value="on_hold">On hold</option>
+            <option value="completed">Completed</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+
+          <select
             value={sortBy}
             onChange={(event) => setSortBy(event.target.value as SortBy)}
             aria-label="Sort projects"
@@ -143,44 +215,55 @@ export const MyProjectsPage = () => {
         </div>
       </div>
 
-      {filteredProjects.length === 0 ? (
+      {refreshing ? <div className="helper-text">Refreshing projects...</div> : null}
+
+      {loading ? (
         <div className="empty-card projects-empty">
-          <p>No projects match your current filters.</p>
+          <p>Loading your projects...</p>
+        </div>
+      ) : filteredProjects.length === 0 ? (
+        <div className="empty-card projects-empty">
+          <p>No projects match your current view.</p>
           <button
             type="button"
             className="btn btn-secondary"
             onClick={() => {
               setQuery('');
+              setStatusFilter('all');
               setSortBy('recent');
             }}
           >
-            Clear filters
+            Reset filters
           </button>
         </div>
       ) : (
         <div className="project-grid project-grid--modern">
           {filteredProjects.map((project) => (
             <article key={project.id} className="project-card project-card--modern">
-              <div className="project-card__header project-card__header--modern">
+              <div className="project-card__header project-card__header--modern project-card__top">
                 <h3>
                   <Link to={`/projects/${project.id}`}>{project.name}</Link>
                 </h3>
+                <span className={`project-status-badge ${getStatusTone(project.status)}`}>
+                  {formatStatusLabel(project.status)}
+                </span>
               </div>
 
               <p className="project-description">{truncateDescription(project.description) || 'No description yet.'}</p>
 
               <div className="project-meta project-meta--modern">
-                <span>
+                <span className="project-card__id">
                   <i className="bi bi-hash" aria-hidden="true" /> {project.id}
                 </span>
-                <span>
-                  <i className="bi bi-kanban" aria-hidden="true" /> {project.status ?? 'planning'}
+                <span className={project.gitlabProjectId ? 'project-signal is-linked' : 'project-signal'}>
+                  <i className="bi bi-git" aria-hidden="true" /> {project.gitlabProjectId ? 'GitLab linked' : 'No GitLab'}
                 </span>
               </div>
 
               <div className="project-actions">
-                <Link to={`/projects/${project.id}`} className="btn btn-secondary">
+                <Link to={`/projects/${project.id}`} className="btn project-open-btn">
                   Open workspace
+                  <i className="bi bi-arrow-up-right" aria-hidden="true" />
                 </Link>
               </div>
             </article>
