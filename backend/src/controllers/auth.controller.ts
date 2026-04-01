@@ -6,6 +6,42 @@ import { otpAuthService, OtpAuthError } from '../services/otpAuth.service';
 import { otpRequestSchema, otpVerifySchema } from '../dtos/auth.dto';
 
 class AuthController {
+	private getJwtSecret(): string {
+		const secret = process.env.JWT_SECRET;
+		if (!secret) {
+			throw new Error('JWT_SECRET is not configured');
+		}
+		return secret;
+	}
+
+	private createSignedState(payload: Record<string, unknown>): string {
+		const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
+		const signature = crypto
+			.createHmac('sha256', this.getJwtSecret())
+			.update(encoded)
+			.digest('base64url');
+		return `${encoded}.${signature}`;
+	}
+
+	private parseSignedState(state: string): Record<string, unknown> | null {
+		const [encoded, signature] = state.split('.');
+		if (!encoded || !signature) {
+			return null;
+		}
+		const expected = crypto
+			.createHmac('sha256', this.getJwtSecret())
+			.update(encoded)
+			.digest('base64url');
+		if (expected !== signature) {
+			return null;
+		}
+		try {
+			const json = Buffer.from(encoded, 'base64url').toString('utf-8');
+			return JSON.parse(json) as Record<string, unknown>;
+		} catch {
+			return null;
+		}
+	}
 	private getCookieValue(req: Request, name: string): string | undefined {
 		const raw = req.headers.cookie;
 		if (!raw) {
@@ -63,8 +99,39 @@ class AuthController {
 		}
 	}
 
+	async gitlabConnect(req: AuthenticatedRequest, res: Response): Promise<void> {
+		try {
+			const statePayload = {
+				intent: 'connect',
+				user_id: req.user.sub,
+				nonce: crypto.randomBytes(16).toString('hex'),
+			};
+			const state = this.createSignedState(statePayload);
+			this.setOAuthStateCookie(res, 'gitlab_connect_state', state);
+			const authorizationUrl = authService.getGitlabAuthorizationUrl(state);
+			res.status(200).json({ authorization_url: authorizationUrl });
+			return;
+		} catch (error) {
+			const message = error instanceof Error ? error.message : 'GitLab connect failed';
+			res.status(500).json({ message });
+			return;
+		}
+	}
+
 	async gitlabCallback(req: Request, res: Response): Promise<void> {
-		if (!this.validateOAuthState(req, res, 'gitlab_oauth_state')) {
+		const providedState = typeof req.query.state === 'string' ? req.query.state : '';
+		const connectState = this.getCookieValue(req, 'gitlab_connect_state');
+		const loginState = this.getCookieValue(req, 'gitlab_oauth_state');
+		const isConnectFlow = Boolean(connectState && providedState && connectState === providedState);
+		const isLoginFlow = Boolean(loginState && providedState && loginState === providedState);
+
+		if (isConnectFlow) {
+			this.clearOAuthStateCookie(res, 'gitlab_connect_state');
+		} else if (isLoginFlow) {
+			this.clearOAuthStateCookie(res, 'gitlab_oauth_state');
+		}
+
+		if (!isConnectFlow && !isLoginFlow) {
 			const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
 			res.redirect(`${frontendUrl}/login?error=${encodeURIComponent('Invalid OAuth state')}`);
 			return;
@@ -74,6 +141,28 @@ class AuthController {
 		if (!code) {
 			res.status(400).json({ message: 'Missing code' });
 			return;
+		}
+
+		if (isConnectFlow) {
+			const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+			const payload = this.parseSignedState(providedState);
+			const userId = typeof payload?.user_id === 'number' ? payload.user_id : null;
+			if (!userId) {
+				res.redirect(`${frontendUrl}/profile?gitlab_error=${encodeURIComponent('Invalid connect state')}`);
+				return;
+			}
+
+			try {
+				const result = await authService.connectGitlabAccount(userId, code);
+				const redirectUrl = `${frontendUrl}/profile?gitlab=connected&gitlab_username=${encodeURIComponent(result.gitlab_username)}`;
+				res.redirect(redirectUrl);
+				return;
+			} catch (error) {
+				console.error('GitLab connect error:', error);
+				const message = error instanceof Error ? error.message : 'GitLab connect failed';
+				res.redirect(`${frontendUrl}/profile?gitlab_error=${encodeURIComponent(message)}`);
+				return;
+			}
 		}
 
 		try {
@@ -190,6 +279,9 @@ class AuthController {
 			const message = error instanceof Error ? error.message : 'OTP request failed';
 			if (message === 'CAPTCHA_INVALID') {
 				return res.status(401).json({ message });
+			}
+			if (message === 'CAPTCHA_UNREACHABLE') {
+				return res.status(503).json({ message });
 			}
 			return res.status(400).json({ message });
 		}
