@@ -58,6 +58,8 @@ export class TaskService {
       title: data.title,
       description: data.description ?? null,
       priority: data.priority,
+      assigned_to: data.assigned_to ?? null,
+      due_date: data.due_date ?? null,
       created_by: userId,
       status: TaskStatus.NOT_STARTED
     });

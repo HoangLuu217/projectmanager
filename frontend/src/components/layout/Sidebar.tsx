@@ -19,6 +19,11 @@ export const Sidebar = () => {
   useEffect(() => {
     setManagePinned(location.pathname.endsWith('/members') || location.pathname.endsWith('/sprint'));
     setTeamsPinned(location.pathname.includes('/teams'));
+    const onManageRoute =
+      location.pathname.includes('/members') ||
+      location.pathname.includes('/teams') ||
+      location.pathname.includes('/activity');
+    setManagePinned(onManageRoute);
     setManageHover(false);
     setTeamsHover(false);
     setSettingsPinned(false);
@@ -102,6 +107,14 @@ export const Sidebar = () => {
                   onClick={() => setManagePinned(true)}
                 >
                   Members
+                </NavLink>
+                <NavLink
+                  to={`/projects/${projectId}/teams`}
+                  className={({ isActive }) => `sidebar-sub-link${isActive ? ' active' : ''}`}
+                  role="menuitem"
+                  onClick={() => setManagePinned(true)}
+                >
+                  Teams
                 </NavLink>
                 <NavLink
                   to={`/projects/${projectId}/activity`}

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { sprintService } from '../services/sprint.service';
+import { taskService } from '../services/task.service';
 import { permissionService } from '../services/permission.service';
 import { useParams, useNavigate } from 'react-router-dom';
 
@@ -47,13 +48,28 @@ export default function SprintPage() {
       // Load task counts per sprint
       const counts = await Promise.all(
         data.map(async (s: any) => {
-          const tRes = await fetch(`/api/tasks/sprint/${s.id}`);
-          if (!tRes.ok) return [s.id, 0] as [number, number];
-          const tJson = await tRes.json();
-          return [s.id, (tJson.data || []).length] as [number, number];
+          try {
+            const tRes = await taskService.getBySprint(s.id) as any;
+            const taskArray = Array.isArray(tRes) ? tRes : Array.isArray(tRes?.data) ? tRes.data : [];
+            return { sprintId: s.id, count: taskArray.length, tasks: taskArray };
+          } catch (err) {
+            console.error(`Failed to load tasks for sprint ${s.id}:`, err);
+            return { sprintId: s.id, count: 0, tasks: [] };
+          }
         })
       );
-      setTaskCountBySprint(Object.fromEntries(counts));
+      
+      const countMap: Record<number, number> = {};
+      const sprintTasksMap: Record<number, any[]> = {};
+      
+      counts.forEach((item) => {
+        countMap[item.sprintId] = item.count;
+        sprintTasksMap[item.sprintId] = item.tasks;
+      });
+      
+      setTaskCountBySprint(countMap);
+      // Store sprint tasks for delete confirmation dialog
+      (window as any).sprintTasksMap = sprintTasksMap;
     } catch (err: any) {
       console.error('Failed to load sprints', err);
       showToast('Không tải được sprint. Vui lòng thử lại.', 'error');
@@ -110,6 +126,19 @@ export default function SprintPage() {
 
     return null;
   };
+
+  const validateEditForm = () => {
+    if (!editData.name?.trim()) return 'Name is required';
+    if (!editData.start_date || !editData.end_date) return 'Start & End date required';
+
+    const start = new Date(editData.start_date).getTime();
+    const end = new Date(editData.end_date).getTime();
+    if (end <= start) return 'End date must be strictly after start date';
+
+    if (editData.name.trim().length > 255) return 'Name is too long';
+
+    return null;
+  }
 
   const filteredSprints = useMemo(() => {
     let list = [...sprints];
@@ -216,15 +245,9 @@ export default function SprintPage() {
   };
 
   const handleSave = async (id: number) => {
-    if (!editData.name?.trim()) {
-      showToast('Name is required', 'error');
-      return;
-    }
-
-    const start = new Date(editData.start_date).getTime();
-    const end = new Date(editData.end_date).getTime();
-    if (end <= start) {
-      showToast('End date must be strictly after start date', 'error');
+    const error = validateEditForm();
+    if (error) {
+      showToast(error, 'error');
       return;
     }
 
@@ -234,6 +257,7 @@ export default function SprintPage() {
         goal: editData.goal,
         start_date: editData.start_date,
         end_date: editData.end_date,
+        status: editData.status,
       });
 
       cancelEditing();
@@ -243,25 +267,49 @@ export default function SprintPage() {
       console.error('Update sprint failed:', err.response?.data || err);
       showToast('Update failed', 'error');
     }
-  };
+  }
 
   const handleDelete = (id: number) => {
-    showConfirm('Delete sprint?', async () => {
-      try {
-        await sprintService.delete(id);
-        await loadSprints();
-        showToast('Sprint deleted', 'success');
-      } catch (err: any) {
-        console.error('Delete sprint failed:', err);
-        showToast('Delete failed', 'error');
-      } finally {
-        setConfirmDialog(null);
-      }
-    });
+    try {
+      const sprint = sprints.find((s) => s.id === id);
+      if (!sprint) return;
+      
+      // Get tasks from the stored map
+      const sprintTasksMap = (window as any).sprintTasksMap || {};
+      const tasks = sprintTasksMap[id] || [];
+      
+      // Filter to show only incomplete tasks
+      const incompleteTasks = tasks.filter((t: any) => t.status !== 'DONE');
+      
+      const taskList = incompleteTasks.length > 0 
+        ? `Tasks in this sprint (${incompleteTasks.length}):\n${incompleteTasks.map((t: any) => `• ${t.title}`).join('\n')}`
+        : 'No incomplete tasks in this sprint.';
+      
+      showConfirm(`Delete sprint "${sprint.name}"?\n\n${taskList}`, async () => {
+        try {
+          if (!permissionService.canUpdateSprint(permissions)) {
+            showToast('Bạn không có quyền xóa sprint', 'error');
+            return;
+          }
+          await sprintService.delete(id);
+          await loadSprints();
+          showToast('Sprint deleted', 'success');
+        } catch (err: any) {
+          console.error('Delete sprint failed:', err);
+          console.error('Error response:', err?.response?.data);
+          const backendMsg = err?.response?.data?.message || err?.response?.data?.error || err?.message || 'Failed to delete';
+          showToast(`Delete failed: ${backendMsg}`, 'error');
+        } finally {
+          setConfirmDialog(null);
+        }
+      });
+    } catch (err) {
+      showToast('Failed to delete sprint', 'error');
+    }
   };
 
   return (
-    <div className="content-area">
+    <div className="content-area" style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
       {/* HEADER */}
       <div className="section-header">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -410,7 +458,7 @@ export default function SprintPage() {
       </div>
 
       {/* TABLE */}
-      <div className="table-shell" style={{ maxHeight: 520, overflowY: 'auto' }}>
+      <div className="table-shell">
         <div className="table-header">
           <div>Name</div>
           <div>Tasks</div>
@@ -506,7 +554,20 @@ export default function SprintPage() {
 
             {/* STATUS */}
             <div>
-              <span className="status-pill">{s.status}</span>
+              {editingId === s.id ? (
+                <select
+                  className="input-field"
+                  value={editData.status || s.status}
+                  onChange={(e) => setEditData({ ...editData, status: e.target.value })}
+                  style={{ width: '100%' }}
+                >
+                  <option value="PLANNING">Planning</option>
+                  <option value="ACTIVE">Active</option>
+                  <option value="COMPLETED">Completed</option>
+                </select>
+              ) : (
+                <span className="status-pill">{s.status}</span>
+              )}
             </div>
 
             {/* ACTIONS */}
@@ -537,21 +598,25 @@ export default function SprintPage() {
                     Edit
                   </button>
 
-                  <button
-                    onClick={() => handleStart(s.id)}
-                    className="btn btn-secondary"
-                    disabled={!permissionService.canUpdateSprint(permissions)}
-                  >
-                    Start
-                  </button>
+                  {s.status === 'PLANNING' && (
+                    <button
+                      onClick={() => handleStart(s.id)}
+                      className="btn btn-primary"
+                      disabled={!permissionService.canUpdateSprint(permissions)}
+                    >
+                      Start
+                    </button>
+                  )}
 
-                  <button
-                    onClick={() => handleComplete(s.id)}
-                    className="btn btn-secondary"
-                    disabled={!permissionService.canUpdateSprint(permissions)}
-                  >
-                    Done
-                  </button>
+                  {s.status === 'ACTIVE' && (
+                    <button
+                      onClick={() => handleComplete(s.id)}
+                      className="btn btn-primary"
+                      disabled={!permissionService.canUpdateSprint(permissions)}
+                    >
+                      Done
+                    </button>
+                  )}
 
                   <button
                     onClick={() => {
@@ -581,15 +646,19 @@ export default function SprintPage() {
 
       {confirmDialog?.open && (
         <div className="modal-overlay" onClick={() => setConfirmDialog(null)}>
-          <div className="notification-modal" onClick={(e) => e.stopPropagation()}>
-            <p>{confirmDialog.message}</p>
-            <div className="flex gap-2" style={{ marginTop: 12 }}>
-              <button className="btn btn-primary" onClick={() => confirmDialog.onConfirm()}>
-                Yes
-              </button>
-              <button className="btn btn-secondary" onClick={() => setConfirmDialog(null)}>
-                No
-              </button>
+          <div className="notification-modal" onClick={(e) => e.stopPropagation()} style={{ minWidth: '500px', maxWidth: '600px', maxHeight: '80vh', overflowY: 'auto' }}>
+            <div style={{ padding: '24px' }}>
+              <p style={{ marginBottom: '20px', whiteSpace: 'pre-wrap', wordWrap: 'break-word', fontSize: '14px', lineHeight: '1.6' }}>
+                {confirmDialog.message}
+              </p>
+              <div className="flex gap-2" style={{ marginTop: 20, justifyContent: 'flex-end' }}>
+                <button className="btn btn-secondary" onClick={() => setConfirmDialog(null)}>
+                  Cancel
+                </button>
+                <button className="btn btn-primary" onClick={() => confirmDialog.onConfirm()}>
+                  Delete
+                </button>
+              </div>
             </div>
           </div>
         </div>

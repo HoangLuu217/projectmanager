@@ -121,6 +121,11 @@ export type InternTrackingQuery = {
 };
 
 class TeamService {
+  async createTeam(projectId: number, name: string): Promise<Team> {
+    const response = await api.post<Team>(`/projects/${projectId}/teams`, { name });
+    return response.data;
+  }
+
   async getTeamsByProject(projectId: number): Promise<Team[]> {
     const response = await api.get<Team[]>(`/projects/${projectId}/teams`);
     return response.data;
@@ -129,6 +134,10 @@ class TeamService {
   async getTeamMembers(projectId: number, teamId: number): Promise<TeamMember[]> {
     const response = await api.get<TeamMember[]>(`/projects/${projectId}/teams/${teamId}/members`);
     return response.data;
+  }
+
+  async deleteTeam(projectId: number, teamId: number): Promise<void> {
+    await api.delete(`/projects/${projectId}/teams/${teamId}`);
   }
 
   async addTeamMember(projectId: number, teamId: number, userId: number): Promise<TeamMember> {
