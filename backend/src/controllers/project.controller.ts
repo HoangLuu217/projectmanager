@@ -34,7 +34,7 @@ export class ProjectController {
         type: "CREATE_PROJECT",
         entityType: "PROJECT",
         entityId: project.id,
-        description: JSON.stringify({ name: project.name }),
+        description: "Created project",
       });
       res.status(201).json(project);
     } catch (err: any) {
@@ -59,11 +59,7 @@ export class ProjectController {
         type: "CREATE_PROJECT",
         entityType: "PROJECT",
         entityId: project.id,
-        description: JSON.stringify({
-          name: project.name,
-          gitlabProjectId: project.gitlabProjectId,
-          gitlabProjectUrl: project.gitlabProjectUrl,
-        }),
+        description: "Created project",
       });
       res.status(201).json(project);
     } catch (err: any) {
