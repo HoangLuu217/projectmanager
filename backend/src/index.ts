@@ -83,8 +83,18 @@ app.get('/', (_, res) => res.status(200).json({ status: 'ok' }));
 /* ================= DATABASE ================= */
 
 AppDataSource.initialize()
-  .then(() => {
+  .then(async () => {
     console.log('✅ Kết nối PostgreSQL thành công');
+
+    // Run pending migrations
+    try {
+      const migrations = await AppDataSource.runMigrations();
+      if (migrations.length > 0) {
+        console.log(`✅ Chạy ${migrations.length} migrations mới`);
+      }
+    } catch (err) {
+      console.warn('⚠️ Migration warning:', err instanceof Error ? err.message : String(err));
+    }
 
     const seedAdmin = async () => {
       const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();

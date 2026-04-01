@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useParams } from 'react-router-dom';
+	import { useParams, useLocation, useNavigate } from 'react-router-dom';
 import { projectService, type Project } from '../services/project.service';
 import {
 	gitlabService,
@@ -52,6 +52,7 @@ const renderDiffLines = (diff?: string) => {
 
 export default function GitlabPage() {
 	const { projectId: projectIdParam } = useParams();
+	const navigate = useNavigate();
 	const projectId = Number(projectIdParam);
 	const forcedDevProjectId = Number(import.meta.env.VITE_GITLAB_FORCED_PROJECT_ID);
 
@@ -322,6 +323,9 @@ export default function GitlabPage() {
 					) : null}
 				</div>
 				<div className="gitlab-actions">
+					<button type="button" className="btn btn-info" onClick={() => navigate(`/projects/${effectiveProjectId}/gitlab/issues`)} title="Xem danh sach GitLab Issues">
+						 Issues
+					</button>
 					<button type="button" className="btn btn-secondary" onClick={() => void loadGitlabData(effectiveProjectId)} disabled={loadingData || syncing}>
 						Refresh
 					</button>

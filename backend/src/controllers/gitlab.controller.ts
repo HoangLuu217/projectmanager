@@ -1,6 +1,8 @@
 import {Request,Response } from 'express'
 import { AppDataSource } from '../config/database'
 import { GitlabConfig } from '../models/gitlab-config.model'
+import { Project } from '../models/project.model'
+import { GitlabIssue } from '../models/gitlab-issue.model'
 import { Vulnerability, VulnerabilityStatus, VulnerabilitySeverity, VulnerabilityScanner } from '../models/vulnerability.model'
 import * as gitlabService from '../services/gitlab.service'
 import { emitProjectActivityChanged } from '../socket/team-realtime.socket'
@@ -602,5 +604,287 @@ private async createMockVulnerabilities(projectId: number): Promise<number> {
     throw error;
   }
 }
+
+// POST /api/gitlab/sync/:projectId/issues
+async syncIssues(req: Request, res: Response): Promise<Response> {
+  try {
+    const saved = await gitlabService.syncIssues(Number(req.params.projectId));
+    return res.status(200).json({ message: `Đã sync ${saved} issues mới`, count: saved });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Lỗi sync issues';
+    return res.status(500).json({ message });
+  }
 }
+
+// GET /api/gitlab/:projectId/issues
+async getIssues(req: Request, res: Response): Promise<Response> {
+  try {
+    const data = await gitlabService.getIssues(Number(req.params.projectId));
+    return res.status(200).json(data);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Lỗi lấy issues';
+    return res.status(500).json({ message });
+  }
+}
+
+// GET /api/gitlab/:projectId/issues/:issueId
+async getIssue(req: Request, res: Response): Promise<Response> {
+  try {
+    const data = await gitlabService.getIssueById(Number(req.params.projectId), Number(req.params.issueId));
+    if (!data) {
+      return res.status(404).json({ message: 'Không tìm thấy issue' });
+    }
+    return res.status(200).json(data);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Lỗi lấy issue';
+    return res.status(500).json({ message });
+  }
+}
+
+// POST /api/gitlab/:projectId/issues
+async createIssue(req: Request, res: Response): Promise<Response> {
+  try {
+    const { title, description, labels, assignee_id, task_id, due_date } = req.body;
+    console.log('[createIssue] Request body:', { title, description, labels, assignee_id, task_id, due_date });
+    
+    if (!title) {
+      return res.status(400).json({ message: 'Title là bắt buộc' });
+    }
+    
+    const projectId = Number(req.params.projectId);
+    console.log('[createIssue] Creating issue for project:', projectId);
+    
+    const parsedDueDate = due_date ? new Date(due_date) : null;
+    
+    const issue = await gitlabService.createGitlabIssue(
+      projectId,
+      title,
+      description,
+      labels,
+      assignee_id ?? null,
+      task_id ?? null,
+      parsedDueDate
+    );
+    
+    console.log('[createIssue] Successfully created issue:', issue);
+    return res.status(201).json(issue);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Lỗi tạo issue';
+    console.error('[createIssue] Error:', message, error);
+    return res.status(500).json({ message, debug: String(error) });
+  }
+}
+
+// PUT /api/gitlab/:projectId/issues/:issueId
+async updateIssue(req: Request, res: Response): Promise<Response> {
+  try {
+    const { title, description, labels, assignee_id } = req.body;
+    const issue = await gitlabService.updateGitlabIssue(
+      Number(req.params.projectId),
+      Number(req.params.issueId),
+      { title, description, labels, assignee_id }
+    );
+    return res.status(200).json(issue);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Lỗi cập nhật issue';
+    return res.status(500).json({ message });
+  }
+}
+
+// POST /api/gitlab/:projectId/issues/:issueId/close
+async closeIssue(req: Request, res: Response): Promise<Response> {
+  try {
+    const issue = await gitlabService.closeGitlabIssue(
+      Number(req.params.projectId),
+      Number(req.params.issueId)
+    );
+    return res.status(200).json(issue);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Lỗi đóng issue';
+    return res.status(500).json({ message });
+  }
+}
+
+// POST /api/gitlab/:projectId/issues/:issueId/reopen
+async reopenIssue(req: Request, res: Response): Promise<Response> {
+  try {
+    const issue = await gitlabService.reopenGitlabIssue(
+      Number(req.params.projectId),
+      Number(req.params.issueId)
+    );
+    return res.status(200).json(issue);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Lỗi mở lại issue';
+    return res.status(500).json({ message });
+  }
+}
+
+// DELETE /api/gitlab/:projectId/issues/:issueId
+async deleteIssue(req: Request, res: Response): Promise<Response> {
+  try {
+    const deleted = await gitlabService.deleteGitlabIssue(
+      Number(req.params.projectId),
+      Number(req.params.issueId)
+    );
+    return res.status(200).json({ message: 'Đã xóa issue', data: deleted });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Lỗi xóa issue';
+    return res.status(500).json({ message });
+  }
+}
+
+// POST /api/gitlab/sync-issues-mock/:projectId - Tạo sample issues cho testing
+async syncIssuesMock(req: Request, res: Response): Promise<Response> {
+  try {
+    const projectId = Number(req.params.projectId);
+    const saved = await this.createMockIssues(projectId);
+    return res.status(200).json({
+      message: `Created ${saved} mock issues for testing`,
+      count: saved,
+      note: 'Sample data - for testing only',
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Lỗi tạo mock issues';
+    return res.status(500).json({ message });
+  }
+}
+
+// Helper: Tạo sample issues cho testing
+private async createMockIssues(projectId: number): Promise<number> {
+  try {
+    // Kiểm tra project tồn tại
+    const projectRepo = AppDataSource.getRepository(Project);
+    const project = await projectRepo.findOneBy({ id: projectId });
+    if (!project) {
+      console.warn(`Project ${projectId} không tồn tại, skip tạo mock issues`);
+      return 0;
+    }
+
+    const configRepo = AppDataSource.getRepository(GitlabConfig);
+    let config = await configRepo.findOne({ where: { project_id: projectId } });
+
+    // Nếu không có config, tạo tạm thời cho testing
+    if (!config) {
+      // Lấy config đầu tiên (hoặc config ID=1 nếu có)
+      config = await configRepo.findOne({ where: { id: 1 } });
+      
+      // Nếu không có config nào, tạo một config tạm thời
+      if (!config) {
+        config = configRepo.create({
+          project_id: projectId,
+          gitlab_repo_url: 'https://gitlab.com/demo',
+          access_token: 'demo_token',
+          repo_id: '1',
+        });
+        config = await configRepo.save(config);
+      }
+    }
+
+    const mockIssuesData = [
+      {
+        title: '[DEMO] Fix login form validation',
+        description: 'Email validation is too strict. Allow+ symbols in emails.',
+        status: 'OPENED' as const,
+        priority: 'HIGH' as const,
+        labels: ['bug', 'high', 'authentication'],
+      },
+      {
+        title: '[DEMO] Add dark mode support',
+        description: 'Implement dark theme toggle in settings. Should persist in localStorage.',
+        status: 'OPENED' as const,
+        priority: 'MEDIUM' as const,
+        labels: ['feature', 'ui', 'enhancement'],
+      },
+      {
+        title: '[DEMO] Performance: Optimize dashboard query',
+        description: 'Dashboard takes 5s to load. Need to add indexes on user_id and project_id.',
+        status: 'OPENED' as const,
+        priority: 'CRITICAL' as const,
+        labels: ['performance', 'database', 'urgent'],
+      },
+      {
+        title: '[DEMO] Update dependencies',
+        description: 'Update React to 19.0, Vue to 4.0. Fix security vulnerabilities.',
+        status: 'CLOSED' as const,
+        priority: 'MEDIUM' as const,
+        labels: ['maintenance', 'dependencies'],
+      },
+      {
+        title: '[DEMO] Add export to CSV feature',
+        description: 'Export tasks list to CSV format for reporting.',
+        status: 'OPENED' as const,
+        priority: 'LOW' as const,
+        labels: ['feature', 'export'],
+      },
+      {
+        title: '[DEMO] Fix mobile responsive layout',
+        description: 'Sidebar breaks on screens < 768px. Need media query fixes.',
+        status: 'OPENED' as const,
+        priority: 'HIGH' as const,
+        labels: ['bug', 'mobile', 'ui'],
+      },
+      {
+        title: '[DEMO] Document API endpoints',
+        description: 'Create OpenAPI/Swagger documentation for all REST endpoints.',
+        status: 'REOPENED' as const,
+        priority: 'LOW' as const,
+        labels: ['documentation', 'api'],
+      },
+      {
+        title: '[DEMO] Implement rate limiting',
+        description: 'Add API rate limiting to prevent abuse. 100 req/min per user.',
+        status: 'CLOSED' as const,
+        priority: 'HIGH' as const,
+        labels: ['security', 'backend'],
+      },
+    ];
+
+    const issueRepo = AppDataSource.getRepository(GitlabIssue);
+    let saved = 0;
+
+    const statusMap: Record<string, any> = {
+      OPENED: 'OPENED',
+      CLOSED: 'CLOSED',
+      REOPENED: 'REOPENED',
+    };
+
+    const priorityMap: Record<string, any> = {
+      CRITICAL: 'CRITICAL',
+      HIGH: 'HIGH',
+      MEDIUM: 'MEDIUM',
+      LOW: 'LOW',
+    };
+
+    for (let i = 0; i < mockIssuesData.length; i++) {
+      const item = mockIssuesData[i];
+      const fingerprint = `mock_issue_${projectId}_${item.title}`;
+
+      const exists = await issueRepo.findOne({
+        where: { gitlab_config_id: config.id, title: item.title },
+      });
+
+      if (!exists) {
+        const newIssue = issueRepo.create({
+          gitlab_config_id: config.id,
+          gitlab_issue_id: 100 + i, // Mock IID
+          title: item.title,
+          description: item.description,
+          status: statusMap[item.status] || 'OPENED',
+          priority: priorityMap[item.priority] || 'MEDIUM',
+          labels: item.labels,
+          gitlab_web_url: `https://gitlab.com/demo/issues/${100 + i}`,
+          closed_at: item.status === 'CLOSED' ? new Date() : null,
+        } as any);
+
+        await issueRepo.save(newIssue);
+        saved++;
+      }
+    }
+
+    return saved;
+  } catch (error) {
+    console.error('Error creating mock issues:', error);
+    throw error;
+  }
+}}
 
