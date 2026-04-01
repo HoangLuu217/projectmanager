@@ -436,13 +436,13 @@ export default function GitlabIssuePage() {
             <div className="gitlab-issues-empty">
               {loading ? (
                 <div>
-                  <div>⏳ Đang tải danh sách issues...</div>
+                  <div> Đang tải danh sách issues...</div>
                 </div>
               ) : (
                 <div className="gitlab-issues-empty-guide">
-                  <div style={{ fontSize: '48px', marginBottom: '12px' }}>📋</div>
+                  <div style={{ fontSize: '48px', marginBottom: '12px' }}></div>
                   <h3>Không có issues nào</h3>
-                  <p>Nhấn "<strong>🔄 Sync from GitLab</strong>" để đồng bộ issues từ GitLab</p>
+                  <p>Nhấn "<strong> Sync from GitLab</strong>" để đồng bộ issues từ GitLab</p>
                 </div>
               )}
             </div>
@@ -571,7 +571,7 @@ export default function GitlabIssuePage() {
                     className="gitlab-issues-btn gitlab-issues-btn-primary"
                     onClick={() => setShowEditForm(!showEditForm)}
                   >
-                    {showEditForm ? 'Hủy' : '✏️ Chỉnh Sửa'}
+                    {showEditForm ? 'Hủy' : ' Chỉnh Sửa'}
                   </button>
                   {selectedIssue.status !== 'CLOSED' ? (
                     <button
