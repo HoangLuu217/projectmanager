@@ -94,13 +94,6 @@ export const ProjectMembersPage = () => {
 
   const [memberSearchQuery, setMemberSearchQuery] = useState('');
 
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-  const [newMemberQuery, setNewMemberQuery] = useState('');
-  const [newMemberSearchResults, setNewMemberSearchResults] = useState<UserSearchResult[]>([]);
-  const [newMemberSearchLoading, setNewMemberSearchLoading] = useState(false);
-  const [selectedNewMember, setSelectedNewMember] = useState<UserSearchResult | null>(null);
-  const [newMemberRole, setNewMemberRole] = useState<ProjectRole>('viewer');
-
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
   const [inviteQuery, setInviteQuery] = useState('');
   const [inviteRole, setInviteRole] = useState<ProjectRole>('developer');
@@ -108,7 +101,6 @@ export const ProjectMembersPage = () => {
   const [inviteSearchLoading, setInviteSearchLoading] = useState(false);
   const [selectedInvitees, setSelectedInvitees] = useState<InviteTarget[]>([]);
 
-  const [addingMember, setAddingMember] = useState(false);
   const [sendingInvite, setSendingInvite] = useState(false);
   const [resendingInvitationId, setResendingInvitationId] = useState<number | null>(null);
   const [cancellingInvitationId, setCancellingInvitationId] = useState<number | null>(null);
@@ -123,42 +115,6 @@ export const ProjectMembersPage = () => {
   useEffect(() => {
     void loadData();
   }, [parsedProjectId]);
-
-  useEffect(() => {
-    const query = newMemberQuery.trim();
-    if (!isAddModalOpen || query.length < 2) {
-      setNewMemberSearchResults([]);
-      setNewMemberSearchLoading(false);
-      return;
-    }
-
-    let isMounted = true;
-    const timer = window.setTimeout(async () => {
-      try {
-        setNewMemberSearchLoading(true);
-        const users = await userService.searchUsers(query, 8);
-        if (!isMounted) {
-          return;
-        }
-
-        const existingIds = new Set(members.map((member) => member.userId));
-        setNewMemberSearchResults(users.filter((user) => !existingIds.has(user.id)));
-      } catch {
-        if (isMounted) {
-          setNewMemberSearchResults([]);
-        }
-      } finally {
-        if (isMounted) {
-          setNewMemberSearchLoading(false);
-        }
-      }
-    }, 250);
-
-    return () => {
-      isMounted = false;
-      window.clearTimeout(timer);
-    };
-  }, [isAddModalOpen, newMemberQuery, members]);
 
   useEffect(() => {
     if (!memberMessage) {
@@ -467,34 +423,6 @@ export const ProjectMembersPage = () => {
     };
   }, [canManageMembers, loading, parsedProjectId]);
 
-  const handleAddMember = async () => {
-    if (!selectedNewMember) {
-      showMemberMessage('Please select a user by name or email.', 'error');
-      return;
-    }
-
-    try {
-      setAddingMember(true);
-      clearMemberMessage();
-      await projectService.addProjectMember(parsedProjectId, {
-        user_id: selectedNewMember.id,
-        role: newMemberRole,
-      });
-      setNewMemberQuery('');
-      setSelectedNewMember(null);
-      setNewMemberSearchResults([]);
-      setNewMemberRole('viewer');
-      await refreshMembers();
-      showMemberMessage('Member added successfully.', 'success');
-      setIsAddModalOpen(false);
-    } catch (err: any) {
-      const message = err?.response?.data?.error || err?.response?.data?.message || 'Unable to add member.';
-      showMemberMessage(message, 'error');
-    } finally {
-      setAddingMember(false);
-    }
-  };
-
   const handleSendInvite = async () => {
     if (selectedInvitees.length === 0) {
       showMemberMessage('Please select at least one user.', 'error');
@@ -715,24 +643,14 @@ export const ProjectMembersPage = () => {
             </div>
             <div className="project-detail-hero__actions">
               {canManageMembers ? (
-                <>
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => setIsAddModalOpen(true)}
-                    disabled={loadingPermissions}
-                  >
-                    Add member
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={() => setIsInviteModalOpen(true)}
-                    disabled={loadingPermissions}
-                  >
-                    Invite member
-                  </button>
-                </>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => setIsInviteModalOpen(true)}
+                  disabled={loadingPermissions}
+                >
+                  Invite member
+                </button>
               ) : null}
             </div>
           </div>       
@@ -934,86 +852,6 @@ export const ProjectMembersPage = () => {
           </>
         )}
       </section>
-
-      {isAddModalOpen ? (
-        <div className="modal-overlay" onClick={() => setIsAddModalOpen(false)}>
-          <div className="project-setting-modal" onClick={(event) => event.stopPropagation()}>
-            <div className="project-setting-modal__header">
-              <h2>Add project member</h2>
-              <button type="button" className="icon-button project-setting-modal__close" onClick={() => setIsAddModalOpen(false)}>
-                <i className="bi bi-x-lg" aria-hidden="true" />
-              </button>
-            </div>
-
-            <div className="project-setting-modal__content">
-              <p className="muted">Enter name or email, then choose a user to add into this project.</p>
-
-              <div className="project-member-search-modal">
-                <input
-                  type="text"
-                  className="input-field"
-                  placeholder="Search by name or email"
-                  value={newMemberQuery}
-                  onChange={(event) => {
-                    setNewMemberQuery(event.target.value);
-                    setSelectedNewMember(null);
-                  }}
-                />
-                {newMemberSearchLoading ? <p className="helper-text">Searching users...</p> : null}
-
-                {newMemberSearchResults.length > 0 ? (
-                  <div className="project-member-search-modal__results">
-                    {newMemberSearchResults.map((user) => (
-                      <button
-                        type="button"
-                        key={user.id}
-                        className="project-member-search-modal__item"
-                        onClick={() => {
-                          setSelectedNewMember(user);
-                          setNewMemberQuery(`${user.full_name || user.email} (${user.email})`);
-                          setNewMemberSearchResults([]);
-                        }}
-                      >
-                        {resolveAvatarUrl(user.avatar_url) ? (
-                          <img src={resolveAvatarUrl(user.avatar_url) || ''} alt={user.full_name || user.email} className="project-member-avatar" />
-                        ) : (
-                          <span className="project-member-avatar">
-                            {(user.full_name || user.email).trim().charAt(0).toUpperCase() || '?'}
-                          </span>
-                        )}
-                        <span>
-                          <strong>{user.full_name || user.email}</strong>
-                          <small>{maskEmail(user.email)}</small>
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-
-              <label className="form-field">
-                <span>Role</span>
-                <select value={newMemberRole} onChange={(event) => setNewMemberRole(event.target.value as ProjectRole)}>
-                  {roleOptions.map((role) => (
-                    <option key={role} value={role}>
-                      {role}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <div className="project-detail-token-actions">
-                <button type="button" className="btn btn-secondary" onClick={() => setIsAddModalOpen(false)} disabled={addingMember}>
-                  Cancel
-                </button>
-                <button type="button" className="btn btn-primary" onClick={() => void handleAddMember()} disabled={addingMember}>
-                  {addingMember ? 'Adding...' : 'Add member'}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      ) : null}
 
       {isInviteModalOpen ? (
         <div className="modal-overlay" onClick={() => setIsInviteModalOpen(false)}>
