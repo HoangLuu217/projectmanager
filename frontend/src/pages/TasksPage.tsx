@@ -5,6 +5,7 @@ import { taskService } from '../services/task.service';
 import { commentService } from '../services/comment.service';
 import { permissionService } from '../services/permission.service';
 import { projectService } from '../services/project.service';
+import { gitlabService } from '../services/gitlab.service';
 
 interface Task {
   id: number;
@@ -49,14 +50,16 @@ const PRIORITY_COLORS: Record<string, string> = {
 };
 
 export default function TaskPage() {
-  const { id } = useParams();
+  const { sprintId: sprintIdStr, projectId: projectIdStr } = useParams();
   const navigate = useNavigate();
-  const sprintId = Number(id);
+  const sprintId = Number(sprintIdStr);
+  const projectId = Number(projectIdStr);
 
   const [sprint, setSprint] = useState<any>(null);
-  const [projectId, setProjectId] = useState<number | null>(null);
+  const [_projectIdFromSprint, setProjectIdFromSprint] = useState<number | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [comments, setComments] = useState<Map<number, Comment[]>>(new Map());
+  const [issues, setIssues] = useState<any[]>([]);
   const [projectMembers, setProjectMembers] = useState<UserMap>({});
   const [currentUserId, setCurrentUserId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
@@ -136,27 +139,35 @@ export default function TaskPage() {
     return days !== null && days <= 3 && days >= 0;
   };
 
+  const getIssueCountForTask = (taskId: number): number => {
+    return issues.filter((issue) => issue.task_id === taskId).length;
+  };
+
+  const getIssuesForTask = (taskId: number) => {
+    return issues.filter((issue) => issue.task_id === taskId);
+  };
+
   useEffect(() => {
     const fetchData = async () => {
       try {
         setLoading(true);
-        const sprintRes = await sprintService.getById(sprintId);
-        setSprint(sprintRes.data);
+        const sprintRes = await sprintService.getById(sprintId) as any;
+        setSprint(sprintRes?.data);
         const projId = sprintRes.data.project_id;
-        setProjectId(projId);
+        setProjectIdFromSprint(projId);
 
         // Load tasks
-        const tasksRes = await taskService.getBySprint(sprintId);
+        const tasksRes = await taskService.getBySprint(sprintId) as any;
         // Handle both array and { data: [...] } response formats
-        const taskArray = Array.isArray(tasksRes) ? tasksRes : Array.isArray(tasksRes.data) ? tasksRes.data : [];
+        const taskArray = Array.isArray(tasksRes) ? tasksRes : Array.isArray(tasksRes?.data) ? tasksRes.data : [];
         setTasks(taskArray);
 
         // Load comments
         const commentsMap = new Map<number, Comment[]>();
         for (const task of taskArray) {
           try {
-            const commentsRes = await commentService.getByTask(task.id);
-            commentsMap.set(task.id, commentsRes.data || []);
+            const commentsRes = await commentService.getByTask(task.id) as any;
+            commentsMap.set(task.id, commentsRes?.data || []);
           } catch (err) {
             console.error(`Failed to load comments for task ${task.id}:`, err);
           }
@@ -165,7 +176,7 @@ export default function TaskPage() {
 
         // Load project members - get all members for this project
         try {
-          const membersRes: any = await projectService.getProjectMembers(projId);
+          const membersRes: any = await projectService.getProjectMembers(projectId);
           console.log('Project members loaded:', membersRes);
           const memberMap: UserMap = {};
           
@@ -185,8 +196,16 @@ export default function TaskPage() {
           console.error('Failed to load project members:', err);
         }
 
+        // Load GitLab issues for this project
+        try {
+          const issuesRes = await gitlabService.getIssues(projectId) as any;
+          setIssues(Array.isArray(issuesRes) ? issuesRes : issuesRes?.data || []);
+        } catch (err) {
+          console.error('Failed to load GitLab issues:', err);
+        }
+
         // Load permissions
-        const perms = await permissionService.getMyPermissions(projId);
+        const perms = await permissionService.getMyPermissions(projectId);
         setPermissions(perms);
 
         setError(null);
@@ -257,8 +276,8 @@ export default function TaskPage() {
         due_date: editingTask.due_date || null,
       });
 
-      const res = await taskService.getBySprint(sprintId);
-      const taskArray = Array.isArray(res) ? res : Array.isArray(res.data) ? res.data : [];
+      const res = await taskService.getBySprint(sprintId) as any;
+      const taskArray = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];
       setTasks(taskArray);
       setEditingTask(null);
       setSelectedTask(null);
@@ -272,8 +291,8 @@ export default function TaskPage() {
     showConfirm('Delete this task?', async () => {
       try {
         await taskService.delete(id);
-        const res = await taskService.getBySprint(sprintId);
-        const taskArray = Array.isArray(res) ? res : Array.isArray(res.data) ? res.data : [];
+        const res = await taskService.getBySprint(sprintId) as any;
+        const taskArray = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];
         setTasks(taskArray);
         setSelectedTask(null);
         showToast('Task deleted', 'success');
@@ -288,8 +307,8 @@ export default function TaskPage() {
   const handleChangeTaskStatus = async (taskId: number, newStatus: string) => {
     try {
       await taskService.changeStatus(taskId, newStatus);
-      const res = await taskService.getBySprint(sprintId);
-      const taskArray = Array.isArray(res) ? res : Array.isArray(res.data) ? res.data : [];
+      const res = await taskService.getBySprint(sprintId) as any;
+      const taskArray = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];
       setTasks(taskArray);
       showToast('Status updated', 'success');
     } catch (err) {
@@ -313,8 +332,8 @@ export default function TaskPage() {
         assigned_to: userId,
       });
 
-      const res = await taskService.getBySprint(sprintId);
-      const taskArray = Array.isArray(res) ? res : Array.isArray(res.data) ? res.data : [];
+      const res = await taskService.getBySprint(sprintId) as any;
+      const taskArray = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];
       setTasks(taskArray);
       setSelectedTask(taskArray.find((t: Task) => t.id === selectedTask.id) || null);
       setShowAssignModal(false);
@@ -336,9 +355,9 @@ export default function TaskPage() {
         content,
       });
 
-      const commentsRes = await commentService.getByTask(taskId);
+      const commentsRes = await commentService.getByTask(taskId) as any;
       const newComments = new Map(comments);
-      newComments.set(taskId, commentsRes.data || []);
+      newComments.set(taskId, commentsRes?.data || []);
       setComments(newComments);
 
       if (selectedTask) {
@@ -388,9 +407,9 @@ export default function TaskPage() {
 
       const taskId = selectedTask?.id;
       if (taskId) {
-        const commentsRes = await commentService.getByTask(taskId);
+        const commentsRes = await commentService.getByTask(taskId) as any;
         const newComments = new Map(comments);
-        newComments.set(taskId, commentsRes.data || []);
+        newComments.set(taskId, commentsRes?.data || []);
         setComments(newComments);
       }
       
@@ -593,6 +612,21 @@ export default function TaskPage() {
                                 >
                                   {task.priority}
                                 </span>
+
+                                {/* ISSUE COUNT BADGE */}
+                                {getIssueCountForTask(task.id) > 0 && (
+                                  <span
+                                    className="task-issue-count-badge"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      navigate(`/projects/${projectId}/gitlab/issues`);
+                                    }}
+                                    title="Click to view issues"
+                                    style={{ cursor: 'pointer' }}
+                                  >
+                                    📋 {getIssueCountForTask(task.id)}
+                                  </span>
+                                )}
 
                                 {/* DUE DATE */}
                                 {task.due_date && (

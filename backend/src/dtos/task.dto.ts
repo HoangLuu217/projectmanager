@@ -25,6 +25,14 @@ description?: string;
 @IsOptional()
 @IsEnum(TaskPriority)
 priority?: TaskPriority;
+
+@IsOptional()
+@IsInt()
+assigned_to?: number | null;
+
+@IsOptional()
+@IsString()
+due_date?: string | null;
 }
 
 export class ChangeStatusDto {

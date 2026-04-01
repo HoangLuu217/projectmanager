@@ -54,48 +54,9 @@ export const ProjectDetailPage = () => {
 		return status.replace(/_/g, ' ');
 	};
 
-	// Sprint CRUD states
-	const [editingId, setEditingId] = useState<number | null>(null);
-	const [editData, setEditData] = useState<any>({});
-	const [statusFilter, setStatusFilter] = useState<'ALL' | 'PLANNING' | 'ACTIVE' | 'DONE'>('ALL');
-	const [searchTerm, setSearchTerm] = useState('');
-	const [toast, setToast] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
-	const [confirmDialog, setConfirmDialog] = useState<{ open: boolean; message: string; onConfirm: () => void } | null>(null);
 	const [permissions, setPermissions] = useState<string[]>([]);
 	const [loadingPermissions, setLoadingPermissions] = useState(true);
-	const [taskCountBySprint, setTaskCountBySprint] = useState<Record<number, number>>({}); 
-
-	const defaultSprintForm = {
-		name: '',
-		goal: '',
-		start_date: '',
-		end_date: '',
-	};
-	const [sprintForm, setSprintForm] = useState(defaultSprintForm);
-
-	const showToast = (message: string, type: 'success' | 'error' | 'info' = 'info') => {
-		setToast({ message, type });
-		window.setTimeout(() => setToast(null), 3000);
-	};
-
-	const showConfirm = (message: string, onConfirm: () => void) => {
-		setConfirmDialog({ open: true, message, onConfirm });
-	};
-
-	const filteredSprints = useMemo(() => {
-		let list = [...sprints];
-		if (statusFilter !== 'ALL') {
-			list = list.filter((s) => s.status === statusFilter);
-		}
-		if (searchTerm.trim()) {
-			const lower = searchTerm.trim().toLowerCase();
-			list = list.filter((s) =>
-				s.name.toLowerCase().includes(lower) ||
-				(s.goal || '').toLowerCase().includes(lower)
-			);
-		}
-		return list.sort((a, b) => new Date(a.start_date).getTime() - new Date(b.start_date).getTime());
-	}, [sprints, statusFilter, searchTerm]);
+	const [taskCountBySprint, setTaskCountBySprint] = useState<Record<number, number>>({});
 
 	useEffect(() => {
 		void loadProject();
@@ -122,15 +83,15 @@ export const ProjectDetailPage = () => {
 		}
 
 		try {
-			const sprintList = await sprintService.getByProject(projectId);
-			setSprints(sprintList.data || []);
+			const sprintList = await sprintService.getByProject(projectId) as any;
+			setSprints(sprintList?.data || []);
 
 			// Load task counts per sprint
 			const counts = await Promise.all(
-				(sprintList.data || []).map(async (s: any) => {
+				(sprintList?.data || []).map(async (s: any) => {
 					try {
-						const tRes = await taskService.getBySprint(s.id);
-						const taskArray = Array.isArray(tRes) ? tRes : Array.isArray(tRes.data) ? tRes.data : [];
+						const tRes = await taskService.getBySprint(s.id) as any;
+						const taskArray = Array.isArray(tRes) ? tRes : Array.isArray(tRes?.data) ? tRes.data : [];
 						return { sprintId: s.id, count: taskArray.length, tasks: taskArray };
 					} catch (err) {
 						console.error(`Failed to load tasks for sprint ${s.id}:`, err);
@@ -359,7 +320,7 @@ export const ProjectDetailPage = () => {
 		: canManageWorkspace
 			? 'Manager access'
 			: 'Member access';
-	const topSprints = filteredSprints.slice(0, 5);
+	const topSprints = sprints.slice(0, 5);
 
 	return (
 		<section className="project-detail-shell project-overview-page">
@@ -374,11 +335,14 @@ export const ProjectDetailPage = () => {
 							<Link className="btn btn-primary" to={`/projects/${projectId}/sprints`}>
 								Plan sprint
 							</Link>
-							<Link className="btn btn-secondary" to={`/projects/${projectId}/teams`}>
-								Manage teams
+							<Link className="btn btn-secondary" to={`/projects/${projectId}/gitlab/issues`}>
+								GitLab Issues
 							</Link>
 							<Link className="btn btn-secondary" to={`/projects/${projectId}/gitlab`}>
-								Open GitLab hub
+								DevOps & Security
+							</Link>
+							<Link className="btn btn-secondary" to={`/projects/${projectId}/teams`}>
+								Manage teams
 							</Link>
 						</div>
 					</div>

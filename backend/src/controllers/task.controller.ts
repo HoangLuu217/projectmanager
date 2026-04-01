@@ -158,4 +158,22 @@ try {
 
 
 }
+
+async getByProject(req: AuthenticatedRequest, res: Response) {
+try {
+
+
+  const tasks = await service.getByProject(
+    Number(req.params.projectId),
+    req.user.sub
+  );
+
+  res.json(tasks);
+
+} catch (err: any) {
+  res.status(400).json({ message: err.message });
+}
+
+
+}
 }

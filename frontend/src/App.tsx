@@ -15,7 +15,9 @@ import { ProjectMembersPage } from './pages/ProjectMembersPage';
 import { ProtectedRoute } from './auth/ProtectedRoute';
 import { AppLayout } from './components/layout/AppLayout';
 import TaskPage from './pages/TasksPage';
+import SprintPage from './pages/SprintPage';
 import GitlabPage from './pages/GitlabPage';
+import GitlabIssuePage from './pages/GitlabIssuePage';
 import { InviteAcceptancePage } from './pages/InviteAcceptancePage';
 import { ProjectJoinByLinkPage } from './pages/ProjectJoinByLinkPage';
 
@@ -63,9 +65,12 @@ function App() {
           element={<ProfilePage />}
         />
 
-        <Route path="/sprint/:id/tasks" element={<TaskPage />} />
+        <Route path="/projects/:projectId/sprint/:sprintId/tasks" element={<TaskPage />} />
+
+        <Route path="/projects/:projectId/sprint" element={<SprintPage />} />
 
         <Route path="/projects/:projectId/gitlab" element={<GitlabPage />} />
+        <Route path="/projects/:projectId/gitlab/issues" element={<GitlabIssuePage />} />
 
         <Route
           path="/projects/:projectId/members"
