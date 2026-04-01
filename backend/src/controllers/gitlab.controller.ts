@@ -298,6 +298,25 @@ export class GitlabController {
     }
   }
 
+  // GET /api/gitlab/:projectId/changed-files?mr_iid=123 | ?commit_sha=abc123
+  async getChangedFiles(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const mrIid = typeof req.query.mr_iid === 'string' ? req.query.mr_iid : undefined;
+      const commitSha = typeof req.query.commit_sha === 'string' ? req.query.commit_sha : undefined;
+
+      if (!mrIid && !commitSha) {
+        return res.status(400).json({ message: 'mr_iid hoặc commit_sha là bắt buộc' });
+      }
+
+      const data = await gitlabService.getChangedFiles(projectId, { mrIid, commitSha });
+      return res.status(200).json(data);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Lỗi lấy changed files';
+      return res.status(500).json({ message });
+    }
+  }
+
   // GET /api/gitlab/:projectId/events
   async getProjectEvents(req: Request, res: Response): Promise<Response> {
     try {

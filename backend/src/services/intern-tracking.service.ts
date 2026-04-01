@@ -176,14 +176,21 @@ export class InternTrackingService {
     return order[normalized] ?? 0;
   }
 
-  private getNoUpdateDays(lastActivity: Date | null): number {
+  private getNoUpdateDays(lastActivity: Date | null, joinedAt: Date | null): number {
+    const now = Date.now();
+
+    // If user has no activity yet, count from joined date so new member starts at 0 day.
     if (!lastActivity) {
-      return 999;
+      if (!joinedAt) {
+        return 0;
+      }
+
+      const diffFromJoin = now - joinedAt.getTime();
+      return Math.max(0, Math.floor(diffFromJoin / (1000 * 60 * 60 * 24)));
     }
 
-    const now = Date.now();
     const diff = now - lastActivity.getTime();
-    return Math.floor(diff / (1000 * 60 * 60 * 24));
+    return Math.max(0, Math.floor(diff / (1000 * 60 * 60 * 24)));
   }
 
   private isTaskDelayed(task: Task): boolean {
@@ -549,7 +556,7 @@ export class InternTrackingService {
         return ageMs > 2 * 24 * 60 * 60 * 1000;
       }).length;
 
-      const noUpdateDays = this.getNoUpdateDays(lastActivity);
+      const noUpdateDays = this.getNoUpdateDays(lastActivity, member.joined_at ?? null);
 
       const updateCount = updates.length;
       const statusChangeCount = statusChanges.length;

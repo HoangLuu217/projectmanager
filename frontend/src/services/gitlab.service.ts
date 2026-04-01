@@ -41,6 +41,18 @@ export type GitlabPipeline = {
   ran_at: string;
 };
 
+export type GitlabChangedFile = {
+  old_path: string;
+  new_path: string;
+  a_mode?: string | null;
+  b_mode?: string | null;
+  new_file?: boolean;
+  renamed_file?: boolean;
+  deleted_file?: boolean;
+  diff?: string;
+  too_large?: boolean;
+};
+
 export type VulnerabilityStatus = 'OPEN' | 'IN_PROGRESS' | 'FIXED' | 'VERIFIED';
 export type VulnerabilitySeverity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
 
@@ -132,6 +144,26 @@ class GitlabService {
 
   async getPipelines(projectId: number): Promise<GitlabPipeline[]> {
     const response = await api.get<GitlabPipeline[]>(`/gitlab/${projectId}/pipelines`);
+    return response.data;
+  }
+
+  async getChangedFiles(projectId: number, options: { mrIid?: string; commitSha?: string }): Promise<GitlabChangedFile[]> {
+    const params = new URLSearchParams();
+
+    if (options.mrIid) {
+      params.set('mr_iid', options.mrIid);
+    }
+
+    if (options.commitSha) {
+      params.set('commit_sha', options.commitSha);
+    }
+
+    const query = params.toString();
+    const endpoint = query
+      ? `/gitlab/${projectId}/changed-files?${query}`
+      : `/gitlab/${projectId}/changed-files`;
+
+    const response = await api.get<GitlabChangedFile[]>(endpoint);
     return response.data;
   }
 

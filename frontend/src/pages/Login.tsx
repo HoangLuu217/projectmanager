@@ -373,7 +373,7 @@ export const Login = () => {
                 required
               />
               <div className="captcha-box">
-                <div ref={captchaRef} />
+                {siteKey ? <div ref={captchaRef} /> : <div className="helper-text">Thiếu cấu hình VITE_TURNSTILE_SITE_KEY nên Cloudflare Turnstile chưa hiển thị.</div>}
               </div>
               {error ? <div className="error-text">{error}</div> : null}
               {info ? <div className="helper-text">{info}</div> : null}
@@ -424,7 +424,7 @@ export const Login = () => {
               {info ? <div className="helper-text">{info}</div> : null}
               {secondsLeft <= 0 ? (
                 <div className="captcha-box">
-                  <div ref={captchaRef} />
+                  {siteKey ? <div ref={captchaRef} /> : <div className="helper-text">Thiếu cấu hình VITE_TURNSTILE_SITE_KEY nên Cloudflare Turnstile chưa hiển thị.</div>}
                 </div>
               ) : null}
               <div className="otp-actions">
