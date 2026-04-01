@@ -21,7 +21,7 @@ export const TeamListPage = () => {
   const [createNotice, setCreateNotice] = useState<string | null>(null);
   const [createToastMessage, setCreateToastMessage] = useState<string | null>(null);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [isProjectOwner, setIsProjectOwner] = useState(false);
+  const [canManageTeam, setCanManageTeam] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -84,13 +84,13 @@ export const TeamListPage = () => {
         projectService.getProjectMembers(parsedProjectId),
       ]);
 
-      const owner = projectMembers.some(
+      const manager = projectMembers.some(
         (projectMember) =>
           projectMember.userId === currentUser.id &&
-          String(projectMember.role || '').toLowerCase() === 'owner',
+          ['owner', 'mentor'].includes(String(projectMember.role || '').toLowerCase()),
       );
 
-      setIsProjectOwner(owner);
+      setCanManageTeam(manager);
       setTeams(teamList);
     } catch (err) {
       console.error('Failed to load team list:', err);
@@ -112,8 +112,8 @@ export const TeamListPage = () => {
       return 'Tên team là bắt buộc.';
     }
 
-    if (normalized.includes('only project owner can create teams')) {
-      return 'Chỉ owner của project mới được tạo team.';
+    if (normalized.includes('only project owner or mentor can create teams')) {
+      return 'Chỉ owner hoặc mentor của project mới được tạo team.';
     }
 
     return message;
@@ -121,8 +121,8 @@ export const TeamListPage = () => {
 
   const handleCreateTeam = async () => {
     try {
-      if (!isProjectOwner) {
-        setCreateNotice('Chỉ owner của project mới được tạo team.');
+      if (!canManageTeam) {
+        setCreateNotice('Chỉ owner hoặc mentor của project mới được tạo team.');
         return;
       }
 
@@ -180,7 +180,7 @@ export const TeamListPage = () => {
             <p>Project #{parsedProjectId} has {teams.length} team(s).</p>
           </div>
 
-          {isProjectOwner ? (
+          {canManageTeam ? (
             <div className="team-list-toolbar">
               <button
                 type="button"
@@ -223,7 +223,7 @@ export const TeamListPage = () => {
         )}
       </section>
 
-      {isCreateModalOpen && isProjectOwner && (
+      {isCreateModalOpen && canManageTeam && (
         <div className="modal-overlay" onClick={() => setIsCreateModalOpen(false)}>
           <div className="notification-modal create-project-modal" onClick={(event) => event.stopPropagation()}>
             <div className="notification-modal__header">

@@ -18,7 +18,7 @@ export class TeamService {
   private teamMemberRepository = AppDataSource.getRepository(TeamMember);
   private projectMemberRepository = AppDataSource.getRepository(ProjectMember);
 
-  private async ensureProjectOwner(projectId: number, actorUserId: number, message: string): Promise<void> {
+  private async ensureProjectManager(projectId: number, actorUserId: number, message: string): Promise<void> {
     const actorMembership = await this.projectMemberRepository.findOne({
       where: {
         projectId,
@@ -26,12 +26,16 @@ export class TeamService {
       },
     });
 
-    if (!actorMembership || actorMembership.role !== ProjectRole.OWNER) {
+    const canManage =
+      actorMembership &&
+      (actorMembership.role === ProjectRole.OWNER || actorMembership.role === ProjectRole.MENTOR);
+
+    if (!canManage) {
       throw new Error(message);
     }
   }
 
-  private async isProjectOwner(projectId: number, actorUserId: number): Promise<boolean> {
+  private async isProjectManager(projectId: number, actorUserId: number): Promise<boolean> {
     const actorMembership = await this.projectMemberRepository.findOne({
       where: {
         projectId,
@@ -39,13 +43,16 @@ export class TeamService {
       },
     });
 
-    return Boolean(actorMembership && actorMembership.role === ProjectRole.OWNER);
+    return Boolean(
+      actorMembership &&
+      (actorMembership.role === ProjectRole.OWNER || actorMembership.role === ProjectRole.MENTOR),
+    );
   }
 
   // ==================== TEAMS ====================
   
   async createTeam(projectId: number, data: CreateTeamDto, actorUserId: number): Promise<Team> {
-    await this.ensureProjectOwner(projectId, actorUserId, 'Only project owner can create teams');
+    await this.ensureProjectManager(projectId, actorUserId, 'Only project owner or mentor can create teams');
 
     const team = this.teamRepository.create({
       project_id: projectId,
@@ -99,7 +106,7 @@ export class TeamService {
   }
 
   async deleteTeam(teamId: number, projectId: number, actorUserId: number): Promise<void> {
-    await this.ensureProjectOwner(projectId, actorUserId, 'Only project owner can delete teams');
+    await this.ensureProjectManager(projectId, actorUserId, 'Only project owner or mentor can delete teams');
 
     const team = await this.teamRepository.findOne({ where: { id: teamId } });
     if (!team) {
@@ -130,9 +137,9 @@ export class TeamService {
   }
 
   async getTeamsByProject(projectId: number, requesterUserId: number): Promise<Team[]> {
-    const owner = await this.isProjectOwner(projectId, requesterUserId);
+    const canManage = await this.isProjectManager(projectId, requesterUserId);
 
-    if (owner) {
+    if (canManage) {
       return await this.teamRepository.find({
         where: { project_id: projectId },
         order: { created_at: 'DESC' },
@@ -173,7 +180,7 @@ export class TeamService {
       throw new Error('Team does not belong to this project');
     }
 
-    // 3. Kiểm tra người thao tác phải là owner của project
+    // 3. Kiểm tra người thao tác phải là owner/mentor của project
     const actorMembership = await this.projectMemberRepository.findOne({
       where: {
         projectId,
@@ -181,8 +188,12 @@ export class TeamService {
       },
     });
 
-    if (!actorMembership || actorMembership.role !== ProjectRole.OWNER) {
-      throw new Error('Only project owner can add team members');
+    const canManage =
+      actorMembership &&
+      (actorMembership.role === ProjectRole.OWNER || actorMembership.role === ProjectRole.MENTOR);
+
+    if (!canManage) {
+      throw new Error('Only project owner or mentor can add team members');
     }
 
     // 4. Kiểm tra user có thuộc project không
@@ -272,7 +283,7 @@ export class TeamService {
       throw new Error('Team does not belong to this project');
     }
 
-    // 3. Kiểm tra người thao tác phải là owner của project
+    // 3. Kiểm tra người thao tác phải là owner/mentor của project
     const actorMembership = await this.projectMemberRepository.findOne({
       where: {
         projectId,
@@ -280,8 +291,12 @@ export class TeamService {
       },
     });
 
-    if (!actorMembership || actorMembership.role !== ProjectRole.OWNER) {
-      throw new Error('Only project owner can remove team members');
+    const canManage =
+      actorMembership &&
+      (actorMembership.role === ProjectRole.OWNER || actorMembership.role === ProjectRole.MENTOR);
+
+    if (!canManage) {
+      throw new Error('Only project owner or mentor can remove team members');
     }
 
     // 4. Tìm team member active
@@ -339,10 +354,10 @@ export class TeamService {
       throw new Error('Team does not belong to this project');
     }
 
-    const owner = await this.isProjectOwner(projectId, requesterUserId);
+    const canManage = await this.isProjectManager(projectId, requesterUserId);
 
-    // 3. Owner xem được tất cả, còn lại phải là active member trong team
-    if (!owner) {
+    // 3. Owner/Mentor xem được tất cả, còn lại phải là active member trong team
+    if (!canManage) {
       const requesterMembership = await this.teamMemberRepository.findOne({
         where: {
           team_id: teamId,

@@ -16,7 +16,7 @@ import {
   subscribeTeamRealtime,
 } from '../services/team-realtime-socket.service';
 
-type TeamDetailTab = 'members' | 'permissions' | 'intern-tracking';
+type TeamDetailTab = 'members' | 'intern-tracking';
 
 export const TeamDetailPage = () => {
   const { projectId, teamId } = useParams();
@@ -49,14 +49,15 @@ export const TeamDetailPage = () => {
   const [error, setError] = useState<string | null>(null);
   const loadRequestSeqRef = useRef(0);
 
-  const isProjectOwner = useMemo(() => {
+  const canManageTeam = useMemo(() => {
     if (!user) {
       return false;
     }
 
     return projectMembers.some(
       (projectMember) =>
-        projectMember.userId === user.id && String(projectMember.role || '').toLowerCase() === 'owner',
+        projectMember.userId === user.id &&
+        ['owner', 'mentor'].includes(String(projectMember.role || '').toLowerCase()),
     );
   }, [projectMembers, user]);
 
@@ -119,7 +120,7 @@ export const TeamDetailPage = () => {
         teamService.getTeamMembers(parsedProjectId, parsedTeamId).then((data) => setMembers(data)),
       ];
 
-      if (isProjectOwner) {
+      if (canManageTeam) {
         tasks.push(
           teamService
             .getTeamInternPerformance(parsedTeamId, internQuery)
@@ -138,9 +139,9 @@ export const TeamDetailPage = () => {
       off();
       disconnectTeamRealtimeSocket();
     };
-  }, [accessToken, isProjectOwner, parsedProjectId, parsedTeamId, fromDate, toDate, trendBy]);
+  }, [accessToken, canManageTeam, parsedProjectId, parsedTeamId, fromDate, toDate, trendBy]);
 
-  const loadInternTracking = async (canView = isProjectOwner) => {
+  const loadInternTracking = async (canView = canManageTeam) => {
     if (Number.isNaN(parsedTeamId) || !canView) {
       setInternPerformance(null);
       setInternError(null);
@@ -191,17 +192,17 @@ export const TeamDetailPage = () => {
         return;
       }
 
-      const requesterIsOwner = membersOfProject.some(
+      const requesterCanManage = membersOfProject.some(
         (projectMember) =>
           projectMember.userId === currentUser.id &&
-          String(projectMember.role || '').toLowerCase() === 'owner',
+          ['owner', 'mentor'].includes(String(projectMember.role || '').toLowerCase()),
       );
 
       setUser(currentUser);
       setTeam(teams.find((item) => item.id === parsedTeamId) ?? null);
       setMembers(teamMembers);
       setProjectMembers(membersOfProject);
-      await loadInternTracking(requesterIsOwner);
+      await loadInternTracking(requesterCanManage);
 
       if (requestSeq !== loadRequestSeqRef.current) {
         return;
@@ -228,8 +229,8 @@ export const TeamDetailPage = () => {
       return fallback;
     }
 
-    if (normalized.includes('only project owner')) {
-      return 'Chỉ owner của project mới được thực hiện thao tác này.';
+    if (normalized.includes('only project owner or mentor')) {
+      return 'Chỉ owner hoặc mentor của project mới được thực hiện thao tác này.';
     }
 
     if (normalized.includes('must be a project member')) {
@@ -297,8 +298,8 @@ export const TeamDetailPage = () => {
   }, [memberSearchQuery, members, projectMembers]);
 
   const handleRemoveMember = async (userId: number) => {
-    if (!isProjectOwner) {
-      setAddMemberNotice('Chỉ owner của project mới được xóa thành viên khỏi team.');
+    if (!canManageTeam) {
+      setAddMemberNotice('Chỉ owner hoặc mentor của project mới được xóa thành viên khỏi team.');
       return;
     }
 
@@ -335,8 +336,8 @@ export const TeamDetailPage = () => {
 
   const handleAddMember = async (targetUserId?: number) => {
     try {
-      if (!isProjectOwner) {
-        setAddMemberNotice('Chỉ owner của project mới được thêm thành viên vào team.');
+      if (!canManageTeam) {
+        setAddMemberNotice('Chỉ owner hoặc mentor của project mới được thêm thành viên vào team.');
         return;
       }
 
@@ -395,8 +396,8 @@ export const TeamDetailPage = () => {
 
   const handleDeleteTeam = async () => {
     try {
-      if (!isProjectOwner) {
-        setAddMemberNotice('Chỉ owner của project mới được xóa team.');
+      if (!canManageTeam) {
+        setAddMemberNotice('Chỉ owner hoặc mentor của project mới được xóa team.');
         return;
       }
 
@@ -417,25 +418,18 @@ export const TeamDetailPage = () => {
     }
   };
 
-  const permissionRows = useMemo(() => {
-    const memberIdSet = new Set(members.map((member) => member.user_id));
+  const memberRoleByUserId = useMemo(() => {
+    const map = new Map<number, string>();
     const currentProjectId = team?.project_id ?? parsedProjectId;
 
-    return projectMembers
-      .filter(
-        (projectMember) =>
-          projectMember.projectId === currentProjectId &&
-          memberIdSet.has(projectMember.userId),
-      )
-      .map((projectMember) => {
-        const role = String(projectMember.role || '').toLowerCase();
-        return {
-          user_id: projectMember.userId,
-          role,
-        };
-      })
-      .sort((a, b) => a.user_id - b.user_id);
-  }, [members, parsedProjectId, projectMembers, team?.project_id]);
+    projectMembers.forEach((projectMember) => {
+      if (projectMember.projectId === currentProjectId) {
+        map.set(projectMember.userId, String(projectMember.role || '').toLowerCase());
+      }
+    });
+
+    return map;
+  }, [parsedProjectId, projectMembers, team?.project_id]);
 
   const timelineRows = useMemo(() => {
     if (!internPerformance) {
@@ -477,10 +471,10 @@ export const TeamDetailPage = () => {
   };
 
   useEffect(() => {
-    if (!isProjectOwner && activeTab === 'intern-tracking') {
+    if (!canManageTeam && activeTab === 'intern-tracking') {
       setActiveTab('members');
     }
-  }, [activeTab, isProjectOwner]);
+  }, [activeTab, canManageTeam]);
 
   if (loading) {
     return (
@@ -515,7 +509,7 @@ export const TeamDetailPage = () => {
           <Link className="btn btn-secondary" to={`/projects/${parsedProjectId}/teams`}>
             Back to Team List
           </Link>
-          {isProjectOwner && (
+          {canManageTeam && (
             <button
               type="button"
               className="btn btn-secondary"
@@ -535,14 +529,7 @@ export const TeamDetailPage = () => {
           >
             Members
           </button>
-          <button
-            type="button"
-            className={`team-tab ${activeTab === 'permissions' ? 'active' : ''}`}
-            onClick={() => setActiveTab('permissions')}
-          >
-            Permissions
-          </button>
-          {isProjectOwner && (
+          {canManageTeam && (
             <button
               type="button"
               className={`team-tab ${activeTab === 'intern-tracking' ? 'active' : ''}`}
@@ -555,7 +542,7 @@ export const TeamDetailPage = () => {
 
         {activeTab === 'members' && (
           <div className="panel-card">
-            {isProjectOwner ? (
+            {canManageTeam ? (
               <div className="project-actions" style={{ marginBottom: '12px' }}>
                 <button
                   type="button"
@@ -581,17 +568,24 @@ export const TeamDetailPage = () => {
                     <th>Name</th>
                     <th>Status</th>
                     <th>Joined At</th>
-                    {isProjectOwner ? <th>Action</th> : null}
+                    {canManageTeam ? <th>Action</th> : null}
                   </tr>
                 </thead>
                 <tbody>
                   {members.map((member) => (
                     <tr key={member.id}>
                       <td>{member.user_id}</td>
-                      <td>{member.user?.full_name || member.user?.email || `User #${member.user_id}`}</td>
+                      <td>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                          <span>{member.user?.full_name || member.user?.email || `User #${member.user_id}`}</span>
+                          {memberRoleByUserId.get(member.user_id) ? (
+                            <span className="role-pill">{memberRoleByUserId.get(member.user_id)}</span>
+                          ) : null}
+                        </div>
+                      </td>
                       <td>{member.status}</td>
                       <td>{new Date(member.joined_at).toLocaleString()}</td>
-                      {isProjectOwner ? (
+                      {canManageTeam ? (
                         <td>
                           <button
                             type="button"
@@ -610,31 +604,6 @@ export const TeamDetailPage = () => {
                           </button>
                         </td>
                       ) : null}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-        )}
-
-        {activeTab === 'permissions' && (
-          <div className="panel-card">
-            {permissionRows.length === 0 ? (
-              <p className="muted">No permissions mapped to current team members.</p>
-            ) : (
-              <table className="simple-table">
-                <thead>
-                  <tr>
-                    <th>User ID</th>
-                    <th>Role</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {permissionRows.map((row) => (
-                      <tr key={row.user_id}>
-                      <td>{row.user_id}</td>
-                      <td>{row.role}</td>
                     </tr>
                   ))}
                 </tbody>
