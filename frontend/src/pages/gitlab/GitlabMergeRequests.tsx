@@ -1,5 +1,5 @@
 ﻿import { useMemo, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { useGitlabContext } from './GitlabContext.ts';
 import '../../styles/gitlab/GitlabMergeRequests.css';
 
@@ -81,7 +81,9 @@ export default function GitlabMergeRequests() {
             <div key={mr.id} className="gl-mr-item">
               <div className="gl-mr-item-content">
                 <div className="gl-mr-title-row">
-                  <a href="#" className="gl-mr-title">{mr.title}</a>
+                  <Link to={`/projects/${projectId}/gitlab/merge-requests/${mr.id}/changes`} className="gl-mr-title">
+                    {mr.title}
+                  </Link>
                 </div>
                 <div className="gl-mr-meta-row">
                   <span className="gl-mr-id">!{mr.id}</span>

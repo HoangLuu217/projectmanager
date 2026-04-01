@@ -20,7 +20,11 @@ export const Sidebar = () => {
   useEffect(() => {
     setGitlabPinned(isGitlabRoute);
     setGitlabHover(false);
-    setManagePinned(location.pathname.endsWith('/members'));
+    setManagePinned(
+      location.pathname.endsWith('/members') ||
+      location.pathname.includes('/teams') ||
+      location.pathname.endsWith('/activity'),
+    );
     setManageHover(false);
     setSettingsPinned(false);
     setSettingsHover(false);
@@ -42,9 +46,6 @@ export const Sidebar = () => {
             <p className="sidebar-section-title">Project Workspace</p>
             <NavLink to={`/projects/${projectId}`} className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
               Overview
-            </NavLink>
-            <NavLink to={`/projects/${projectId}/teams`} className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
-              Teams
             </NavLink>
             <div
               className={`sidebar-settings-shell${gitlabExpanded ? ' is-open' : ''}`}
@@ -127,6 +128,14 @@ export const Sidebar = () => {
                   onClick={() => setManagePinned(true)}
                 >
                   Members
+                </NavLink>
+                <NavLink
+                  to={`/projects/${projectId}/teams`}
+                  className={({ isActive }) => `sidebar-sub-link${isActive ? ' active' : ''}`}
+                  role="menuitem"
+                  onClick={() => setManagePinned(true)}
+                >
+                  Teams
                 </NavLink>
                 <NavLink
                   to={`/projects/${projectId}/activity`}
