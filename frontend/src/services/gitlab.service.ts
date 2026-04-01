@@ -52,6 +52,7 @@ export type GitlabCommitDetail = {
 export type GitlabMergeRequest = {
   id: number;
   gitlab_config_id: number;
+  gitlab_mr_iid: number | null;
   title: string;
   status: 'OPEN' | 'MERGED' | 'CLOSED';
   author_id: number | null;

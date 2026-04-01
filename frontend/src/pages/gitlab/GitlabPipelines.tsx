@@ -67,8 +67,6 @@ export default function GitlabPipelines() {
 
   return (
     <div className="gl-pipeline-container">
-      <div className="gl-page-path">Project Hub / Projects / [ID: {projectId}] / Gitlab / Pipelines</div>
-
       <div className="gl-pipeline-tabs">
         <button
           type="button"

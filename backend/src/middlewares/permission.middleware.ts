@@ -6,6 +6,59 @@ import { ProjectMemberPermission, ProjectPermission } from "../models/project-me
 import { Sprint } from "../models/sprint.model";
 import { Task } from "../models/task.model";
 
+function getDefaultPermissionsForRole(role: ProjectRole): ProjectPermission[] {
+  switch (role) {
+    case ProjectRole.OWNER:
+      return [
+        ProjectPermission.VIEW_PROJECT,
+        ProjectPermission.VIEW_MEMBERS,
+        ProjectPermission.MANAGE_PERMISSIONS,
+        ProjectPermission.VIEW_TASK,
+        ProjectPermission.CREATE_TASK,
+        ProjectPermission.UPDATE_TASK,
+        ProjectPermission.DELETE_TASK,
+        ProjectPermission.CREATE_SPRINT,
+        ProjectPermission.UPDATE_SPRINT,
+        ProjectPermission.DELETE_SPRINT,
+        ProjectPermission.REVIEW_MR,
+        ProjectPermission.MERGE_MR,
+        ProjectPermission.VIEW_QUALITY_SCORE,
+        ProjectPermission.VIEW_SECURITY,
+        ProjectPermission.DELETE_PROJECT,
+      ];
+    case ProjectRole.MENTOR:
+      return [
+        ProjectPermission.VIEW_PROJECT,
+        ProjectPermission.VIEW_MEMBERS,
+        ProjectPermission.CREATE_TASK,
+        ProjectPermission.UPDATE_TASK,
+        ProjectPermission.DELETE_TASK,
+        ProjectPermission.VIEW_TASK,
+        ProjectPermission.REVIEW_MR,
+        ProjectPermission.MERGE_MR,
+        ProjectPermission.VIEW_QUALITY_SCORE,
+        ProjectPermission.VIEW_SECURITY,
+      ];
+    case ProjectRole.DEVELOPER:
+      return [
+        ProjectPermission.VIEW_PROJECT,
+        ProjectPermission.VIEW_MEMBERS,
+        ProjectPermission.VIEW_TASK,
+        ProjectPermission.UPDATE_TASK,
+        ProjectPermission.VIEW_QUALITY_SCORE,
+        ProjectPermission.VIEW_SECURITY,
+      ];
+    case ProjectRole.VIEWER:
+      return [
+        ProjectPermission.VIEW_PROJECT,
+        ProjectPermission.VIEW_TASK,
+        ProjectPermission.VIEW_QUALITY_SCORE,
+      ];
+    default:
+      return [ProjectPermission.VIEW_PROJECT];
+  }
+}
+
 async function resolveProjectId(req: Request): Promise<number | null> {
   const bodyProjectId = req.body?.project_id || req.body?.projectId || req.body?.project_id;
   const paramProjectId = req.params?.projectId || req.params?.project_id;
@@ -81,11 +134,29 @@ export const requireProjectPermission =
         return next();
       }
 
-      const hasPermission = await permissionRepo.findOne({
-        where: { project_member_id: member.id, permission },
+      // Tự động backfill quyền mặc định theo role cho member cũ.
+      const currentPermissions = await permissionRepo.find({
+        where: { project_member_id: member.id },
       });
+      const currentSet = new Set(currentPermissions.map((p) => p.permission));
+      const defaultPermissions = getDefaultPermissionsForRole(member.role);
+      const missingDefaults = defaultPermissions.filter((p) => !currentSet.has(p));
 
-      if (!hasPermission) {
+      if (missingDefaults.length > 0) {
+        await permissionRepo.save(
+          missingDefaults.map((permission) =>
+            permissionRepo.create({
+              project_member_id: member.id,
+              permission,
+            }),
+          ),
+        );
+        for (const permissionName of missingDefaults) {
+          currentSet.add(permissionName);
+        }
+      }
+
+      if (!currentSet.has(permission)) {
         return res.status(403).json({ message: "Forbidden" });
       }
 

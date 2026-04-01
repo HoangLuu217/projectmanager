@@ -470,6 +470,7 @@ export class ProjectService {
           ProjectPermission.VIEW_TASK,
           ProjectPermission.UPDATE_TASK,              
           ProjectPermission.VIEW_QUALITY_SCORE,
+          ProjectPermission.VIEW_SECURITY,
         ];
       case ProjectRole.VIEWER:
         return [
