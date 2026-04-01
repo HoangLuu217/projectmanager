@@ -24,3 +24,7 @@ npm run dev        # http://localhost:5000
 # Terminal 2 - Frontend
 cd frontend
 npm run dev        # http://localhost:3000
+tạo thêm merge-request test 
+thêm tiếp để test MR
+test lại lần nữa cho chính xác 
+product 
