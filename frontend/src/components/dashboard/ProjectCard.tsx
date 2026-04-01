@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import type { Project, ProjectMember } from '../../services/project.service';
 import type { ProjectRole } from '../../types/project';
 
@@ -14,8 +13,6 @@ type ProjectCardProps = {
   ownerLabel: string;
   membersCount: number;
   membership?: ProjectMember | null;
-  onRequestJoin?: (projectId: number, role: ProjectRole) => void;
-  isJoinPending?: boolean;
 };
 
 export const ProjectCard = ({
@@ -23,11 +20,7 @@ export const ProjectCard = ({
   ownerLabel,
   membersCount,
   membership,
-  onRequestJoin,
-  isJoinPending,
 }: ProjectCardProps) => {
-  const [selectedRole, setSelectedRole] = useState<ProjectRole>('developer');
-
   return (
     <article className="project-card">
       <div className="project-card__header">
@@ -42,29 +35,7 @@ export const ProjectCard = ({
 
       <div className="project-actions">
         <button type="button" className="btn btn-secondary">View Project</button>
-        {membership ? (
-          <button type="button" className="btn btn-primary">Open Project</button>
-        ) : (
-          <>
-            <select
-              className="role-select"
-              value={selectedRole}
-              onChange={(event) => setSelectedRole(event.target.value as ProjectRole)}
-            >
-              <option value="mentor">Mentor</option>
-              <option value="developer">Developer</option>
-              <option value="viewer">Viewer</option>
-            </select>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => onRequestJoin?.(project.id, selectedRole)}
-              disabled={isJoinPending}
-            >
-              {isJoinPending ? 'Request Pending' : 'Request to Join'}
-            </button>
-          </>
-        )}
+        <button type="button" className="btn btn-primary">{membership ? 'Open Project' : 'Open Details'}</button>
       </div>
     </article>
   );

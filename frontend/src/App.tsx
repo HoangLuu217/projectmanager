@@ -18,6 +18,8 @@ import TaskPage from './pages/TasksPage';
 import SprintPage from './pages/SprintPage';
 import GitlabPage from './pages/GitlabPage';
 import GitlabIssuePage from './pages/GitlabIssuePage';
+import { InviteAcceptancePage } from './pages/InviteAcceptancePage';
+import { ProjectJoinByLinkPage } from './pages/ProjectJoinByLinkPage';
 
 function App() {
   return (
@@ -26,6 +28,14 @@ function App() {
       <Route path="/login" element={<Login />} />
       <Route path="/auth/callback" element={<AuthCallback />} />
       <Route path="/oauth-callback" element={<OAuthCallback />} />
+      <Route
+        path="/invite/:token"
+        element={<InviteAcceptancePage />}
+      />
+      <Route
+        path="/join/:token"
+        element={<ProjectJoinByLinkPage />}
+      />
       <Route
         element={
           <ProtectedRoute>
