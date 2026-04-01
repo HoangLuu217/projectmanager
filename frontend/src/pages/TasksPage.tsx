@@ -151,23 +151,23 @@ export default function TaskPage() {
     const fetchData = async () => {
       try {
         setLoading(true);
-        const sprintRes = await sprintService.getById(sprintId);
-        setSprint(sprintRes.data);
+        const sprintRes = await sprintService.getById(sprintId) as any;
+        setSprint(sprintRes?.data);
         const projId = sprintRes.data.project_id;
         setProjectIdFromSprint(projId);
 
         // Load tasks
-        const tasksRes = await taskService.getBySprint(sprintId);
+        const tasksRes = await taskService.getBySprint(sprintId) as any;
         // Handle both array and { data: [...] } response formats
-        const taskArray = Array.isArray(tasksRes) ? tasksRes : Array.isArray(tasksRes.data) ? tasksRes.data : [];
+        const taskArray = Array.isArray(tasksRes) ? tasksRes : Array.isArray(tasksRes?.data) ? tasksRes.data : [];
         setTasks(taskArray);
 
         // Load comments
         const commentsMap = new Map<number, Comment[]>();
         for (const task of taskArray) {
           try {
-            const commentsRes = await commentService.getByTask(task.id);
-            commentsMap.set(task.id, commentsRes.data || []);
+            const commentsRes = await commentService.getByTask(task.id) as any;
+            commentsMap.set(task.id, commentsRes?.data || []);
           } catch (err) {
             console.error(`Failed to load comments for task ${task.id}:`, err);
           }
@@ -198,8 +198,8 @@ export default function TaskPage() {
 
         // Load GitLab issues for this project
         try {
-          const issuesRes = await gitlabService.getIssues(projectId);
-          setIssues(Array.isArray(issuesRes) ? issuesRes : issuesRes.data || []);
+          const issuesRes = await gitlabService.getIssues(projectId) as any;
+          setIssues(Array.isArray(issuesRes) ? issuesRes : issuesRes?.data || []);
         } catch (err) {
           console.error('Failed to load GitLab issues:', err);
         }
@@ -276,8 +276,8 @@ export default function TaskPage() {
         due_date: editingTask.due_date || null,
       });
 
-      const res = await taskService.getBySprint(sprintId);
-      const taskArray = Array.isArray(res) ? res : Array.isArray(res.data) ? res.data : [];
+      const res = await taskService.getBySprint(sprintId) as any;
+      const taskArray = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];
       setTasks(taskArray);
       setEditingTask(null);
       setSelectedTask(null);
@@ -291,8 +291,8 @@ export default function TaskPage() {
     showConfirm('Delete this task?', async () => {
       try {
         await taskService.delete(id);
-        const res = await taskService.getBySprint(sprintId);
-        const taskArray = Array.isArray(res) ? res : Array.isArray(res.data) ? res.data : [];
+        const res = await taskService.getBySprint(sprintId) as any;
+        const taskArray = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];
         setTasks(taskArray);
         setSelectedTask(null);
         showToast('Task deleted', 'success');
@@ -307,8 +307,8 @@ export default function TaskPage() {
   const handleChangeTaskStatus = async (taskId: number, newStatus: string) => {
     try {
       await taskService.changeStatus(taskId, newStatus);
-      const res = await taskService.getBySprint(sprintId);
-      const taskArray = Array.isArray(res) ? res : Array.isArray(res.data) ? res.data : [];
+      const res = await taskService.getBySprint(sprintId) as any;
+      const taskArray = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];
       setTasks(taskArray);
       showToast('Status updated', 'success');
     } catch (err) {
@@ -332,8 +332,8 @@ export default function TaskPage() {
         assigned_to: userId,
       });
 
-      const res = await taskService.getBySprint(sprintId);
-      const taskArray = Array.isArray(res) ? res : Array.isArray(res.data) ? res.data : [];
+      const res = await taskService.getBySprint(sprintId) as any;
+      const taskArray = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];
       setTasks(taskArray);
       setSelectedTask(taskArray.find((t: Task) => t.id === selectedTask.id) || null);
       setShowAssignModal(false);
@@ -355,9 +355,9 @@ export default function TaskPage() {
         content,
       });
 
-      const commentsRes = await commentService.getByTask(taskId);
+      const commentsRes = await commentService.getByTask(taskId) as any;
       const newComments = new Map(comments);
-      newComments.set(taskId, commentsRes.data || []);
+      newComments.set(taskId, commentsRes?.data || []);
       setComments(newComments);
 
       if (selectedTask) {
@@ -407,9 +407,9 @@ export default function TaskPage() {
 
       const taskId = selectedTask?.id;
       if (taskId) {
-        const commentsRes = await commentService.getByTask(taskId);
+        const commentsRes = await commentService.getByTask(taskId) as any;
         const newComments = new Map(comments);
-        newComments.set(taskId, commentsRes.data || []);
+        newComments.set(taskId, commentsRes?.data || []);
         setComments(newComments);
       }
       
