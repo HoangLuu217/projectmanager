@@ -22,6 +22,7 @@ import GitlabCommits from './pages/gitlab/GitlabCommits';
 import GitlabMergeRequests from './pages/gitlab/GitlabMergeRequests';
 import GitlabPipelines from './pages/gitlab/GitlabPipelines';
 import GitlabSecurity from './pages/gitlab/GitlabSecurity';
+import GitlabIssuePage from './pages/GitlabIssuePage';
 import { InviteAcceptancePage } from './pages/InviteAcceptancePage';
 import { ProjectJoinByLinkPage } from './pages/ProjectJoinByLinkPage';
 
@@ -81,6 +82,7 @@ function App() {
           <Route path="pipelines" element={<GitlabPipelines />} />
           <Route path="security" element={<GitlabSecurity />} />
         </Route>
+        <Route path="/projects/:projectId/gitlab/issues" element={<GitlabIssuePage />} />
 
         <Route
           path="/projects/:projectId/members"

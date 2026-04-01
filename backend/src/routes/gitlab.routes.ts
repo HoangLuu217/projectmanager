@@ -57,6 +57,7 @@ router.post('/sync/:projectId/events', (req, res) => controller.syncProjectEvent
 router.post('/sync/:projectId/issues', (req, res) => controller.syncIssues(req, res));
 
 router.get('/:projectId/commits', (req, res) => controller.getCommits(req, res));
+router.get('/:projectId/commits/:sha', (req, res) => controller.getCommitDetails(req, res));
 router.get('/:projectId/merge-requests', (req, res) => controller.getMergeRequests(req, res));
 router.get('/:projectId/pipelines', (req, res) => controller.getPipelines(req, res));
 router.get('/:projectId/pipelines/:pipelineId/jobs', (req, res) => controller.getPipelineJobs(req, res));

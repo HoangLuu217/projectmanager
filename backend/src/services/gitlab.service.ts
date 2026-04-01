@@ -1335,6 +1335,81 @@ export async function getCommits(projectId: number) {
 	});
 }
 
+export async function getCommitDetails(projectId: number, sha: string) {
+	const config = await getConfig(projectId);
+	const headers = { 'PRIVATE-TOKEN': config.access_token };
+	const encodedSha = encodeURIComponent(sha);
+
+	const [{ data: commit }, { data: diff }] = await Promise.all([
+		axios.get(
+			`${gitlabApiBaseUrl}/projects/${config.repo_id}/repository/commits/${encodedSha}`,
+			{ headers },
+		),
+		axios.get(
+			`${gitlabApiBaseUrl}/projects/${config.repo_id}/repository/commits/${encodedSha}/diff`,
+			{ headers },
+		),
+	]);
+
+	let mergeRequests: any[] = [];
+	try {
+		const { data } = await axios.get(
+			`${gitlabApiBaseUrl}/projects/${config.repo_id}/repository/commits/${encodedSha}/merge_requests`,
+			{ headers },
+		);
+		mergeRequests = Array.isArray(data) ? data : [];
+	} catch {
+		mergeRequests = [];
+	}
+
+	let pipelines: any[] = [];
+	try {
+		const { data } = await axios.get(
+			`${gitlabApiBaseUrl}/projects/${config.repo_id}/pipelines`,
+			{ headers, params: { sha, per_page: 20 } },
+		);
+		pipelines = Array.isArray(data) ? data : [];
+	} catch {
+		pipelines = [];
+	}
+
+	return {
+		id: commit.id,
+		short_id: commit.short_id,
+		title: commit.title,
+		message: commit.message,
+		author_name: commit.author_name,
+		author_email: commit.author_email,
+		committed_date: commit.committed_date,
+		created_at: commit.created_at,
+		web_url: commit.web_url,
+		stats: commit.stats ?? null,
+		parent_ids: commit.parent_ids ?? [],
+		merge_requests: mergeRequests.map((mr: any) => ({
+			id: mr.id,
+			iid: mr.iid,
+			title: mr.title,
+			state: mr.state,
+			web_url: mr.web_url,
+		})),
+		pipelines: pipelines.map((pipeline: any) => ({
+			id: pipeline.id,
+			status: pipeline.status,
+			ref: pipeline.ref ?? null,
+			web_url: pipeline.web_url ?? null,
+			updated_at: pipeline.updated_at ?? null,
+		})),
+		diff: (Array.isArray(diff) ? diff : []).map((entry: any) => ({
+			old_path: entry.old_path,
+			new_path: entry.new_path,
+			new_file: Boolean(entry.new_file),
+			rename_file: Boolean(entry.renamed_file ?? entry.rename_file),
+			deleted_file: Boolean(entry.deleted_file),
+			diff: entry.diff ?? '',
+		})),
+	};
+}
+
 export async function getMergeRequests(projectId: number) {
 	const config = await getConfig(projectId);
 	return AppDataSource.getRepository(GitlabMergeRequest).find({

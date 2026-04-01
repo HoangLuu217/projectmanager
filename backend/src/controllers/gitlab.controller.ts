@@ -278,6 +278,22 @@ export class GitlabController {
     }
   }
 
+  // GET /api/gitlab/:projectId/commits/:sha
+  async getCommitDetails(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const sha = String(req.params.sha || '').trim();
+      if (!Number.isFinite(projectId) || !sha) {
+        return res.status(400).json({ message: 'projectId hoặc sha không hợp lệ' });
+      }
+      const data = await gitlabService.getCommitDetails(projectId, sha);
+      return res.status(200).json(data);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Lỗi lấy chi tiết commit';
+      return res.status(500).json({ message });
+    }
+  }
+
   // GET /api/gitlab/:projectId/merge-requests
   async getMergeRequests(req: Request, res: Response): Promise<Response> {
     try {
