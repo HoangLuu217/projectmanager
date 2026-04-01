@@ -466,6 +466,12 @@ export const TeamDetailPage = () => {
 
   function getAlertLevel(alert: string): 'high' | 'medium' | 'low' {
     const normalized = alert.toLowerCase();
+    const noUpdateMatch = normalized.match(/no update in\s+(\d+)\s+day\(s\)/);
+    const noUpdateDays = noUpdateMatch ? Number(noUpdateMatch[1]) : null;
+
+    if (noUpdateDays !== null && Number.isFinite(noUpdateDays) && noUpdateDays >= 14) {
+      return 'high';
+    }
 
     if (
       normalized.includes('overdue') ||
