@@ -260,18 +260,18 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
                 <p className="notification-title">Notifications</p>
                 <div className="notification-popover__actions">
                   <button type="button" className="btn-link" onClick={() => void handleMarkAllAsRead()}>
-                    Đọc tất cả
+                    Read all
                   </button>
                   <button type="button" className="btn-link danger" onClick={() => void handleDeleteAll()} disabled={items.length === 0}>
-                    Xóa tất cả
+                    Delete all
                   </button>
                 </div>
               </div>
 
               {loading ? (
-                <p className="notification-empty">Đang tải...</p>
+                <p className="notification-empty">Loading...</p>
               ) : items.length === 0 ? (
-                <p className="notification-empty">Chưa có thông báo.</p>
+                <p className="notification-empty">No notifications yet.</p>
               ) : (
                 <div className="notification-popover__list">
                   {items.map((item) => (

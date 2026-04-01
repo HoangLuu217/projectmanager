@@ -19,7 +19,9 @@ import SprintPage from './pages/SprintPage';
 import GitlabPage from './pages/GitlabPage';
 import GitlabOverview from './pages/gitlab/GitlabOverview';
 import GitlabCommits from './pages/gitlab/GitlabCommits';
+import GitlabCommitChanges from './pages/gitlab/GitlabCommitChanges';
 import GitlabMergeRequests from './pages/gitlab/GitlabMergeRequests';
+import GitlabFileChanges from './pages/gitlab/GitlabFileChanges';
 import GitlabPipelines from './pages/gitlab/GitlabPipelines';
 import GitlabSecurity from './pages/gitlab/GitlabSecurity';
 import GitlabIssuePage from './pages/GitlabIssuePage';
@@ -78,7 +80,9 @@ function App() {
           <Route index element={<Navigate to="overview" replace />} />
           <Route path="overview" element={<GitlabOverview />} />
           <Route path="commits" element={<GitlabCommits />} />
+          <Route path="commits/:commitSha/changes" element={<GitlabCommitChanges />} />
           <Route path="merge-requests" element={<GitlabMergeRequests />} />
+          <Route path="merge-requests/:mrId/changes" element={<GitlabFileChanges />} />
           <Route path="pipelines" element={<GitlabPipelines />} />
           <Route path="security" element={<GitlabSecurity />} />
         </Route>
