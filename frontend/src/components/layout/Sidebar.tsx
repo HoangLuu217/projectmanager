@@ -129,6 +129,14 @@ export const Sidebar = () => {
                   Members
                 </NavLink>
                 <NavLink
+                  to={`/projects/${projectId}/sprint`}
+                  className={({ isActive }) => `sidebar-sub-link${isActive ? ' active' : ''}`}
+                  role="menuitem"
+                  onClick={() => setManagePinned(true)}
+                >
+                  Sprint
+                </NavLink>
+                <NavLink
                   to={`/projects/${projectId}/activity`}
                   className={({ isActive }) => `sidebar-sub-link${isActive ? ' active' : ''}`}
                   role="menuitem"
