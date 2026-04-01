@@ -5,6 +5,7 @@ import { TaskComment } from "../models/task-comment.model";
 import { GitlabIssue } from "../models/gitlab-issue.model";
 import { ProjectMember } from "../models/project-member.model";
 import { ProjectMemberPermission, ProjectPermission } from "../models/project-member-permission.model";
+import { TeamMember, TeamMemberStatus } from "../models/team-member.model";
 import { CreateSprintDto, UpdateSprintDto } from "../dtos/sprint.dto";
 
 export class SprintService {
@@ -15,6 +16,7 @@ export class SprintService {
   private gitlabIssueRepo = AppDataSource.getRepository(GitlabIssue);
   private memberRepo = AppDataSource.getRepository(ProjectMember);
   private permissionRepo = AppDataSource.getRepository(ProjectMemberPermission);
+  private teamMemberRepo = AppDataSource.getRepository(TeamMember);
 
   async checkProjectMember(projectId: number, userId: number) {
 
@@ -41,11 +43,31 @@ export class SprintService {
       throw new Error("No permission");
   }
 
+  async checkTeamMember(teamId: number, userId: number) {
+    const teamMember = await this.teamMemberRepo.findOne({
+      where: { 
+        team_id: teamId, 
+        user_id: userId,
+        status: TeamMemberStatus.ACTIVE
+      }
+    });
+
+    if (!teamMember)
+      throw new Error("User is not an active member of this team");
+
+    return teamMember;
+  }
+
   async create(data: CreateSprintDto, userId: number) {
 
     const member = await this.checkProjectMember(data.project_id, userId);
 
     await this.checkPermission(member.id, ProjectPermission.CREATE_SPRINT);
+
+    // If team_id is provided, verify user is a member of that team
+    if (data.team_id) {
+      await this.checkTeamMember(data.team_id, userId);
+    }
 
     const sprint = this.sprintRepo.create({
       ...data,
@@ -59,8 +81,40 @@ export class SprintService {
 
     await this.checkProjectMember(projectId, userId);
 
-    return await this.sprintRepo.find({
+    const allSprints = await this.sprintRepo.find({
       where: { project_id: projectId },
+      order: { created_at: "DESC" }
+    });
+
+    // Filter sprints based on team membership
+    const accessibleSprints: Sprint[] = [];
+    
+    for (const sprint of allSprints) {
+      // If sprint has no team, user can access it (project-level sprint)
+      if (!sprint.team_id) {
+        accessibleSprints.push(sprint);
+        continue;
+      }
+
+      // If sprint has a team, check if user is a member of that team
+      try {
+        await this.checkTeamMember(sprint.team_id, userId);
+        accessibleSprints.push(sprint);
+      } catch (err) {
+        // User is not a member of this team, skip this sprint
+        continue;
+      }
+    }
+
+    return accessibleSprints;
+  }
+
+  async getByTeam(teamId: number, userId: number) {
+
+    await this.checkTeamMember(teamId, userId);
+
+    return await this.sprintRepo.find({
+      where: { team_id: teamId },
       order: { created_at: "DESC" }
     });
   }
@@ -75,6 +129,11 @@ export class SprintService {
     const member = await this.checkProjectMember(sprint.project_id, userId);
 
     await this.checkPermission(member.id, ProjectPermission.UPDATE_SPRINT);
+
+    // If sprint has a team, verify user is a member of that team
+    if (sprint.team_id) {
+      await this.checkTeamMember(sprint.team_id, userId);
+    }
 
     Object.assign(sprint, data);
 
@@ -92,6 +151,11 @@ export class SprintService {
 
     await this.checkPermission(member.id, ProjectPermission.UPDATE_SPRINT);
 
+    // If sprint has a team, verify user is a member of that team
+    if (sprint.team_id) {
+      await this.checkTeamMember(sprint.team_id, userId);
+    }
+
     sprint.status = SprintStatus.ACTIVE;
 
     return await this.sprintRepo.save(sprint);
@@ -107,6 +171,11 @@ export class SprintService {
     const member = await this.checkProjectMember(sprint.project_id, userId);
 
     await this.checkPermission(member.id, ProjectPermission.UPDATE_SPRINT);
+
+    // If sprint has a team, verify user is a member of that team
+    if (sprint.team_id) {
+      await this.checkTeamMember(sprint.team_id, userId);
+    }
 
     const doneTasks = await this.taskRepo.count({
       where: {
@@ -129,83 +198,94 @@ export class SprintService {
       doneTasks
     };
   }
+
   async getById(id: number, userId: number) {
 
-  const sprint = await this.sprintRepo.findOneBy({ id });
+    const sprint = await this.sprintRepo.findOneBy({ id });
 
-  if (!sprint)
-    throw new Error("Sprint not found");
+    if (!sprint)
+      throw new Error("Sprint not found");
 
-  await this.checkProjectMember(sprint.project_id, userId);
+    await this.checkProjectMember(sprint.project_id, userId);
 
-  return sprint;
-}
-
-async delete(id: number, userId: number) {
-
-  const sprint = await this.sprintRepo.findOneBy({ id });
-
-  if (!sprint)
-    throw new Error("Sprint not found");
-
-  const member = await this.checkProjectMember(sprint.project_id, userId);
-
-  await this.checkPermission(member.id, ProjectPermission.UPDATE_SPRINT);
-
-  try {
-    // Get all tasks for this sprint using sprint_id
-    const tasks = await this.taskRepo.find({
-      where: { sprint_id: id }
-    });
-
-    console.log(`Found ${tasks.length} tasks for sprint ${id}`);
-    const taskIds = tasks.map(t => t.id);
-
-    // 1. Delete task_comment records
-    if (taskIds.length > 0) {
-      console.log(`Deleting task_comments for tasks`);
-      const commentDeleteResult = await AppDataSource.createQueryBuilder()
-        .delete()
-        .from('task_comments')
-        .where('task_id IN (:...taskIds)', { taskIds })
-        .execute();
-      console.log(`Deleted ${commentDeleteResult.affected} task_comments`);
+    // If sprint has a team, verify user is a member of that team
+    if (sprint.team_id) {
+      await this.checkTeamMember(sprint.team_id, userId);
     }
 
-    // 2. Delete gitlab_issue references (set task_id to null)
-    if (taskIds.length > 0) {
-      console.log(`Clearing task_id from gitlab_issues`);
-      const issueUpdateResult = await AppDataSource.createQueryBuilder()
-        .update('gitlab_issues')
-        .set({ task_id: null })
-        .where('task_id IN (:...taskIds)', { taskIds })
-        .execute();
-      console.log(`Updated ${issueUpdateResult.affected} gitlab_issues`);
-    }
-
-    // 3. Delete task_history for all tasks in this sprint first
-    for (const task of tasks) {
-      console.log(`Deleting task_history for task ${task.id}`);
-      const result = await AppDataSource.createQueryBuilder()
-        .delete()
-        .from('task_history')
-        .where('task_id = :taskId', { taskId: task.id })
-        .execute();
-      console.log(`Deleted ${result.affected} task_history records for task ${task.id}`);
-    }
-
-    // 4. Delete all tasks associated with this sprint
-    console.log(`Deleting tasks for sprint ${id}`);
-    const taskDeleteResult = await this.taskRepo.delete({ sprint_id: id });
-    console.log(`Deleted ${taskDeleteResult.affected} tasks`);
-
-    // 5. Then delete the sprint
-    console.log(`Deleting sprint ${id}`);
-    await this.sprintRepo.delete(id);
-    console.log(`Sprint ${id} deleted successfully`);
-  } catch (err: any) {
-    console.error('Error in sprint delete:', err);
-    throw err;
+    return sprint;
   }
-}
+
+  async delete(id: number, userId: number) {
+
+    const sprint = await this.sprintRepo.findOneBy({ id });
+
+    if (!sprint)
+      throw new Error("Sprint not found");
+
+    const member = await this.checkProjectMember(sprint.project_id, userId);
+
+    await this.checkPermission(member.id, ProjectPermission.UPDATE_SPRINT);
+
+    // If sprint has a team, verify user is a member of that team
+    if (sprint.team_id) {
+      await this.checkTeamMember(sprint.team_id, userId);
+    }
+
+    try {
+      // Get all tasks for this sprint using sprint_id
+      const tasks = await this.taskRepo.find({
+        where: { sprint_id: id }
+      });
+
+      console.log(`Found ${tasks.length} tasks for sprint ${id}`);
+      const taskIds = tasks.map(t => t.id);
+
+      // 1. Delete task_comment records
+      if (taskIds.length > 0) {
+        console.log(`Deleting task_comments for tasks`);
+        const commentDeleteResult = await AppDataSource.createQueryBuilder()
+          .delete()
+          .from('task_comments')
+          .where('task_id IN (:...taskIds)', { taskIds })
+          .execute();
+        console.log(`Deleted ${commentDeleteResult.affected} task_comments`);
+      }
+
+      // 2. Delete gitlab_issue references (set task_id to null)
+      if (taskIds.length > 0) {
+        console.log(`Clearing task_id from gitlab_issues`);
+        const issueUpdateResult = await AppDataSource.createQueryBuilder()
+          .update('gitlab_issues')
+          .set({ task_id: null })
+          .where('task_id IN (:...taskIds)', { taskIds })
+          .execute();
+        console.log(`Updated ${issueUpdateResult.affected} gitlab_issues`);
+      }
+
+      // 3. Delete task_history for all tasks in this sprint first
+      for (const task of tasks) {
+        console.log(`Deleting task_history for task ${task.id}`);
+        const result = await AppDataSource.createQueryBuilder()
+          .delete()
+          .from('task_history')
+          .where('task_id = :taskId', { taskId: task.id })
+          .execute();
+        console.log(`Deleted ${result.affected} task_history records for task ${task.id}`);
+      }
+
+      // 4. Delete all tasks associated with this sprint
+      console.log(`Deleting tasks for sprint ${id}`);
+      const taskDeleteResult = await this.taskRepo.delete({ sprint_id: id });
+      console.log(`Deleted ${taskDeleteResult.affected} tasks`);
+
+      // 5. Then delete the sprint
+      console.log(`Deleting sprint ${id}`);
+      await this.sprintRepo.delete(id);
+      console.log(`Sprint ${id} deleted successfully`);
+    } catch (err: any) {
+      console.error('Error in sprint delete:', err);
+      throw err;
+    }
+  }
 }

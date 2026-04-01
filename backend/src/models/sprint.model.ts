@@ -10,6 +10,7 @@ import {
   JoinColumn,
 } from 'typeorm';
 import { Project } from './project.model';
+import { Team } from './team.model';
 
 export enum SprintStatus {
   PLANNING = 'PLANNING',
@@ -26,6 +27,9 @@ export class Sprint {
 
   @Column({ type: 'int' })
   project_id: number;
+
+  @Column({ type: 'int', nullable: true })
+  team_id: number | null;
 
   @Column({ type: 'varchar', length: 255 })
   name: string;
@@ -55,4 +59,8 @@ export class Sprint {
   @ManyToOne(() => Project)
   @JoinColumn({ name: 'project_id' })
   project: Project;
+
+  @ManyToOne(() => Team, { nullable: true, onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'team_id' })
+  team: Team | null;
 }
