@@ -9,13 +9,23 @@ export const Sidebar = () => {
   const [managePinned, setManagePinned] = useState(false);
   const [manageHover, setManageHover] = useState(false);
   const manageExpanded = managePinned || manageHover;
+  const [teamsPinned, setTeamsPinned] = useState(false);
+  const [teamsHover, setTeamsHover] = useState(false);
+  const teamsExpanded = teamsPinned || teamsHover;
   const [settingsPinned, setSettingsPinned] = useState(false);
   const [settingsHover, setSettingsHover] = useState(false);
   const settingsExpanded = settingsPinned || settingsHover;
 
   useEffect(() => {
-    setManagePinned(location.pathname.endsWith('/members'));
+    setManagePinned(location.pathname.endsWith('/members') || location.pathname.endsWith('/sprint'));
+    setTeamsPinned(location.pathname.includes('/teams'));
+    const onManageRoute =
+      location.pathname.includes('/members') ||
+      location.pathname.includes('/teams') ||
+      location.pathname.includes('/activity');
+    setManagePinned(onManageRoute);
     setManageHover(false);
+    setTeamsHover(false);
     setSettingsPinned(false);
     setSettingsHover(false);
   }, [location.pathname]);
@@ -37,9 +47,32 @@ export const Sidebar = () => {
             <NavLink to={`/projects/${projectId}`} className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
               Overview
             </NavLink>
-            <NavLink to={`/projects/${projectId}/teams`} className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
-              Teams
-            </NavLink>
+            <div
+              className={`sidebar-settings-shell${teamsExpanded ? ' is-open' : ''}`}
+              onMouseEnter={() => setTeamsHover(true)}
+              onMouseLeave={() => setTeamsHover(false)}
+            >
+              <button
+                type="button"
+                className="sidebar-link sidebar-link--button"
+                onClick={() => setTeamsPinned((prev) => !prev)}
+                aria-expanded={teamsExpanded}
+                aria-haspopup="menu"
+              >
+                <span>Teams</span>
+                <i className="bi bi-chevron-right sidebar-link__chevron" aria-hidden="true" />
+              </button>
+              <div className="sidebar-settings-submenu" role="menu">
+                <NavLink
+                  to={`/projects/${projectId}/teams`}
+                  className={({ isActive }) => `sidebar-sub-link${isActive ? ' active' : ''}`}
+                  role="menuitem"
+                  onClick={() => setTeamsPinned(true)}
+                >
+                  Team List
+                </NavLink>
+              </div>
+            </div>
             <NavLink to={`/projects/${projectId}/gitlab`} className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
               GitLab Hub
             </NavLink>
@@ -60,12 +93,28 @@ export const Sidebar = () => {
               </button>
               <div className="sidebar-settings-submenu" role="menu">
                 <NavLink
+                  to={`/projects/${projectId}/sprint`}
+                  className={({ isActive }) => `sidebar-sub-link${isActive ? ' active' : ''}`}
+                  role="menuitem"
+                  onClick={() => setManagePinned(true)}
+                >
+                  Sprint
+                </NavLink>
+                <NavLink
                   to={`/projects/${projectId}/members`}
                   className={({ isActive }) => `sidebar-sub-link${isActive ? ' active' : ''}`}
                   role="menuitem"
                   onClick={() => setManagePinned(true)}
                 >
                   Members
+                </NavLink>
+                <NavLink
+                  to={`/projects/${projectId}/teams`}
+                  className={({ isActive }) => `sidebar-sub-link${isActive ? ' active' : ''}`}
+                  role="menuitem"
+                  onClick={() => setManagePinned(true)}
+                >
+                  Teams
                 </NavLink>
                 <NavLink
                   to={`/projects/${projectId}/activity`}

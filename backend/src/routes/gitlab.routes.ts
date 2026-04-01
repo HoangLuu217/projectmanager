@@ -35,6 +35,9 @@ router.post('/sync-report/:projectId', async (req, res) => {
   }
 });
 
+// Mock issues - sinh sample issues và lưu vào DB (để test)
+router.post('/sync-issues-mock/:projectId', (req, res) => controller.syncIssuesMock(req, res));
+
 // Áp dụng xác thực JWT cho toàn bộ routes trong file này
 router.use(authenticateAccessToken);
 
@@ -51,11 +54,21 @@ router.post('/sync/:projectId/commits', (req, res) => controller.syncCommits(req
 router.post('/sync/:projectId/merge-requests', (req, res) => controller.syncMergeRequests(req, res));
 router.post('/sync/:projectId/pipelines', (req, res) => controller.syncPipelines(req, res));
 router.post('/sync/:projectId/events', (req, res) => controller.syncProjectEvents(req, res));
+router.post('/sync/:projectId/issues', (req, res) => controller.syncIssues(req, res));
 
 router.get('/:projectId/commits', (req, res) => controller.getCommits(req, res));
 router.get('/:projectId/merge-requests', (req, res) => controller.getMergeRequests(req, res));
 router.get('/:projectId/pipelines', (req, res) => controller.getPipelines(req, res));
+router.get('/:projectId/changed-files', (req, res) => controller.getChangedFiles(req, res));
 router.get('/:projectId/events', (req, res) => controller.getProjectEvents(req, res));
+router.get('/:projectId/issues', (req, res) => controller.getIssues(req, res));
+router.get('/:projectId/issues/:issueId', (req, res) => controller.getIssue(req, res));
+router.post('/:projectId/issues', (req, res) => controller.createIssue(req, res));
+router.put('/:projectId/issues/:issueId', (req, res) => controller.updateIssue(req, res));
+router.delete('/:projectId/issues/:issueId', (req, res) => controller.deleteIssue(req, res));
+router.post('/:projectId/issues/:issueId/close', (req, res) => controller.closeIssue(req, res));
+router.post('/:projectId/issues/:issueId/reopen', (req, res) => controller.reopenIssue(req, res));
+
 router.get('/:projectId/vulnerabilities', (req, res) => controller.getVulnerabilities(req, res));
 router.post('/sync/:projectId/vulnerabilities', (req, res) => controller.syncVulnerabilities(req, res));
 router.patch('/vulnerabilities/:id', (req, res) => controller.updateVulnerability(req, res));

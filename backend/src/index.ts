@@ -11,7 +11,7 @@ import { AppDataSource } from './config/database';
 import authRoutes from './routes/auth.routes';
 import userRoutes from './routes/user.routes';
 import projectRoutes from './routes/project.routes';
-import joinRequestRoutes from './routes/join-request.routes';
+import invitationRoutes from './routes/invitation.routes';
 import sprintRoutes from './routes/sprint.routes';
 import commentRoutes from './routes/task-comment.routes';
 import taskRoutes from './routes/task.routes';
@@ -48,7 +48,7 @@ app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/projects', projectRoutes);
-app.use('/api/join-request', joinRequestRoutes);
+app.use('/api', invitationRoutes);
 app.use('/api/sprints', sprintRoutes);
 app.use('/api/comments', commentRoutes);
 app.use('/api/tasks', taskRoutes);
@@ -83,8 +83,18 @@ app.get('/', (_, res) => res.status(200).json({ status: 'ok' }));
 /* ================= DATABASE ================= */
 
 AppDataSource.initialize()
-  .then(() => {
+  .then(async () => {
     console.log('✅ Kết nối PostgreSQL thành công');
+
+    // Run pending migrations
+    try {
+      const migrations = await AppDataSource.runMigrations();
+      if (migrations.length > 0) {
+        console.log(`✅ Chạy ${migrations.length} migrations mới`);
+      }
+    } catch (err) {
+      console.warn('⚠️ Migration warning:', err instanceof Error ? err.message : String(err));
+    }
 
     const seedAdmin = async () => {
       const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();

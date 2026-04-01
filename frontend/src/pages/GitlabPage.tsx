@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useParams } from 'react-router-dom';
+	import { useParams, useLocation, useNavigate } from 'react-router-dom';
 import { projectService, type Project } from '../services/project.service';
 import {
 	gitlabService,
+	type GitlabChangedFile,
 	type GitlabCommit,
 	type GitlabMergeRequest,
 	type GitlabPipeline,
@@ -25,10 +26,35 @@ const severityOrder: Record<VulnerabilitySeverity, number> = {
 	LOW: 3,
 };
 
+const renderDiffLines = (diff?: string) => {
+	if (!diff) {
+		return <span className="diff-line diff-line-neutral">(No diff content)</span>;
+	}
+
+	return diff.split('\n').map((line, index) => {
+		let className = 'diff-line diff-line-neutral';
+
+		if (line.startsWith('+++') || line.startsWith('---') || line.startsWith('@@')) {
+			className = 'diff-line diff-line-meta';
+		} else if (line.startsWith('+')) {
+			className = 'diff-line diff-line-added';
+		} else if (line.startsWith('-')) {
+			className = 'diff-line diff-line-removed';
+		}
+
+		return (
+			<span key={`${index}-${line}`} className={className}>
+				{line || ' '}
+			</span>
+		);
+	});
+};
+
 export default function GitlabPage() {
 	const { projectId: projectIdParam } = useParams();
+	const navigate = useNavigate();
 	const projectId = Number(projectIdParam);
-	const forcedDevProjectId = 14;
+	const forcedDevProjectId = Number(import.meta.env.VITE_GITLAB_FORCED_PROJECT_ID);
 
 	const [project, setProject] = useState<Project | null>(null);
 	const [myPermissions, setMyPermissions] = useState<string[]>([]);
@@ -44,15 +70,21 @@ export default function GitlabPage() {
 	const [commits, setCommits] = useState<GitlabCommit[]>([]);
 	const [mergeRequests, setMergeRequests] = useState<GitlabMergeRequest[]>([]);
 	const [pipelines, setPipelines] = useState<GitlabPipeline[]>([]);
+	const [changedFiles, setChangedFiles] = useState<GitlabChangedFile[]>([]);
 	const [vulnerabilities, setVulnerabilities] = useState<Vulnerability[]>([]);
+	const [changedFileMode, setChangedFileMode] = useState<'mr' | 'commit'>('mr');
+	const [changedFileInput, setChangedFileInput] = useState('');
+	const [changedFilesLoading, setChangedFilesLoading] = useState(false);
+	const [changedFilesError, setChangedFilesError] = useState<string | null>(null);
 
 	const [severityFilter, setSeverityFilter] = useState<'ALL' | VulnerabilitySeverity>('ALL');
 	const [statusFilter, setStatusFilter] = useState<'ALL' | VulnerabilityStatus>('ALL');
 
-	// Test-first mode: in development, bypass strict membership/permission gating
-	// so the team can verify data flow and UI before final authorization rollout.
-	const skipPermissionChecks = import.meta.env.DEV && import.meta.env.VITE_SKIP_GITLAB_PERMISSION_CHECK !== 'false';
-	const effectiveProjectId = skipPermissionChecks ? forcedDevProjectId : projectId;
+	// Test-first mode is OFF by default. Enable explicitly with env:
+	// VITE_SKIP_GITLAB_PERMISSION_CHECK=true
+	const skipPermissionChecks = import.meta.env.DEV && import.meta.env.VITE_SKIP_GITLAB_PERMISSION_CHECK === 'true';
+	const shouldUseForcedProjectId = skipPermissionChecks && Number.isFinite(forcedDevProjectId) && forcedDevProjectId > 0;
+	const effectiveProjectId = shouldUseForcedProjectId ? forcedDevProjectId : projectId;
 
 	const canSync = skipPermissionChecks || myPermissions.includes('MANAGE_PERMISSIONS') || myPermissions.includes('MANAGE_MEMBER');
 	const canUpdateVulnerability =
@@ -192,6 +224,36 @@ export default function GitlabPage() {
 		}
 	};
 
+	const handleLoadChangedFiles = async () => {
+		if (!Number.isFinite(effectiveProjectId)) {
+			return;
+		}
+
+		const trimmed = changedFileInput.trim();
+		if (!trimmed) {
+			setChangedFilesError(changedFileMode === 'mr' ? 'Vui long nhap MR IID.' : 'Vui long nhap commit SHA.');
+			return;
+		}
+
+		try {
+			setChangedFilesLoading(true);
+			setChangedFilesError(null);
+
+			const data = await gitlabService.getChangedFiles(effectiveProjectId, {
+				mrIid: changedFileMode === 'mr' ? trimmed : undefined,
+				commitSha: changedFileMode === 'commit' ? trimmed : undefined,
+			});
+
+			setChangedFiles(data);
+		} catch (err: any) {
+			const message = err?.response?.data?.message || 'Khong the tai danh sach file thay doi.';
+			setChangedFilesError(message);
+			setChangedFiles([]);
+		} finally {
+			setChangedFilesLoading(false);
+		}
+	};
+
 	const filteredVulnerabilities = useMemo(() => {
 		const data = vulnerabilities
 			.filter((item) => (severityFilter === 'ALL' ? true : item.severity === severityFilter))
@@ -261,6 +323,9 @@ export default function GitlabPage() {
 					) : null}
 				</div>
 				<div className="gitlab-actions">
+					<button type="button" className="btn btn-info" onClick={() => navigate(`/projects/${effectiveProjectId}/gitlab/issues`)} title="Xem danh sach GitLab Issues">
+						 Issues
+					</button>
 					<button type="button" className="btn btn-secondary" onClick={() => void loadGitlabData(effectiveProjectId)} disabled={loadingData || syncing}>
 						Refresh
 					</button>
@@ -384,6 +449,80 @@ export default function GitlabPage() {
 							</div>
 						</section>
 					</div>
+
+					<section className="gitlab-panel">
+						<div className="section-header">
+							<h3>Changed Files</h3>
+							<p>{changedFiles.length} file(s)</p>
+						</div>
+
+						<div className="gitlab-filters" style={{ alignItems: 'end' }}>
+							<label>
+								Type
+								<select
+									value={changedFileMode}
+									onChange={(event) => {
+										setChangedFileMode(event.target.value as 'mr' | 'commit');
+										setChangedFiles([]);
+										setChangedFilesError(null);
+									}}
+								>
+									<option value="mr">MR IID</option>
+									<option value="commit">Commit SHA</option>
+								</select>
+							</label>
+							<label style={{ minWidth: '260px' }}>
+								{changedFileMode === 'mr' ? 'MR IID' : 'Commit SHA'}
+								<input
+									type="text"
+									value={changedFileInput}
+									onChange={(event) => setChangedFileInput(event.target.value)}
+									placeholder={changedFileMode === 'mr' ? 'Vi du: 1' : 'Vi du: 3f9f4e7...'}
+								/>
+							</label>
+							<button
+								type="button"
+								className="btn btn-secondary"
+								onClick={() => void handleLoadChangedFiles()}
+								disabled={changedFilesLoading}
+							>
+								{changedFilesLoading ? 'Dang tai...' : 'Load Changed Files'}
+							</button>
+						</div>
+
+						{changedFilesError ? <div className="error-banner">{changedFilesError}</div> : null}
+
+						{changedFiles.length === 0 && !changedFilesLoading && !changedFilesError ? (
+							<div className="helper-text">Nhap MR IID hoac commit SHA de lay danh sach file thay doi.</div>
+						) : null}
+
+						{changedFiles.length > 0 ? (
+							<div className="table-shell" style={{ marginTop: '10px' }}>
+								{changedFiles.map((file, index) => {
+									const key = `${file.old_path}-${file.new_path}-${index}`;
+									return (
+										<details key={key} className="table-row" style={{ display: 'block' }}>
+											<summary style={{ cursor: 'pointer', fontWeight: 600 }}>
+												{file.new_path}
+												{file.new_file ? ' [NEW]' : ''}
+												{file.deleted_file ? ' [DELETED]' : ''}
+												{file.renamed_file ? ' [RENAMED]' : ''}
+												{file.too_large ? ' [TOO LARGE]' : ''}
+											</summary>
+											{file.renamed_file ? (
+												<p className="helper-text" style={{ marginTop: '6px' }}>
+													{file.old_path} {'->'} {file.new_path}
+												</p>
+											) : null}
+											<pre className="gitlab-diff-pre">
+												{renderDiffLines(file.diff)}
+											</pre>
+										</details>
+									);
+								})}
+							</div>
+						) : null}
+					</section>
 
 					<section className="gitlab-panel">
 						<div className="section-header">

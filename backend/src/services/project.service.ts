@@ -15,6 +15,9 @@ import { gitlabService } from "./gitlab.service";
 import {
   CreateProjectDto,
   CreateGitlabProjectDto,
+  GitlabRepositorySummaryDto,
+  LinkGitlabRepositoryDto,
+  ProjectAccessTokenInfoDto,
   RotateProjectAccessTokenDto,
   UpdateProjectDto,
   AddProjectMemberDto,
@@ -63,18 +66,9 @@ export class ProjectService {
   }
 
   async createGitlabProject(userId: number, data: CreateGitlabProjectDto) {
-    const provider = await this.userProviderRepo.findOne({
-      where: {
-        user_id: userId,
-        provider: AuthProvider.GITLAB,
-      },
-    });
+    const gitlabAccessToken = await this.getGitlabAccessTokenForUser(userId);
 
-    if (!provider?.access_token) {
-      throw new Error("GitLab account is not connected or token is missing");
-    }
-
-    const gitlabProject = await gitlabService.createProject(provider.access_token, {
+    const gitlabProject = await gitlabService.createProject(gitlabAccessToken, {
       name: data.name,
       description: data.description,
       visibility: data.visibility,
@@ -99,16 +93,7 @@ export class ProjectService {
     projectId: number,
     options?: RotateProjectAccessTokenDto,
   ) {
-    const provider = await this.userProviderRepo.findOne({
-      where: {
-        user_id: userId,
-        provider: AuthProvider.GITLAB,
-      },
-    });
-
-    if (!provider?.access_token) {
-      throw new Error("GitLab account is not connected or token is missing");
-    }
+    const gitlabAccessToken = await this.getGitlabAccessTokenForUser(userId);
 
     const project = await this.projectRepo.findOneBy({ id: projectId });
     if (!project) {
@@ -126,7 +111,7 @@ export class ProjectService {
     }
 
     const token = await gitlabService.createProjectAccessToken(
-      provider.access_token,
+      gitlabAccessToken,
       repoIdNumber,
       options,
     );
@@ -155,6 +140,72 @@ export class ProjectService {
       token_expires_at: config.token_expires_at,
       message: 'Project Access Token created successfully',
     };
+  }
+
+  async getGitlabProjectAccessToken(projectId: number): Promise<ProjectAccessTokenInfoDto> {
+    await this.ensureProjectExists(projectId);
+
+    const config = await this.gitlabConfigRepo.findOneBy({ project_id: projectId });
+    if (!config?.access_token) {
+      return {
+        has_token: false,
+        access_token: null,
+        token_expires_at: null,
+        repo_id: config?.repo_id ?? null,
+      };
+    }
+
+    return {
+      has_token: true,
+      access_token: config.access_token,
+      token_expires_at: config.token_expires_at,
+      repo_id: config.repo_id,
+    };
+  }
+
+  async listGitlabRepositories(userId: number, projectId: number): Promise<GitlabRepositorySummaryDto[]> {
+    await this.ensureProjectExists(projectId);
+
+    const gitlabAccessToken = await this.getGitlabAccessTokenForUser(userId);
+    return gitlabService.listUserProjects(gitlabAccessToken);
+  }
+
+  async linkGitlabRepository(userId: number, projectId: number, data: LinkGitlabRepositoryDto) {
+    const project = await this.ensureProjectExists(projectId);
+    const gitlabAccessToken = await this.getGitlabAccessTokenForUser(userId);
+
+    const repoId = Number(data.repo_id);
+    if (!Number.isFinite(repoId)) {
+      throw new Error("GitLab repo_id is invalid");
+    }
+
+    const gitlabProject = await gitlabService.getProjectById(gitlabAccessToken, repoId);
+
+    project.gitlabProjectId = String(gitlabProject.id);
+    project.gitlabProjectUrl = gitlabProject.web_url;
+    const savedProject = await this.projectRepo.save(project);
+
+    let config = await this.gitlabConfigRepo.findOneBy({ project_id: projectId });
+    if (!config) {
+      config = this.gitlabConfigRepo.create({
+        project_id: projectId,
+        gitlab_repo_url: gitlabProject.web_url,
+        repo_id: String(gitlabProject.id),
+        // Fallback to OAuth token until a dedicated project access token is generated.
+        access_token: gitlabAccessToken,
+        token_expires_at: null,
+      });
+    } else {
+      config.gitlab_repo_url = gitlabProject.web_url;
+      config.repo_id = String(gitlabProject.id);
+      if (!config.access_token) {
+        config.access_token = gitlabAccessToken;
+      }
+    }
+
+    await this.gitlabConfigRepo.save(config);
+
+    return savedProject;
   }
 
   async getAllProjects(userId?: number) {
@@ -450,5 +501,28 @@ export class ProjectService {
     );
 
     await this.projectMemberPermissionRepo.save(toSave);
+  }
+
+  private async ensureProjectExists(projectId: number) {
+    const project = await this.projectRepo.findOneBy({ id: projectId });
+    if (!project) {
+      throw new Error("Project not found");
+    }
+    return project;
+  }
+
+  private async getGitlabAccessTokenForUser(userId: number): Promise<string> {
+    const provider = await this.userProviderRepo.findOne({
+      where: {
+        user_id: userId,
+        provider: AuthProvider.GITLAB,
+      },
+    });
+
+    if (!provider?.access_token) {
+      throw new Error("GitLab account is not connected or token is missing");
+    }
+
+    return provider.access_token;
   }
 }

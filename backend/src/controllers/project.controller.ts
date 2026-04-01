@@ -4,6 +4,7 @@ import { ProjectActivityService } from "../services/project-activity.service";
 import {
   CreateProjectDto,
   CreateGitlabProjectDto,
+  LinkGitlabRepositoryDto,
   RotateProjectAccessTokenDto,
   UpdateProjectDto,
   AddProjectMemberDto,
@@ -94,6 +95,112 @@ export class ProjectController {
         return;
       }
       if (err.message.includes("Project not found") || err.message.includes("not linked")) {
+        res.status(404).json({ error: err.message });
+        return;
+      }
+      if (err.message.includes("GitLab API error") || err.message.includes("invalid")) {
+        res.status(400).json({ error: err.message });
+        return;
+      }
+      res.status(500).json({ error: err.message });
+    }
+  }
+
+  async getGitlabProjectAccessToken(req: Request, res: Response) {
+    try {
+      const projectId = parseInt(req.params.id as string, 10);
+
+      if (!Number.isFinite(projectId)) {
+        res.status(400).json({ error: "Invalid project id" });
+        return;
+      }
+
+      const result = await projectService.getGitlabProjectAccessToken(projectId);
+      res.status(200).json(result);
+    } catch (err: any) {
+      if (err.message.includes("Project not found")) {
+        res.status(404).json({ error: err.message });
+        return;
+      }
+      res.status(500).json({ error: err.message });
+    }
+  }
+
+  async listGitlabRepositories(req: Request, res: Response) {
+    try {
+      const projectId = parseInt(req.params.id as string, 10);
+      const userId = req.user!.sub;
+
+      if (!Number.isFinite(projectId)) {
+        res.status(400).json({ error: "Invalid project id" });
+        return;
+      }
+
+      const repositories = await projectService.listGitlabRepositories(userId, projectId);
+      res.status(200).json(repositories);
+    } catch (err: any) {
+      if (err.message.includes("GitLab account is not connected")) {
+        res.status(400).json({ error: err.message });
+        return;
+      }
+      if (err.message.includes("Project not found")) {
+        res.status(404).json({ error: err.message });
+        return;
+      }
+      if (err.message.includes("GitLab API error")) {
+        res.status(400).json({ error: err.message });
+        return;
+      }
+      res.status(500).json({ error: err.message });
+    }
+  }
+
+  async linkGitlabRepository(req: Request, res: Response) {
+    try {
+      const projectId = parseInt(req.params.id as string, 10);
+      const userId = req.user!.sub;
+      const payload: LinkGitlabRepositoryDto = req.body ?? {};
+
+      if (!Number.isFinite(projectId)) {
+        res.status(400).json({ error: "Invalid project id" });
+        return;
+      }
+
+      if (!payload.repo_id) {
+        res.status(400).json({ error: "repo_id is required" });
+        return;
+      }
+
+      const before = await projectService.getProjectById(projectId);
+      const updatedProject = await projectService.linkGitlabRepository(userId, projectId, payload);
+
+      await ProjectActivityService.log({
+        projectId,
+        userId,
+        type: "UPDATE_PROJECT",
+        entityType: "PROJECT",
+        entityId: projectId,
+        description: JSON.stringify({
+          changes: {
+            gitlabProjectId: {
+              from: before?.gitlabProjectId ?? null,
+              to: updatedProject.gitlabProjectId ?? null,
+            },
+            gitlabProjectUrl: {
+              from: before?.gitlabProjectUrl ?? null,
+              to: updatedProject.gitlabProjectUrl ?? null,
+            },
+          },
+        }),
+      });
+
+      res.status(200).json(updatedProject);
+    } catch (err: any) {
+      if (err.message.includes("GitLab account is not connected")) {
+        res.status(400).json({ error: err.message });
+        return;
+      }
+      if (err.message.includes("Project not found")) {
         res.status(404).json({ error: err.message });
         return;
       }
