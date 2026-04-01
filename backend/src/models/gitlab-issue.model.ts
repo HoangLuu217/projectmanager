@@ -71,6 +71,10 @@ export class GitlabIssue {
   @Column({ type: 'varchar', length: 500, nullable: true })
   gitlab_web_url: string | null;
 
+  // Due date for the issue
+  @Column({ type: 'timestamp', nullable: true })
+  due_date: Date | null;
+
   @CreateDateColumn({ type: 'timestamp' })
   created_at: Date;
 

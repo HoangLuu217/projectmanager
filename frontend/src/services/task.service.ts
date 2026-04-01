@@ -5,6 +5,10 @@ export const taskService = {
     return api.get(`/tasks/sprint/${sprintId}`);
   },
 
+  getByProject(projectId: number) {
+    return api.get(`/tasks/project/${projectId}`);
+  },
+
   create(data: any) {
     return api.post('/tasks', data);
   },

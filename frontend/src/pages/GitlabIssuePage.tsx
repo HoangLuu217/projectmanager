@@ -3,12 +3,12 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { projectService, type Project } from '../services/project.service';
 import { gitlabService, type GitlabIssue } from '../services/gitlab.service';
+import { taskService } from '../services/task.service';
 import '../styles/index.css';
 
 export default function GitlabIssuePage() {
   const { projectId: projectIdParam } = useParams();
   const projectId = Number(projectIdParam);
-  const forcedDevProjectId = 14;
 
   const [project, setProject] = useState<Project | null>(null);
   const [myPermissions, setMyPermissions] = useState<string[]>([]);
@@ -29,14 +29,21 @@ export default function GitlabIssuePage() {
   const [priorityFilter, setPriorityFilter] = useState<'ALL' | 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW'>('ALL');
 
   const [showCreateForm, setShowCreateForm] = useState(false);
+  const [tasks, setTasks] = useState<Array<{ id: number; title: string }>>([]);
+  const [deleteConfirm, setDeleteConfirm] = useState<{ show: boolean; issueId: number | null } | null>(null);
   const [createFormData, setCreateFormData] = useState({
     title: '',
     description: '',
     labels: '',
+    assignee_id: '',
+    task_id: '',
+    due_date: '',
   });
 
+  const [projectMembers, setProjectMembers] = useState<Array<{ id: number; full_name: string }>>([]);
+
   const skipPermissionChecks = import.meta.env.DEV && import.meta.env.VITE_SKIP_GITLAB_PERMISSION_CHECK !== 'false';
-  const effectiveProjectId = skipPermissionChecks ? forcedDevProjectId : projectId;
+  const effectiveProjectId = projectId;  // Luôn dùng projectId từ URL params
   const canManage = skipPermissionChecks || myPermissions.includes('MANAGE_PERMISSIONS');
 
   useEffect(() => {
@@ -63,6 +70,23 @@ export default function GitlabIssuePage() {
       if (targetProject) {
         const permissions = await projectService.getMyPermissions(effectiveProjectId);
         setMyPermissions(permissions ?? []);
+        
+        // Load project members for assignee dropdown
+        const members = await projectService.getProjectMembers(effectiveProjectId);
+        if (Array.isArray(members)) {
+          setProjectMembers(members.map((m: any) => ({ id: m.user_id || m.id, full_name: m.user?.full_name || m.full_name || 'Unknown' })));
+        }
+
+        // Load project tasks for task dropdown
+        try {
+          const tasksRes = await taskService.getByProject(effectiveProjectId);
+          const taskArray = Array.isArray(tasksRes.data) ? tasksRes.data : [];
+          setTasks(taskArray.map((t: any) => ({ id: t.id, title: t.title })));
+        } catch (err) {
+          console.error('Failed to load tasks:', err);
+          // Set empty array on error so form still works
+          setTasks([]);
+        }
       }
 
       setCheckingAccess(false);
@@ -167,6 +191,26 @@ export default function GitlabIssuePage() {
     }
   };
 
+  const handleDeleteIssue = async (issue: GitlabIssue) => {
+    setDeleteConfirm({ show: true, issueId: issue.id });
+  };
+
+  const confirmDeleteIssue = async () => {
+    if (!deleteConfirm?.issueId) return;
+
+    try {
+      await gitlabService.deleteIssue(effectiveProjectId, deleteConfirm.issueId);
+      setIssues((prev) => prev.filter((i) => i.id !== deleteConfirm.issueId));
+      setSelectedIssue(null);
+      setDeleteConfirm(null);
+      setNotice('Đã xóa issue');
+      setTimeout(() => setNotice(null), 2000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Lỗi khi xóa issue');
+      setDeleteConfirm(null);
+    }
+  };
+
   const handleCreateIssue = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!createFormData.title.trim()) {
@@ -185,10 +229,13 @@ export default function GitlabIssuePage() {
         title: createFormData.title,
         description: createFormData.description || undefined,
         labels,
+        assignee_id: createFormData.assignee_id ? Number(createFormData.assignee_id) : null,
+        task_id: createFormData.task_id ? Number(createFormData.task_id) : null,
+        due_date: createFormData.due_date || null,
       });
 
       setIssues((prev) => [newIssue, ...prev]);
-      setCreateFormData({ title: '', description: '', labels: '' });
+      setCreateFormData({ title: '', description: '', labels: '', assignee_id: '', task_id: '', due_date: '' });
       setShowCreateForm(false);
       setNotice('Đã tạo issue mới');
       setTimeout(() => setNotice(null), 2000);
@@ -272,6 +319,45 @@ export default function GitlabIssuePage() {
               onChange={(e) => setCreateFormData({ ...createFormData, labels: e.target.value })}
               placeholder="VD: bug, high, urgent"
             />
+          </div>
+
+          <div className="gitlab-issues-form-group">
+            <label>Gán cho (Assigned to)</label>
+            <select
+              value={createFormData.assignee_id}
+              onChange={(e) => setCreateFormData({ ...createFormData, assignee_id: e.target.value })}
+            >
+              <option value="">-- Chọn thành viên --</option>
+              {projectMembers.map((member) => (
+                <option key={member.id} value={member.id}>
+                  {member.full_name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="gitlab-issues-form-group">
+            <label>Hạn chót (Due date)</label>
+            <input
+              type="date"
+              value={createFormData.due_date}
+              onChange={(e) => setCreateFormData({ ...createFormData, due_date: e.target.value })}
+            />
+          </div>
+
+          <div className="gitlab-issues-form-group">
+            <label>Task (Liên kết tới task)</label>
+            <select
+              value={createFormData.task_id}
+              onChange={(e) => setCreateFormData({ ...createFormData, task_id: e.target.value })}
+            >
+              <option value="">-- Chọn task (nếu có) --</option>
+              {tasks.map((task) => (
+                <option key={task.id} value={String(task.id)}>
+                  Task #{task.id}: {task.title}
+                </option>
+              ))}
+            </select>
           </div>
 
           <button type="submit" className="gitlab-issues-btn gitlab-issues-btn-primary">
@@ -410,6 +496,27 @@ export default function GitlabIssuePage() {
                     </div>
                   </div>
                 )}
+
+                {selectedIssue.assignee_id && (
+                  <div className="gitlab-issues-detail-row">
+                    <span className="gitlab-issues-detail-label">Gán cho:</span>
+                    <span>{selectedIssue.assignee?.full_name || `User #${selectedIssue.assignee_id}`}</span>
+                  </div>
+                )}
+
+                {selectedIssue.task_id && (
+                  <div className="gitlab-issues-detail-row">
+                    <span className="gitlab-issues-detail-label">Task ID:</span>
+                    <span className="gitlab-issues-task-link">#{selectedIssue.task_id}</span>
+                  </div>
+                )}
+
+                {selectedIssue.due_date && (
+                  <div className="gitlab-issues-detail-row">
+                    <span className="gitlab-issues-detail-label">Hạn chót:</span>
+                    <span>{new Date(selectedIssue.due_date).toLocaleDateString('vi-VN')}</span>
+                  </div>
+                )}
               </div>
 
               {selectedIssue.description && (
@@ -436,6 +543,12 @@ export default function GitlabIssuePage() {
                       Mở Lại Issue
                     </button>
                   )}
+                  <button
+                    className="gitlab-issues-btn gitlab-issues-btn-delete"
+                    onClick={() => handleDeleteIssue(selectedIssue)}
+                  >
+                    🗑️ Xóa Issue
+                  </button>
                 </div>
               )}
 
@@ -452,6 +565,37 @@ export default function GitlabIssuePage() {
           )}
         </div>
       </div>
+
+      {/* Custom Delete Confirmation Modal */}
+      {deleteConfirm?.show && (
+        <div className="gitlab-issues-modal-overlay">
+          <div className="gitlab-issues-modal-dialog">
+            <div className="gitlab-issues-modal-header">
+              <h2>Xác Nhận Xóa Issue</h2>
+            </div>
+            <div className="gitlab-issues-modal-body">
+              <p>Bạn chắc chắn muốn xóa issue này?</p>
+              <p style={{ color: '#666', fontSize: '14px', marginTop: '8px' }}>
+                Hành động này không thể hoàn tác.
+              </p>
+            </div>
+            <div className="gitlab-issues-modal-footer">
+              <button
+                className="gitlab-issues-modal-btn gitlab-issues-modal-btn-cancel"
+                onClick={() => setDeleteConfirm(null)}
+              >
+                Hủy
+              </button>
+              <button
+                className="gitlab-issues-modal-btn gitlab-issues-modal-btn-confirm"
+                onClick={confirmDeleteIssue}
+              >
+                Xóa
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

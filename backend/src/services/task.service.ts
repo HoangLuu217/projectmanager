@@ -272,4 +272,18 @@ async getBySprint(sprintId: number, userId: number) {
 
   return tasks;
 }
+
+async getByProject(projectId: number, userId: number) {
+
+  const tasks = await this.repo.find({
+    where: { project_id: projectId }
+  });
+
+  if (tasks.length === 0)
+    return [];
+
+  await this.checkProjectMember(projectId, userId);
+
+  return tasks;
+}
 }

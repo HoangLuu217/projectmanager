@@ -1798,6 +1798,25 @@ body::before {
   flex-shrink: 0;
 }
 
+.task-issue-count-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #0ea5e9;
+  color: #fff;
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  flex-shrink: 0;
+  transition: background 0.2s, transform 0.15s;
+}
+
+.task-issue-count-badge:hover {
+  background: #0284c7;
+  transform: scale(1.05);
+}
+
 .task-due-date {
   font-size: 10px;
   color: #666;
@@ -3545,6 +3564,16 @@ textarea {
   background: #dc2626;
 }
 
+.gitlab-issues-btn-delete {
+  background: #f97316;
+  color: white;
+  margin-left: 8px;
+}
+
+.gitlab-issues-btn-delete:hover:not(:disabled) {
+  background: #ea580c;
+}
+
 .gitlab-issues-create-form {
   background: var(--panel);
   padding: 20px;
@@ -3934,6 +3963,128 @@ textarea {
 
 .gitlab-issues-detail-link a:hover {
   color: var(--accent-strong);
+}
+
+.gitlab-issues-task-link {
+  display: inline-block;
+  background: var(--pill);
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.gitlab-issues-task-link:hover {
+  background: var(--accent);
+  color: white;
+}
+
+/* Custom Delete Confirmation Modal */
+.gitlab-issues-modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+  animations: fadeIn 0.2s ease-in-out;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.gitlab-issues-modal-dialog {
+  background: var(--panel);
+  border-radius: 12px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.15);
+  max-width: 400px;
+  width: 90%;
+  animation: slideUp 0.2s ease-in-out;
+}
+
+@keyframes slideUp {
+  from {
+    transform: translateY(20px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.gitlab-issues-modal-header {
+  padding: 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.gitlab-issues-modal-header h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.gitlab-issues-modal-body {
+  padding: 20px;
+}
+
+.gitlab-issues-modal-body p {
+  margin: 0;
+  color: var(--text);
+  line-height: 1.5;
+}
+
+.gitlab-issues-modal-footer {
+  padding: 16px 20px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  gap: 12px;
+  justify-content: flex-end;
+}
+
+.gitlab-issues-modal-btn {
+  padding: 8px 16px;
+  border: none;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.gitlab-issues-modal-btn-cancel {
+  background: var(--line);
+  color: var(--text);
+}
+
+.gitlab-issues-modal-btn-cancel:hover {
+  background: var(--field);
+}
+
+.gitlab-issues-modal-btn-confirm {
+  background: #ef4444;
+  color: white;
+}
+
+.gitlab-issues-modal-btn-confirm:hover {
+  background: #dc2626;
+}
+
+.gitlab-issues-modal-btn-confirm:active {
+  transform: scale(0.98);
 }
 
 .sprint-tasks {

@@ -5,6 +5,7 @@ import { taskService } from '../services/task.service';
 import { commentService } from '../services/comment.service';
 import { permissionService } from '../services/permission.service';
 import { projectService } from '../services/project.service';
+import { gitlabService } from '../services/gitlab.service';
 
 interface Task {
   id: number;
@@ -49,14 +50,16 @@ const PRIORITY_COLORS: Record<string, string> = {
 };
 
 export default function TaskPage() {
-  const { id } = useParams();
+  const { sprintId: sprintIdStr, projectId: projectIdStr } = useParams();
   const navigate = useNavigate();
-  const sprintId = Number(id);
+  const sprintId = Number(sprintIdStr);
+  const projectId = Number(projectIdStr);
 
   const [sprint, setSprint] = useState<any>(null);
-  const [projectId, setProjectId] = useState<number | null>(null);
+  const [_projectIdFromSprint, setProjectIdFromSprint] = useState<number | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [comments, setComments] = useState<Map<number, Comment[]>>(new Map());
+  const [issues, setIssues] = useState<any[]>([]);
   const [projectMembers, setProjectMembers] = useState<UserMap>({});
   const [currentUserId, setCurrentUserId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
@@ -136,6 +139,14 @@ export default function TaskPage() {
     return days !== null && days <= 3 && days >= 0;
   };
 
+  const getIssueCountForTask = (taskId: number): number => {
+    return issues.filter((issue) => issue.task_id === taskId).length;
+  };
+
+  const getIssuesForTask = (taskId: number) => {
+    return issues.filter((issue) => issue.task_id === taskId);
+  };
+
   useEffect(() => {
     const fetchData = async () => {
       try {
@@ -143,7 +154,7 @@ export default function TaskPage() {
         const sprintRes = await sprintService.getById(sprintId);
         setSprint(sprintRes.data);
         const projId = sprintRes.data.project_id;
-        setProjectId(projId);
+        setProjectIdFromSprint(projId);
 
         // Load tasks
         const tasksRes = await taskService.getBySprint(sprintId);
@@ -165,7 +176,7 @@ export default function TaskPage() {
 
         // Load project members - get all members for this project
         try {
-          const membersRes: any = await projectService.getProjectMembers(projId);
+          const membersRes: any = await projectService.getProjectMembers(projectId);
           console.log('Project members loaded:', membersRes);
           const memberMap: UserMap = {};
           
@@ -185,8 +196,16 @@ export default function TaskPage() {
           console.error('Failed to load project members:', err);
         }
 
+        // Load GitLab issues for this project
+        try {
+          const issuesRes = await gitlabService.getIssues(projectId);
+          setIssues(Array.isArray(issuesRes) ? issuesRes : issuesRes.data || []);
+        } catch (err) {
+          console.error('Failed to load GitLab issues:', err);
+        }
+
         // Load permissions
-        const perms = await permissionService.getMyPermissions(projId);
+        const perms = await permissionService.getMyPermissions(projectId);
         setPermissions(perms);
 
         setError(null);
@@ -593,6 +612,21 @@ export default function TaskPage() {
                                 >
                                   {task.priority}
                                 </span>
+
+                                {/* ISSUE COUNT BADGE */}
+                                {getIssueCountForTask(task.id) > 0 && (
+                                  <span
+                                    className="task-issue-count-badge"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      navigate(`/projects/${projectId}/gitlab/issues`);
+                                    }}
+                                    title="Click to view issues"
+                                    style={{ cursor: 'pointer' }}
+                                  >
+                                    📋 {getIssueCountForTask(task.id)}
+                                  </span>
+                                )}
 
                                 {/* DUE DATE */}
                                 {task.due_date && (

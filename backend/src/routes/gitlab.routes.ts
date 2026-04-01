@@ -59,6 +59,7 @@ router.get('/:projectId/issues', (req, res) => controller.getIssues(req, res));
 router.get('/:projectId/issues/:issueId', (req, res) => controller.getIssue(req, res));
 router.post('/:projectId/issues', (req, res) => controller.createIssue(req, res));
 router.put('/:projectId/issues/:issueId', (req, res) => controller.updateIssue(req, res));
+router.delete('/:projectId/issues/:issueId', (req, res) => controller.deleteIssue(req, res));
 router.post('/:projectId/issues/:issueId/close', (req, res) => controller.closeIssue(req, res));
 router.post('/:projectId/issues/:issueId/reopen', (req, res) => controller.reopenIssue(req, res));
 

@@ -4,8 +4,8 @@ import { permissionService } from '../services/permission.service';
 import { useParams, useNavigate } from 'react-router-dom';
 
 export default function SprintPage() {
-  const { id } = useParams();
-  const projectId = Number(id);
+  const { projectId } = useParams();
+  const id = Number(projectId);
   const navigate = useNavigate();
 
   const [sprints, setSprints] = useState<any[]>([]);
@@ -40,7 +40,7 @@ export default function SprintPage() {
 
   const loadSprints = async () => {
     try {
-      const res = await sprintService.getByProject(projectId);
+      const res = await sprintService.getByProject(id);
       const data = res.data || [];
       setSprints(data);
 
@@ -62,7 +62,7 @@ export default function SprintPage() {
 
   const loadMembers = async () => {
     try {
-      const res = await fetch(`/api/projects/${projectId}/members`, {
+      const res = await fetch(`/api/projects/${id}/members`, {
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('accessToken')}`,
         },
@@ -77,17 +77,17 @@ export default function SprintPage() {
   };
 
   useEffect(() => {
-    if (projectId) {
+    if (id) {
       loadSprints();
       loadMembers();
       loadPermissions();
     }
-  }, [projectId]);
+  }, [id]);
 
   const loadPermissions = async () => {
     try {
       setLoadingPermissions(true);
-      const perms = await permissionService.getMyPermissions(projectId);
+      const perms = await permissionService.getMyPermissions(id);
       setPermissions(perms);
     } catch (err) {
       console.error('Failed to load permissions:', err);
@@ -150,7 +150,7 @@ export default function SprintPage() {
         goal: form.goal.trim(),
         start_date: form.start_date,
         end_date: form.end_date,
-        project_id: projectId,
+        project_id: id,
         status: 'PLANNING',
       });
 
@@ -266,7 +266,7 @@ export default function SprintPage() {
       <div className="section-header">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
           <div>
-            <h2>Project #{projectId} - Sprints</h2>
+            <h2>Project #{id} - Sprints</h2>
             <p>Manage all sprints of your project</p>
           </div>
           
@@ -363,6 +363,15 @@ export default function SprintPage() {
           >
             + Add Sprint
           </button>
+
+          <button 
+            onClick={() => navigate(`/projects/${id}/gitlab/issues`)}
+            className="btn btn-info"
+            title="Xem và quản lý GitLab Issues"
+            style={{ marginLeft: '8px' }}
+          >
+            📋 Issues
+          </button>
         </div>
       </div>
 
@@ -417,7 +426,7 @@ export default function SprintPage() {
             {/* NAME */}
             <div
               className="cursor-pointer text-blue-600"
-              onDoubleClick={() => navigate(`/sprint/${s.id}/tasks`)}
+              onDoubleClick={() => navigate(`/projects/${id}/sprint/${s.id}/tasks`)}
               title="Double click to open tasks"
             >
               {editingId === s.id ? (

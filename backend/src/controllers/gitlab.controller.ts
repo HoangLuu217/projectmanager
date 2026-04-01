@@ -503,17 +503,29 @@ async getIssue(req: Request, res: Response): Promise<Response> {
 // POST /api/gitlab/:projectId/issues
 async createIssue(req: Request, res: Response): Promise<Response> {
   try {
-    const { title, description, labels, assignee_id } = req.body;
+    const { title, description, labels, assignee_id, task_id, due_date } = req.body;
+    console.log('[createIssue] Request body:', { title, description, labels, assignee_id, task_id, due_date });
+    
     if (!title) {
       return res.status(400).json({ message: 'Title là bắt buộc' });
     }
+    
+    const projectId = Number(req.params.projectId);
+    console.log('[createIssue] Creating issue for project:', projectId);
+    
+    const parsedDueDate = due_date ? new Date(due_date) : null;
+    
     const issue = await gitlabService.createGitlabIssue(
-      Number(req.params.projectId),
+      projectId,
       title,
       description,
       labels,
-      assignee_id ?? null
+      assignee_id ?? null,
+      task_id ?? null,
+      parsedDueDate
     );
+    
+    console.log('[createIssue] Successfully created issue:', issue);
     return res.status(201).json(issue);
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Lỗi tạo issue';
@@ -565,6 +577,21 @@ async reopenIssue(req: Request, res: Response): Promise<Response> {
     return res.status(500).json({ message });
   }
 }
+
+// DELETE /api/gitlab/:projectId/issues/:issueId
+async deleteIssue(req: Request, res: Response): Promise<Response> {
+  try {
+    const deleted = await gitlabService.deleteGitlabIssue(
+      Number(req.params.projectId),
+      Number(req.params.issueId)
+    );
+    return res.status(200).json({ message: 'Đã xóa issue', data: deleted });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Lỗi xóa issue';
+    return res.status(500).json({ message });
+  }
+}
+
 // POST /api/gitlab/sync-issues-mock/:projectId - Tạo sample issues cho testing
 async syncIssuesMock(req: Request, res: Response): Promise<Response> {
   try {
