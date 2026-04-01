@@ -1,7 +1,7 @@
 ﻿import { useEffect, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { Outlet, useLocation, useParams } from 'react-router-dom';
-import { projectService, type Project } from '../services/project.service';
+import { projectService, type Project, type ProjectMember } from '../services/project.service';
 import {
   gitlabService,
   type GitlabCommit,
@@ -73,6 +73,7 @@ export default function GitlabPage() {
   const [mergeRequests, setMergeRequests] = useState<GitlabMergeRequest[]>([]);
   const [pipelines, setPipelines] = useState<GitlabPipeline[]>([]);
   const [vulnerabilities, setVulnerabilities] = useState<Vulnerability[]>([]);
+  const [projectMembers, setProjectMembers] = useState<ProjectMember[]>([]);
 
   const skipPermissionChecks = import.meta.env.DEV && import.meta.env.VITE_SKIP_GITLAB_PERMISSION_CHECK !== 'false';
   const effectiveProjectId = projectId;
@@ -81,6 +82,7 @@ export default function GitlabPage() {
     skipPermissionChecks || myPermissions.includes('MANAGE_PERMISSIONS') || myPermissions.includes('MANAGE_MEMBER');
   const canUpdateVulnerability =
     skipPermissionChecks || myPermissions.includes('VIEW_SECURITY') || myPermissions.includes('MANAGE_PERMISSIONS');
+  const canManageVulnerabilityPlanning = skipPermissionChecks || myPermissions.includes('MANAGE_PERMISSIONS');
 
   useEffect(() => {
     void initializePage();
@@ -161,17 +163,34 @@ export default function GitlabPage() {
         throw configError;
       }
 
-      const [commitData, mrData, pipelineData, vulnerabilityData] = await Promise.all([
+      const [commitData, mrData, pipelineData] = await Promise.all([
         gitlabService.getCommits(targetProjectId),
         gitlabService.getMergeRequests(targetProjectId),
         gitlabService.getPipelines(targetProjectId),
-        gitlabService.getVulnerabilities(targetProjectId),
       ]);
+
+      let vulnerabilityData: Vulnerability[] = [];
+      try {
+        vulnerabilityData = await gitlabService.getVulnerabilities(targetProjectId);
+      } catch (vulnerabilityError: any) {
+        const status = vulnerabilityError?.response?.status;
+        if (status === 403) {
+          setError('Ban khong co quyen xem vulnerability (can VIEW_SECURITY).');
+        }
+      }
+
+      let membersData: ProjectMember[] = [];
+      try {
+        membersData = await projectService.getProjectMembers(targetProjectId);
+      } catch {
+        membersData = [];
+      }
 
       setCommits(commitData);
       setMergeRequests(mrData);
       setPipelines(pipelineData);
       setVulnerabilities(vulnerabilityData);
+      setProjectMembers(membersData);
     } catch (err: any) {
       const message = err?.response?.data?.message || err?.response?.data?.error || 'Khong the tai du lieu GitLab/Security.';
       setError(message);
@@ -211,13 +230,29 @@ export default function GitlabPage() {
   };
 
   const handleUpdateVulnerabilityStatus = async (id: number, status: VulnerabilityStatus) => {
+    await handleUpdateVulnerability(id, { status });
+  };
+
+  const handleUpdateVulnerability = async (
+    id: number,
+    payload: {
+      status?: VulnerabilityStatus;
+      assigned_to?: number | null;
+      due_date?: string | null;
+      fix_evidence_url?: string | null;
+      verify_evidence_url?: string | null;
+    },
+  ): Promise<boolean> => {
     try {
-      await gitlabService.updateVulnerabilityStatus(id, status);
-      setVulnerabilities((prev) => prev.map((item) => (item.id === id ? { ...item, status } : item)));
-      toast.success(`Da cap nhat trang thai vulnerability #${id} thanh ${status}.`);
+      const updated = await gitlabService.updateVulnerability(id, payload);
+      setVulnerabilities((prev) => prev.map((item) => (item.id === id ? { ...item, ...updated } : item)));
+      toast.success(`Da cap nhat vulnerability #${id} thanh cong.`);
+      return true;
     } catch (err: any) {
       const message = err?.response?.data?.message || 'Cap nhat vulnerability that bai.';
       toast.error(message);
+      await loadGitlabData(effectiveProjectId);
+      return false;
     }
   };
 
@@ -226,11 +261,14 @@ export default function GitlabPage() {
     mergeRequests,
     pipelines,
     vulnerabilities,
+    projectMembers,
     canUpdateVulnerability,
+    canManageVulnerabilityPlanning,
     canSync,
     syncing,
     configMissing,
     handleUpdateVulnerabilityStatus,
+    handleUpdateVulnerability,
     handleSyncVulnerabilities,
   };
 
@@ -267,9 +305,6 @@ export default function GitlabPage() {
             <p>
               Project: <strong>{project?.name ?? `#${effectiveProjectId}`}</strong>
             </p>
-            <p className="helper-text">
-              Permission cua ban: {myPermissions.length > 0 ? myPermissions.join(', ') : 'Khong co permission dac biet (chi xem co ban).'}
-            </p>
           </div>
           <div className="gitlab-actions">
             <button
@@ -295,7 +330,17 @@ export default function GitlabPage() {
 
       {error ? <div className="error-banner">{error}</div> : null}
 
-      <Outlet context={outletContext} />
+      {configMissing ? (
+        <div className="empty-card">
+          <h3>Project chua co GitLab config</h3>
+          <p>
+            Chua the hien thi commits, merge requests, pipelines va vulnerabilities. Vui long cau hinh GitLab cho project truoc khi test dashboard.
+          </p>
+        </div>
+      ) : (
+        <Outlet context={outletContext} />
+      )}
+
       {loadingData ? <div className="helper-text">Dang tai du lieu GitLab...</div> : null}
     </section>
   );

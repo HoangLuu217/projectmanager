@@ -1,16 +1,17 @@
 .gl-sec-container {
 	margin: -28px;
 	min-height: calc(100vh - 61px);
-	background: #fff;
+	background: #f8fafc;
 	color: #111827;
 }
 
 .gl-page-path {
 	padding: 14px 24px;
-	border-bottom: 1px solid #e5e7eb;
+	border-bottom: 1px solid #dbe7f5;
 	font-size: 13px;
-	color: #3f3f46;
+	color: #334155;
 	font-weight: 600;
+	background: #fff;
 }
 
 .gl-sec-header {
@@ -18,7 +19,7 @@
 	justify-content: space-between;
 	align-items: center;
 	padding: 14px 24px;
-	border-bottom: 1px solid #e5e7eb;
+	border-bottom: 1px solid #dbe7f5;
 	background: #fff;
 }
 
@@ -36,7 +37,7 @@
 	display: flex;
 	gap: 14px;
 	align-items: center;
-	border-bottom: 1px solid #e5e7eb;
+	border-bottom: 1px solid #dbe7f5;
 }
 
 .gl-sec-filter-group {
@@ -54,7 +55,7 @@
 
 .gl-sec-select {
 	background: #fff;
-	border: 1px solid #d4d4d8;
+	border: 1px solid #cbd5e1;
 	color: #111827;
 	padding: 6px 10px;
 	border-radius: 6px;
@@ -63,9 +64,9 @@
 }
 
 .gl-btn {
-	border: 1px solid #d4d4d8;
+	border: 1px solid #cbd5e1;
 	background: #fff;
-	color: #27272a;
+	color: #0f172a;
 	border-radius: 6px;
 	font-size: 13px;
 	font-weight: 600;
@@ -79,7 +80,18 @@
 }
 
 .gl-sec-list {
-	background: #fff;
+	background: #ffffff;
+}
+
+.gl-sec-deadline-alert {
+	margin: 12px 24px;
+	padding: 10px 12px;
+	border: 1px solid #f59e0b;
+	background: #fffbeb;
+	color: #92400e;
+	border-radius: 8px;
+	font-size: 13px;
+	font-weight: 600;
 }
 
 .gl-sec-table-header,
@@ -92,16 +104,20 @@
 }
 
 .gl-sec-table-header {
-	border-bottom: 1px solid #e5e7eb;
+	border-bottom: 1px solid #dbe7f5;
 	color: #6b7280;
 	font-size: 12px;
 	font-weight: 700;
 	text-transform: uppercase;
-	background: #f8fafc;
+	background: #f7fbff;
 }
 
 .gl-sec-item {
-	border-bottom: 1px solid #eef2f7;
+	border-bottom: 1px solid #e2e8f0;
+}
+
+.gl-sec-item:hover {
+	background: #f8fbff;
 }
 
 .gl-sec-item-clickable {
@@ -126,6 +142,28 @@
 	line-height: 1.5;
 }
 
+.gl-deadline-badge {
+	display: inline-flex;
+	width: fit-content;
+	font-size: 11px;
+	font-weight: 700;
+	padding: 2px 8px;
+	border-radius: 999px;
+	margin-top: 2px;
+}
+
+.gl-deadline-overdue {
+	background: #fee2e2;
+	color: #991b1b;
+	border: 1px solid #fecaca;
+}
+
+.gl-deadline-soon {
+	background: #fff7ed;
+	color: #9a3412;
+	border: 1px solid #fed7aa;
+}
+
 .gl-sev-badge {
 	display: inline-flex;
 	align-items: center;
@@ -141,6 +179,21 @@
 
 .gl-status-select {
 	width: 150px;
+}
+
+.gl-sec-actions-stack {
+	display: grid;
+	gap: 6px;
+}
+
+.gl-assignee-select,
+.gl-due-date-input {
+	width: 150px;
+}
+
+.gl-evidence-input {
+	width: 150px;
+	font-size: 12px;
 }
 
 .gl-sec-date {
@@ -172,7 +225,7 @@
 
 .gl-sec-modal-header {
 	padding: 16px 18px;
-	border-bottom: 1px solid #e5e7eb;
+	border-bottom: 1px solid #dbe7f5;
 	display: flex;
 	align-items: flex-start;
 	justify-content: space-between;
@@ -212,7 +265,7 @@
 	border-radius: 4px;
 	font-size: 12px;
 	font-weight: 600;
-	border: 1px solid #d4d4d8;
+	border: 1px solid #cbd5e1;
 	color: #111827;
 }
 
@@ -236,13 +289,13 @@
 }
 
 .gl-sec-location-box {
-	background: #f8fafc;
+	background: #f7fbff;
 	padding: 12px;
 	border-radius: 6px;
 	display: flex;
 	align-items: center;
 	gap: 12px;
-	border: 1px solid #d4d4d8;
+	border: 1px solid #dbe7f5;
 	font-size: 14px;
 	font-family: monospace;
 }
@@ -252,7 +305,7 @@
 	padding: 2px 8px;
 	border-radius: 4px;
 	font-size: 12px;
-	border: 1px solid #d4d4d8;
+	border: 1px solid #cbd5e1;
 }
 
 .gl-sec-reference-link {
@@ -265,7 +318,7 @@
 
 .gl-sec-modal-footer {
 	padding: 16px;
-	border-top: 1px solid #e5e7eb;
+	border-top: 1px solid #dbe7f5;
 	display: flex;
 	justify-content: flex-end;
 	margin-top: 16px;
@@ -273,8 +326,8 @@
 
 .gl-sec-modal-close-btn {
 	padding: 8px 16px;
-	background: #f8fafc;
-	border: 1px solid #d4d4d8;
+	background: #f7fbff;
+	border: 1px solid #cbd5e1;
 	border-radius: 4px;
 	cursor: pointer;
 	font-weight: 600;

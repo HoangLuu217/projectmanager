@@ -12,7 +12,21 @@ export type NotificationItem = {
   created_at: string;
 };
 
+export type CreateNotificationPayload = {
+  user_id: number;
+  type: string;
+  title: string;
+  content: string;
+  ref_id?: string | null;
+  ref_table?: string | null;
+};
+
 class NotificationService {
+  async create(payload: CreateNotificationPayload): Promise<NotificationItem> {
+    const response = await api.post<{ data: NotificationItem }>('/notifications', payload);
+    return response.data.data;
+  }
+
   async getByUser(userId: number): Promise<NotificationItem[]> {
     const response = await api.get<{ data: NotificationItem[] }>(`/notifications`, {
       params: { user_id: String(userId) },

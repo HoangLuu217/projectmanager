@@ -25,6 +25,18 @@ export class GitlabPipeline {
   @Column({ type: 'int' })
   gitlab_config_id: number;
 
+  @Column({ type: 'varchar', length: 32, nullable: true })
+  gitlab_pipeline_id: string | null;
+
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  ref: string | null;
+
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  sha: string | null;
+
+  @Column({ type: 'varchar', length: 1000, nullable: true })
+  web_url: string | null;
+
   @Column({ type: 'enum', enum: PipelineStatus })
   status: PipelineStatus;
 

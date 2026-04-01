@@ -25,6 +25,26 @@ export interface ProjectTokenOptionsDto {
 
 export type RotateProjectAccessTokenDto = ProjectTokenOptionsDto;
 
+export interface ProjectAccessTokenInfoDto {
+  has_token: boolean;
+  access_token: string | null;
+  token_expires_at: Date | null;
+  repo_id: string | null;
+}
+
+export interface GitlabRepositorySummaryDto {
+  id: number;
+  name: string;
+  path_with_namespace: string;
+  web_url: string;
+  visibility?: string;
+  default_branch?: string | null;
+}
+
+export interface LinkGitlabRepositoryDto {
+  repo_id: string;
+}
+
 export interface UpdateProjectDto {
   name?: string;
   description?: string;

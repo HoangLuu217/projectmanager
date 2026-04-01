@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { authService } from '../auth/authService';
 import { useAuth } from '../auth/AuthContext';
 import { getPostLoginPath } from '../auth/authUtils';
@@ -13,6 +13,7 @@ type Turnstile = {
 
 export const Login = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { login } = useAuth();
   const [email, setEmail] = useState('');
   const [otpDigits, setOtpDigits] = useState<string[]>(Array.from({ length: 6 }, () => ''));
@@ -30,6 +31,20 @@ export const Login = () => {
   const siteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined;
   const isEmailValid = useMemo(() => /\S+@\S+\.\S+/.test(email.trim()), [email]);
   const otpValue = otpDigits.join('');
+
+  const getRedirectPath = (): string | null => {
+    const params = new URLSearchParams(location.search);
+    const redirect = params.get('redirect');
+    if (!redirect) {
+      return null;
+    }
+
+    if (!redirect.startsWith('/') || redirect.startsWith('//')) {
+      return null;
+    }
+
+    return redirect;
+  };
 
   const openOtpModal = (title: string, message: string) => {
     setError(null);
@@ -69,6 +84,30 @@ export const Login = () => {
     }
 
     return `Mã OTP không đúng. ${remainingText} ${lockText}`.trim();
+  };
+
+  const resolveAuthErrorMessage = (rawMessage?: string) => {
+    if (!rawMessage) {
+      return 'Không thể gửi OTP. Vui lòng thử lại.';
+    }
+
+    if (rawMessage === 'CAPTCHA_INVALID') {
+      return 'Captcha không hợp lệ hoặc đã hết hạn. Vui lòng xác thực lại.';
+    }
+
+    if (rawMessage === 'CAPTCHA_UNREACHABLE') {
+      return 'Không thể xác thực captcha lúc này. Vui lòng thử lại sau ít phút.';
+    }
+
+    if (rawMessage.includes('timeout') || rawMessage.includes('ECONNABORTED')) {
+      return 'Yêu cầu gửi OTP bị timeout. Vui lòng kiểm tra mạng rồi thử lại.';
+    }
+
+    if (rawMessage === 'Network Error') {
+      return 'Không kết nối được backend. Kiểm tra server API đang chạy ở cổng 3000.';
+    }
+
+    return rawMessage;
   };
 
   useEffect(() => {
@@ -191,7 +230,13 @@ export const Login = () => {
         resetOtpFlow();
         return;
       }
-      const message = code || 'Không thể gửi OTP. Vui lòng thử lại.';
+
+      const rawMessage = typeof code === 'string' && code.length > 0
+        ? code
+        : typeof err?.message === 'string'
+          ? err.message
+          : undefined;
+      const message = resolveAuthErrorMessage(rawMessage);
       setError(message);
     } finally {
       setIsLoading(false);
@@ -212,7 +257,8 @@ export const Login = () => {
       setIsLoading(true);
       const response = await authService.verifyOtp(email, otpValue);
       login(response.access_token, response.refresh_token, false, 'local');
-      navigate(getPostLoginPath(response.access_token));
+      const redirectPath = getRedirectPath();
+      navigate(redirectPath || getPostLoginPath(response.access_token));
     } catch (err: any) {
       const data = err?.response?.data;
       const code = data?.message;
@@ -226,7 +272,12 @@ export const Login = () => {
         return;
       }
 
-      const message = code || 'OTP không hợp lệ. Vui lòng thử lại.';
+      const rawMessage = typeof code === 'string' && code.length > 0
+        ? code
+        : typeof err?.message === 'string'
+          ? err.message
+          : undefined;
+      const message = resolveAuthErrorMessage(rawMessage);
       setError(message);
     } finally {
       setIsLoading(false);
@@ -373,7 +424,7 @@ export const Login = () => {
                 required
               />
               <div className="captcha-box">
-                <div ref={captchaRef} />
+                {siteKey ? <div ref={captchaRef} /> : <div className="helper-text">Thiếu cấu hình VITE_TURNSTILE_SITE_KEY nên Cloudflare Turnstile chưa hiển thị.</div>}
               </div>
               {error ? <div className="error-text">{error}</div> : null}
               {info ? <div className="helper-text">{info}</div> : null}
@@ -424,7 +475,7 @@ export const Login = () => {
               {info ? <div className="helper-text">{info}</div> : null}
               {secondsLeft <= 0 ? (
                 <div className="captcha-box">
-                  <div ref={captchaRef} />
+                  {siteKey ? <div ref={captchaRef} /> : <div className="helper-text">Thiếu cấu hình VITE_TURNSTILE_SITE_KEY nên Cloudflare Turnstile chưa hiển thị.</div>}
                 </div>
               ) : null}
               <div className="otp-actions">

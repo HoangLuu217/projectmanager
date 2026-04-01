@@ -313,6 +313,71 @@ class AuthService {
 		return gitlabService.getAuthorizationUrl(state);
 	}
 
+	async connectGitlabAccount(
+		userId: number,
+		code: string,
+	): Promise<{ gitlab_user_id: number; gitlab_username: string }> {
+		const token = await gitlabService.exchangeCodeForToken(code);
+		if (!token.access_token) {
+			throw new Error('Missing GitLab access token');
+		}
+
+		const profile = await gitlabService.fetchUser(token.access_token);
+		if (!profile?.id) {
+			throw new Error('Invalid GitLab user profile');
+		}
+
+		const gitlabProviderId = String(profile.id);
+		const gitlabUsername = profile.username || profile.name || profile.email;
+		const expiresAt = token.expires_in
+			? new Date(Date.now() + token.expires_in * 1000)
+			: undefined;
+
+		const existingProvider = await this.providerRepository.findOne({
+			where: {
+				provider: AuthProvider.GITLAB,
+				provider_id: gitlabProviderId,
+			},
+		});
+
+		if (existingProvider && existingProvider.user_id !== userId) {
+			throw new Error('GITLAB_ACCOUNT_ALREADY_LINKED');
+		}
+
+		const user = await this.userRepository.findOne({
+			where: { id: userId },
+			relations: ['providers'],
+		});
+
+		if (!user) {
+			throw new Error('User not found');
+		}
+
+		let provider = await this.providerRepository.findOne({
+			where: { user_id: userId, provider: AuthProvider.GITLAB },
+		});
+
+		if (!provider) {
+			provider = this.providerRepository.create({
+				user_id: userId,
+				provider: AuthProvider.GITLAB,
+			});
+		}
+
+		provider.provider_id = gitlabProviderId;
+		provider.provider_email = gitlabUsername;
+		provider.access_token = token.access_token;
+		provider.access_token_expires_at = expiresAt;
+		provider.refresh_token = provider.refresh_token ?? null;
+		provider.token_expires_at = provider.token_expires_at ?? null;
+		await this.providerRepository.save(provider);
+
+		user.gitlab_user_id = profile.id;
+		await this.userRepository.save(user);
+
+		return { gitlab_user_id: profile.id, gitlab_username: gitlabUsername };
+	}
+
 	async loginWithGitlabCode(code: string): Promise<LoginResult> {
 		const token = await gitlabService.exchangeCodeForToken(code);
 		if (!token.access_token) {

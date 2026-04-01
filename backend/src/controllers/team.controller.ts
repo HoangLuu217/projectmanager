@@ -20,15 +20,20 @@ export class TeamController {
     try {
       const projectId = parseInt(req.params.id as string);
       const data: CreateTeamDto = req.body;
+      const actorUserId = (req as AuthenticatedRequest).user.sub;
 
       if (!data.name) {
         res.status(400).json({ error: 'Team name is required' });
         return;
       }
 
-      const team = await teamService.createTeam(projectId, data);
+      const team = await teamService.createTeam(projectId, data, actorUserId);
       res.status(201).json(team);
     } catch (error: any) {
+      if (error.message === 'Only project owner can create teams') {
+        res.status(403).json({ error: error.message });
+        return;
+      }
       res.status(500).json({ error: error.message });
     }
   }
@@ -66,10 +71,15 @@ export class TeamController {
     try {
       const teamId = parseInt(req.params.id as string);
       const projectId = parseInt(req.params.projectId as string);
+      const actorUserId = (req as AuthenticatedRequest).user.sub;
       
-      await teamService.deleteTeam(teamId, projectId);
+      await teamService.deleteTeam(teamId, projectId, actorUserId);
       res.status(204).send();
     } catch (error: any) {
+      if (error.message === 'Only project owner can delete teams') {
+        res.status(403).json({ error: error.message });
+        return;
+      }
       if (error.message === 'Team not found') {
         res.status(404).json({ error: error.message });
         return;
@@ -89,7 +99,8 @@ export class TeamController {
   async getTeamsByProject(req: Request, res: Response): Promise<void> {
     try {
       const projectId = parseInt(req.params.id as string);
-      const teams = await teamService.getTeamsByProject(projectId);
+      const actorUserId = (req as AuthenticatedRequest).user.sub;
+      const teams = await teamService.getTeamsByProject(projectId, actorUserId);
       res.json(teams);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
@@ -175,10 +186,15 @@ export class TeamController {
     try {
       const projectId = parseInt(req.params.projectId as string);
       const teamId = parseInt(req.params.teamId as string);
-      const members = await teamService.getTeamMembers(projectId, teamId);
+      const actorUserId = (req as AuthenticatedRequest).user.sub;
+      const members = await teamService.getTeamMembers(projectId, teamId, actorUserId);
       res.json(members);
     } catch (error: any) {
       if (error.message === 'Team does not belong to this project') {
+        res.status(403).json({ error: error.message });
+        return;
+      }
+      if (error.message === 'Forbidden: team members only') {
         res.status(403).json({ error: error.message });
         return;
       }
