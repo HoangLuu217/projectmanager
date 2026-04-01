@@ -1,5 +1,5 @@
 ﻿import { useState, useMemo } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { useGitlabContext } from './GitlabContext.ts';
 import '../../styles/gitlab/GitlabCommits.css';
 import { gitlabService, type GitlabCommit, type GitlabCommitDetail } from '../../services/gitlab.service';
@@ -126,6 +126,12 @@ export default function GitlabCommits() {
                       >
                         {loadingCommitSha === commit.commit_hash ? 'Loading...' : 'Details'}
                       </button>
+                      <Link
+                        to={`/projects/${projectId}/gitlab/commits/${encodeURIComponent(commit.commit_hash)}/changes`}
+                        className="gl-commit-detail-btn"
+                      >
+                        Changes
+                      </Link>
                     </div>
                   </div>
                 ))}
