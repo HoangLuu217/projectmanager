@@ -547,47 +547,49 @@ export const TeamDetailPage = () => {
 
   return (
     <>
-      <section className="dashboard-section">
-        <div className="section-header">
-          <h2>{team?.name ?? `Team #${parsedTeamId}`}</h2>
-          <p>
-            Project #{parsedProjectId} · Team #{parsedTeamId}
-          </p>
-        </div>
+      <section className="dashboard-section team-detail-layout">
+        <div className="panel-card team-detail-top">
+          <div className="section-header">
+            <h2>{team?.name ?? `Team #${parsedTeamId}`}</h2>
+            <p>
+              Project #{parsedProjectId} · Team #{parsedTeamId}
+            </p>
+          </div>
 
-        <div className="project-actions" style={{ marginBottom: '8px' }}>
-          <Link className="btn btn-secondary" to={`/projects/${parsedProjectId}/teams`}>
-            Back to Team List
-          </Link>
-          {canManageTeam && (
+          <div className="project-actions team-detail-actions">
+            <Link className="btn btn-secondary" to={`/projects/${parsedProjectId}/teams`}>
+              Back to Team List
+            </Link>
+            {canManageTeam && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setConfirmDeleteTeam(true)}
+                disabled={deletingTeam}
+              >
+                {deletingTeam ? 'Deleting...' : 'Delete Team'}
+              </button>
+            )}
+          </div>
+
+          <div className="team-tabs">
             <button
               type="button"
-              className="btn btn-secondary"
-              onClick={() => setConfirmDeleteTeam(true)}
-              disabled={deletingTeam}
+              className={`team-tab ${activeTab === 'members' ? 'active' : ''}`}
+              onClick={() => setActiveTab('members')}
             >
-              {deletingTeam ? 'Deleting...' : 'Delete Team'}
+              Members
             </button>
-          )}
-        </div>
-
-        <div className="team-tabs">
-          <button
-            type="button"
-            className={`team-tab ${activeTab === 'members' ? 'active' : ''}`}
-            onClick={() => setActiveTab('members')}
-          >
-            Members
-          </button>
-          {canManageTeam && (
-            <button
-              type="button"
-              className={`team-tab ${activeTab === 'intern-tracking' ? 'active' : ''}`}
-              onClick={() => setActiveTab('intern-tracking')}
-            >
-              Intern Tracking
-            </button>
-          )}
+            {canManageTeam && (
+              <button
+                type="button"
+                className={`team-tab ${activeTab === 'intern-tracking' ? 'active' : ''}`}
+                onClick={() => setActiveTab('intern-tracking')}
+              >
+                Intern Tracking
+              </button>
+            )}
+          </div>
         </div>
 
         {activeTab === 'members' && (
@@ -663,7 +665,7 @@ export const TeamDetailPage = () => {
         )}
 
         {activeTab === 'intern-tracking' && (
-          <div className="dashboard-section">
+          <div className="team-detail-stack">
             {internError && (
               <div className="panel-card">
                 <p className="muted">{internError}</p>
