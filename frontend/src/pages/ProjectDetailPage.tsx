@@ -335,8 +335,6 @@ export const ProjectDetailPage = () => {
 			params.delete('settings');
 			const nextSearch = params.toString();
 			navigate(`${location.pathname}${nextSearch ? `?${nextSearch}` : ''}${location.hash}`, { replace: true });
-		} else {
-			setActiveModal(null);
 		}
 	}, [location.search, location.pathname, location.hash, project]);
 
