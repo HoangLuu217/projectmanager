@@ -316,7 +316,17 @@ export default function GitlabPage() {
 
       {error ? <div className="error-banner">{error}</div> : null}
 
-      <Outlet context={outletContext} />
+      {configMissing ? (
+        <div className="empty-card">
+          <h3>Project chua co GitLab config</h3>
+          <p>
+            Chua the hien thi commits, merge requests, pipelines va vulnerabilities. Vui long cau hinh GitLab cho project truoc khi test dashboard.
+          </p>
+        </div>
+      ) : (
+        <Outlet context={outletContext} />
+      )}
+
       {loadingData ? <div className="helper-text">Dang tai du lieu GitLab...</div> : null}
     </section>
   );

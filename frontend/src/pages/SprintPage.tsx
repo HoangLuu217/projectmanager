@@ -309,7 +309,7 @@ export default function SprintPage() {
   };
 
   return (
-    <div className="content-area" style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
+    <div className="content-area">
       {/* HEADER */}
       <div className="section-header">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -418,7 +418,7 @@ export default function SprintPage() {
             title="Xem và quản lý GitLab Issues"
             style={{ marginLeft: '8px' }}
           >
-            📋 Issues
+            Issues
           </button>
         </div>
       </div>
@@ -458,19 +458,19 @@ export default function SprintPage() {
       </div>
 
       {/* TABLE */}
-      <div className="table-shell">
-        <div className="table-header">
-          <div>Name</div>
-          <div>Tasks</div>
-          <div>Goal</div>
-          <div>Start</div>
-          <div>End</div>
-          <div>Status</div>
-          <div>Actions</div>
-        </div>
+      <div className="sprint-table-wrapper" style={{ marginTop: 16 }}>
+        <div className="sprint-table-content">
+          <div className="sprint-table-row table-header">
+            <div>Name</div>
+            <div style={{ textAlign: 'center' }}>Tasks</div>
+            <div>Goal</div>
+            <div>Start - End</div>
+            <div style={{ textAlign: 'center' }}>Status</div>
+            <div>Actions</div>
+          </div>
 
         {filteredSprints.map((s) => (
-          <div key={s.id} className="table-row">
+          <div key={s.id} className="sprint-table-row table-row">
             {/* NAME */}
             <div
               className="cursor-pointer text-blue-600"
@@ -487,6 +487,7 @@ export default function SprintPage() {
                       name: e.target.value,
                     })
                   }
+                  style={{ width: '100%' }}
                 />
               ) : (
                 s.name
@@ -494,7 +495,7 @@ export default function SprintPage() {
             </div>
 
             {/* TASKS */}
-            <div>{taskCountBySprint[s.id] ?? 0}</div>
+            <div style={{ textAlign: 'center' }}>{taskCountBySprint[s.id] ?? 0}</div>
 
             {/* GOAL */}
             <div>
@@ -508,6 +509,7 @@ export default function SprintPage() {
                       goal: e.target.value,
                     })
                   }
+                  style={{ width: '100%' }}
                 />
               ) : (
                 s.goal
@@ -517,43 +519,49 @@ export default function SprintPage() {
             {/* DATE */}
             <div>
               {editingId === s.id ? (
-                <input
-                  type="date"
-                  className="input-field"
-                  value={editData.start_date}
-                  onChange={(e) =>
-                    setEditData({
-                      ...editData,
-                      start_date: e.target.value,
-                    })
-                  }
-                />
+                <div style={{ display: 'flex', gap: '4px', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '2px', flex: 1, minWidth: 0 }}>
+                    <input
+                      type="date"
+                      className="input-field"
+                      value={editData.start_date}
+                      style={{ fontSize: '12px', width: '100%' }}
+                      onChange={(e) =>
+                        setEditData({
+                          ...editData,
+                          start_date: e.target.value,
+                        })
+                      }
+                    />
+                  </div>
+                  <div style={{ fontSize: '11px', color: '#ccc', fontWeight: '600', flex: '0 0 auto' }}>—</div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '2px', flex: 1, minWidth: 0 }}>
+                    <input
+                      type="date"
+                      className="input-field"
+                      style={{ fontSize: '12px', width: '100%' }}
+                      min={editData.start_date}
+                      value={editData.end_date}
+                      onChange={(e) =>
+                        setEditData({
+                          ...editData,
+                          end_date: e.target.value,
+                        })
+                      }
+                    />
+                  </div>
+                </div>
               ) : (
-                s.start_date
-              )}
-            </div>
-
-            <div>
-              {editingId === s.id ? (
-                <input
-                  type="date"
-                  className="input-field"
-                  min={editData.start_date}
-                  value={editData.end_date}
-                  onChange={(e) =>
-                    setEditData({
-                      ...editData,
-                      end_date: e.target.value,
-                    })
-                  }
-                />
-              ) : (
-                s.end_date
+                <div style={{ display: 'flex', gap: '4px', alignItems: 'center', justifyContent: 'space-between', fontSize: '13px', minWidth: 0 }}>
+                  <span style={{ fontWeight: '500', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.start_date}</span>
+                  <span style={{ fontSize: '12px', color: '#d1d5db', fontWeight: '600', flex: '0 0 auto' }}>—</span>
+                  <span style={{ fontWeight: '500', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.end_date}</span>
+                </div>
               )}
             </div>
 
             {/* STATUS */}
-            <div>
+            <div style={{ textAlign: 'center' }}>
               {editingId === s.id ? (
                 <select
                   className="input-field"
@@ -590,6 +598,14 @@ export default function SprintPage() {
                 </>
               ) : (
                 <>
+                  <button
+                    onClick={() => navigate(`/projects/${id}/sprint/${s.id}/tasks`)}
+                    className="btn btn-primary"
+                    title="View and manage tasks in this sprint"
+                  >
+                    Show Tasks
+                  </button>
+
                   <button
                     onClick={() => startEditing(s)}
                     className="btn btn-secondary"
@@ -628,14 +644,16 @@ export default function SprintPage() {
                     }}
                     className="btn btn-secondary"
                     disabled={!permissionService.canUpdateSprint(permissions)}
+                    title="Delete sprint"
                   >
-                    🗑
+                    Delete
                   </button>
                 </>
               )}
             </div>
           </div>
         ))}
+        </div>
       </div>
 
       {toast && (
