@@ -24,6 +24,8 @@ export const ProfileEditForm = ({ initialName, onProfileUpdated }: ProfileEditFo
     setStatus(null);
 
     try {
+      let nextAvatarUrl: string | null = null;
+
       // Update profile name
       if (name !== initialName) {
         await userService.updateProfile(name);
@@ -31,7 +33,8 @@ export const ProfileEditForm = ({ initialName, onProfileUpdated }: ProfileEditFo
 
       // Upload avatar if selected
       if (avatarFile) {
-        await userService.uploadAvatar(avatarFile);
+        const uploadResult = await userService.uploadAvatar(avatarFile);
+        nextAvatarUrl = uploadResult.avatar_url;
       }
 
       setStatus('Profile updated successfully!');
@@ -41,6 +44,13 @@ export const ProfileEditForm = ({ initialName, onProfileUpdated }: ProfileEditFo
       if (onProfileUpdated) {
         onProfileUpdated();
       }
+
+      window.dispatchEvent(new CustomEvent('user:profile-updated', {
+        detail: {
+          full_name: name,
+          avatar_url: nextAvatarUrl,
+        },
+      }));
     } catch (error) {
       console.error('Failed to update profile:', error);
       setStatus('Failed to update profile. Please try again.');

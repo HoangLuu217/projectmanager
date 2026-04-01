@@ -15,12 +15,15 @@ import { ProjectMembersPage } from './pages/ProjectMembersPage';
 import { ProtectedRoute } from './auth/ProtectedRoute';
 import { AppLayout } from './components/layout/AppLayout';
 import TaskPage from './pages/TasksPage';
+import SprintPage from './pages/SprintPage';
 import GitlabPage from './pages/GitlabPage';
 import GitlabOverview from './pages/gitlab/GitlabOverview';
 import GitlabCommits from './pages/gitlab/GitlabCommits';
 import GitlabMergeRequests from './pages/gitlab/GitlabMergeRequests';
 import GitlabPipelines from './pages/gitlab/GitlabPipelines';
 import GitlabSecurity from './pages/gitlab/GitlabSecurity';
+import { InviteAcceptancePage } from './pages/InviteAcceptancePage';
+import { ProjectJoinByLinkPage } from './pages/ProjectJoinByLinkPage';
 
 function App() {
   return (
@@ -29,6 +32,14 @@ function App() {
       <Route path="/login" element={<Login />} />
       <Route path="/auth/callback" element={<AuthCallback />} />
       <Route path="/oauth-callback" element={<OAuthCallback />} />
+      <Route
+        path="/invite/:token"
+        element={<InviteAcceptancePage />}
+      />
+      <Route
+        path="/join/:token"
+        element={<ProjectJoinByLinkPage />}
+      />
       <Route
         element={
           <ProtectedRoute>
@@ -58,7 +69,9 @@ function App() {
           element={<ProfilePage />}
         />
 
-        <Route path="/sprint/:id/tasks" element={<TaskPage />} />
+        <Route path="/projects/:projectId/sprint/:sprintId/tasks" element={<TaskPage />} />
+
+        <Route path="/projects/:projectId/sprint" element={<SprintPage />} />
 
         <Route path="/projects/:projectId/gitlab" element={<GitlabPage />}>
           <Route index element={<Navigate to="overview" replace />} />

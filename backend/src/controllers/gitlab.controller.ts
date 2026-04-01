@@ -1,22 +1,17 @@
 import {Request,Response } from 'express'
 import { AppDataSource } from '../config/database'
 import { GitlabConfig } from '../models/gitlab-config.model'
+import { Project } from '../models/project.model'
+import { GitlabIssue } from '../models/gitlab-issue.model'
 import { Vulnerability, VulnerabilityStatus, VulnerabilitySeverity, VulnerabilityScanner } from '../models/vulnerability.model'
-import { ProjectMember, ProjectRole } from '../models/project-member.model'
-import { NotificationRefTable, NotificationType } from '../models/notification.model';
-import { notificationService } from '../services/notification.service';
 import * as gitlabService from '../services/gitlab.service'
 import { emitProjectActivityChanged } from '../socket/team-realtime.socket'
 
 function extractLocationFromFingerprint(fingerprint: string | null): { file: string | null; line: number | null } {
   if (!fingerprint) return { file: null, line: null };
   const [file, line] = fingerprint.split(':');
-  const normalizedFile =
-    typeof file === 'string' && file.trim() !== '' && file !== 'undefined' && file !== 'null'
-      ? file
-      : null;
   return {
-    file: normalizedFile,
+    file: file ?? null,
     line: Number.isFinite(Number(line)) ? Number(line) : null,
   };
 }
@@ -53,39 +48,6 @@ function shortText(value: string, max = 120): string {
   if (!value) return '';
   if (value.length <= max) return value;
   return `${value.slice(0, max - 3)}...`;
-}
-
-const vulnerabilityStatusTransitions: Record<VulnerabilityStatus, VulnerabilityStatus[]> = {
-  [VulnerabilityStatus.OPEN]: [VulnerabilityStatus.ACKNOWLEDGED, VulnerabilityStatus.IN_PROGRESS],
-  [VulnerabilityStatus.ACKNOWLEDGED]: [VulnerabilityStatus.OPEN, VulnerabilityStatus.IN_PROGRESS],
-  [VulnerabilityStatus.IN_PROGRESS]: [VulnerabilityStatus.OPEN, VulnerabilityStatus.FIXED],
-  [VulnerabilityStatus.FIXED]: [VulnerabilityStatus.IN_PROGRESS, VulnerabilityStatus.VERIFIED],
-  [VulnerabilityStatus.VERIFIED]: [VulnerabilityStatus.IN_PROGRESS],
-};
-
-function isValidVulnerabilityStatus(value: unknown): value is VulnerabilityStatus {
-  return typeof value === 'string' && Object.values(VulnerabilityStatus).includes(value as VulnerabilityStatus);
-}
-
-function normalizeEvidenceUrl(value: unknown): string | null {
-  if (value === undefined || value === null) return null;
-  if (typeof value !== 'string') return null;
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-
-  try {
-    const parsed = new URL(trimmed);
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      return null;
-    }
-    return trimmed;
-  } catch {
-    return null;
-  }
-}
-
-function isPrivilegedProjectRole(role: ProjectRole | null): boolean {
-  return role === ProjectRole.OWNER || role === ProjectRole.MENTOR;
 }
 export class GitlabController {
     // POST /api/gitlab/config/:projectID
@@ -316,22 +278,6 @@ export class GitlabController {
     }
   }
 
-  // GET /api/gitlab/:projectId/commits/:sha
-  async getCommitDetails(req: Request, res: Response): Promise<Response> {
-    try {
-      const projectId = Number(req.params.projectId);
-      const sha = String(req.params.sha || '').trim();
-      if (!Number.isFinite(projectId) || !sha) {
-        return res.status(400).json({ message: 'projectId hoặc sha không hợp lệ' });
-      }
-      const data = await gitlabService.getCommitDetails(projectId, sha);
-      return res.status(200).json(data);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Lỗi lấy chi tiết commit';
-      return res.status(500).json({ message });
-    }
-  }
-
   // GET /api/gitlab/:projectId/merge-requests
   async getMergeRequests(req: Request, res: Response): Promise<Response> {
     try {
@@ -370,6 +316,25 @@ export class GitlabController {
     }
   }
 
+  // GET /api/gitlab/:projectId/changed-files?mr_iid=123 | ?commit_sha=abc123
+  async getChangedFiles(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const mrIid = typeof req.query.mr_iid === 'string' ? req.query.mr_iid : undefined;
+      const commitSha = typeof req.query.commit_sha === 'string' ? req.query.commit_sha : undefined;
+
+      if (!mrIid && !commitSha) {
+        return res.status(400).json({ message: 'mr_iid hoặc commit_sha là bắt buộc' });
+      }
+
+      const data = await gitlabService.getChangedFiles(projectId, { mrIid, commitSha });
+      return res.status(200).json(data);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Lỗi lấy changed files';
+      return res.status(500).json({ message });
+    }
+  }
+
   // GET /api/gitlab/:projectId/events
   async getProjectEvents(req: Request, res: Response): Promise<Response> {
     try {
@@ -398,54 +363,8 @@ export class GitlabController {
       if (req.query.status) where.status = req.query.status;
 
       const data = await vulnRepo.find({ where, order: { detected_at: 'DESC' } });
-
-      const deduped = data.filter((v, index, arr) => {
-        const fallbackLocation = extractLocationFromFingerprint(v.fingerprint);
-        const normalizedFile =
-          typeof v.location_file === 'string' &&
-          v.location_file.trim() !== '' &&
-          v.location_file !== 'undefined' &&
-          v.location_file !== 'null'
-            ? v.location_file
-            : fallbackLocation.file;
-        const normalizedLine = v.location_start_line ?? fallbackLocation.line;
-        const normalizedTitle = (v.title || '').trim().toLowerCase();
-        const extKey = v.external_finding_id ? `ext:${v.external_finding_id}` : null;
-        const fallbackKey = `fb:${normalizedTitle}|${normalizedFile || ''}|${normalizedLine || ''}|${v.severity || ''}`;
-        const key = extKey || fallbackKey;
-
-        return index === arr.findIndex((item) => {
-          const itemFallback = extractLocationFromFingerprint(item.fingerprint);
-          const itemFile =
-            typeof item.location_file === 'string' &&
-            item.location_file.trim() !== '' &&
-            item.location_file !== 'undefined' &&
-            item.location_file !== 'null'
-              ? item.location_file
-              : itemFallback.file;
-          const itemLine = item.location_start_line ?? itemFallback.line;
-          const itemTitle = (item.title || '').trim().toLowerCase();
-          const itemExtKey = item.external_finding_id ? `ext:${item.external_finding_id}` : null;
-          const itemFallbackKey = `fb:${itemTitle}|${itemFile || ''}|${itemLine || ''}|${item.severity || ''}`;
-          return (itemExtKey || itemFallbackKey) === key;
-        });
-      });
-
-      const formatted = deduped.map((v) => {
-        const fallbackLocation = extractLocationFromFingerprint(v.fingerprint);
-        const normalizedFile =
-          typeof v.location_file === 'string' &&
-          v.location_file.trim() !== '' &&
-          v.location_file !== 'undefined' &&
-          v.location_file !== 'null'
-            ? v.location_file
-            : fallbackLocation.file;
-        const location = {
-          file: normalizedFile,
-          line: v.location_start_line ?? fallbackLocation.line,
-          start_line: v.location_start_line ?? null,
-          end_line: v.location_end_line ?? null,
-        };
+      const formatted = data.map((v) => {
+        const location = extractLocationFromFingerprint(v.fingerprint);
         const fullText = `${v.title ?? ''} ${v.description ?? ''}`;
         const issueType = detectIssueType(fullText);
 
@@ -457,11 +376,6 @@ export class GitlabController {
           status_label: v.status,
           scanner_label: v.scanner ?? VulnerabilityScanner.SAST,
           location,
-          location_file: normalizedFile,
-          location_start_line: v.location_start_line,
-          location_end_line: v.location_end_line,
-          reference_url: v.reference_url,
-          cve: v.cve,
           risk_summary: getRiskSummary(issueType),
           fix_hint: getFixHint(issueType),
         };
@@ -483,238 +397,13 @@ export class GitlabController {
         return res.status(404).json({ message: 'Không tìm thấy vulnerability' });
       }
 
-      const actorUserId = req.user?.sub;
-      const actorRole = req.user?.role;
-      const { status, assigned_to, due_date, fix_evidence_url, verify_evidence_url } = req.body;
-
-      const nextAssignedTo =
-        assigned_to !== undefined
-          ? assigned_to === null || assigned_to === ''
-            ? null
-            : Number(assigned_to)
-          : vuln.assigned_to;
-
-      if (assigned_to !== undefined && nextAssignedTo !== null && !Number.isFinite(nextAssignedTo)) {
-        return res.status(400).json({ message: 'assigned_to không hợp lệ' });
-      }
-
-      if (fix_evidence_url !== undefined && fix_evidence_url !== null && typeof fix_evidence_url !== 'string') {
-        return res.status(400).json({ message: 'fix_evidence_url không hợp lệ' });
-      }
-
-      if (verify_evidence_url !== undefined && verify_evidence_url !== null && typeof verify_evidence_url !== 'string') {
-        return res.status(400).json({ message: 'verify_evidence_url không hợp lệ' });
-      }
-
-      const normalizedFixEvidenceUrl =
-        fix_evidence_url === undefined
-          ? undefined
-          : fix_evidence_url === null || String(fix_evidence_url).trim() === ''
-            ? null
-            : normalizeEvidenceUrl(fix_evidence_url);
-
-      const normalizedVerifyEvidenceUrl =
-        verify_evidence_url === undefined
-          ? undefined
-          : verify_evidence_url === null || String(verify_evidence_url).trim() === ''
-            ? null
-            : normalizeEvidenceUrl(verify_evidence_url);
-
-      if (fix_evidence_url !== undefined && fix_evidence_url !== null && String(fix_evidence_url).trim() !== '' && !normalizedFixEvidenceUrl) {
-        return res.status(400).json({ message: 'fix_evidence_url phải là link http/https hợp lệ' });
-      }
-
-      if (
-        verify_evidence_url !== undefined &&
-        verify_evidence_url !== null &&
-        String(verify_evidence_url).trim() !== '' &&
-        !normalizedVerifyEvidenceUrl
-      ) {
-        return res.status(400).json({ message: 'verify_evidence_url phải là link http/https hợp lệ' });
-      }
-
-      const isAdmin = String(actorRole || '').toLowerCase() === 'admin';
-      let actorProjectRole: ProjectRole | null = null;
-      let vulnerabilityProjectId: number | null = null;
-
-      const needsMembershipCheck =
-        assigned_to !== undefined || due_date !== undefined || status !== undefined || verify_evidence_url !== undefined;
-
-      if (needsMembershipCheck && actorUserId && !isAdmin) {
-        const configRepo = AppDataSource.getRepository(GitlabConfig);
-        const memberRepo = AppDataSource.getRepository(ProjectMember);
-        const config = await configRepo.findOne({
-          where: { id: vuln.gitlab_config_id },
-          select: ['project_id'],
-        });
-
-        if (config) {
-          vulnerabilityProjectId = config.project_id;
-          const membership = await memberRepo.findOneBy({
-            projectId: config.project_id,
-            userId: actorUserId,
-          });
-          actorProjectRole = membership?.role ?? null;
-        }
-      }
-
-      if (vulnerabilityProjectId === null) {
-        const configRepo = AppDataSource.getRepository(GitlabConfig);
-        const config = await configRepo.findOne({
-          where: { id: vuln.gitlab_config_id },
-          select: ['project_id'],
-        });
-        vulnerabilityProjectId = config?.project_id ?? null;
-      }
-
-      const canManageAssignmentAndDeadline =
-        isAdmin || isPrivilegedProjectRole(actorProjectRole);
-
-      const canVerifyVulnerability = isAdmin || isPrivilegedProjectRole(actorProjectRole);
-
-      if ((assigned_to !== undefined || due_date !== undefined) && !canManageAssignmentAndDeadline) {
-        return res.status(403).json({ message: 'Chỉ admin/owner/mentor mới có thể gán người xử lý hoặc sửa deadline' });
-      }
-
-      if (verify_evidence_url !== undefined && !canVerifyVulnerability) {
-        return res.status(403).json({ message: 'Chỉ admin/owner/mentor mới có thể cập nhật bằng chứng xác minh' });
-      }
-
-      let nextStatus = vuln.status;
-      if (status !== undefined) {
-        if (!isValidVulnerabilityStatus(status)) {
-          return res.status(400).json({ message: 'status không hợp lệ' });
-        }
-        nextStatus = status;
-
-        if (nextStatus !== vuln.status) {
-          const allowed = vulnerabilityStatusTransitions[vuln.status] ?? [];
-          if (!allowed.includes(nextStatus)) {
-            return res.status(400).json({ message: `Không thể chuyển trạng thái từ ${vuln.status} sang ${nextStatus}` });
-          }
-        }
-      }
-
-      if (
-        (nextStatus === VulnerabilityStatus.ACKNOWLEDGED || nextStatus === VulnerabilityStatus.IN_PROGRESS) &&
-        !nextAssignedTo
-      ) {
-        return res.status(400).json({ message: 'Cần gán người xử lý trước khi ACKNOWLEDGED hoặc IN_PROGRESS' });
-      }
-
-      if (
-        status === VulnerabilityStatus.ACKNOWLEDGED &&
-        nextAssignedTo &&
-        actorUserId &&
-        !isAdmin &&
-        Number(nextAssignedTo) !== actorUserId
-      ) {
-        return res.status(403).json({ message: 'Chỉ người được giao hoặc admin mới có thể ACKNOWLEDGED' });
-      }
-
-      if (vuln.status === VulnerabilityStatus.IN_PROGRESS && nextStatus === VulnerabilityStatus.FIXED) {
-        const effectiveFixEvidenceUrl = normalizedFixEvidenceUrl === undefined ? vuln.fix_evidence_url : normalizedFixEvidenceUrl;
-        if (!effectiveFixEvidenceUrl) {
-          return res.status(400).json({ message: 'Cần cung cấp link MR hoặc bằng chứng fix trước khi chuyển sang FIXED' });
-        }
-      }
-
-      if (vuln.status === VulnerabilityStatus.FIXED && nextStatus === VulnerabilityStatus.VERIFIED) {
-        if (!canVerifyVulnerability) {
-          return res.status(403).json({ message: 'Chỉ admin/owner/mentor mới có thể VERIFIED vulnerability' });
-        }
-        const effectiveVerifyEvidenceUrl =
-          normalizedVerifyEvidenceUrl === undefined ? vuln.verify_evidence_url : normalizedVerifyEvidenceUrl;
-        if (!effectiveVerifyEvidenceUrl) {
-          return res.status(400).json({ message: 'Cần cung cấp link bằng chứng xác minh trước khi chuyển sang VERIFIED' });
-        }
-      }
-
-      const previousAssignedTo = vuln.assigned_to;
-      const previousStatus = vuln.status;
-
-      if (status !== undefined) vuln.status = nextStatus;
-      if (assigned_to !== undefined) vuln.assigned_to = nextAssignedTo;
-      if (due_date !== undefined) vuln.due_date = due_date || null;
-      if (fix_evidence_url !== undefined) vuln.fix_evidence_url = normalizedFixEvidenceUrl ?? null;
-      if (verify_evidence_url !== undefined) vuln.verify_evidence_url = normalizedVerifyEvidenceUrl ?? null;
+      const { status, assigned_to, due_date } = req.body;
+      // Chỉ cập nhật field nào được gửi lên, field nào không gửi thì giữ nguyên
+      if (status) vuln.status = status as VulnerabilityStatus;
+      if (assigned_to !== undefined) vuln.assigned_to = assigned_to;
+      if (due_date !== undefined) vuln.due_date = due_date;
 
       await repo.save(vuln);
-
-      if (assigned_to !== undefined && vuln.assigned_to && vuln.assigned_to !== previousAssignedTo) {
-        try {
-          await notificationService.sendAndSaveByUserId({
-            userId: vuln.assigned_to,
-            type: NotificationType.VULNERABILITY_FOUND,
-            title: 'Bạn được giao xử lý vulnerability mới',
-            content: `Vulnerability #${vuln.id}: ${vuln.title}`,
-            refId: String(vuln.id),
-            refTable: NotificationRefTable.VULNERABILITY,
-          });
-        } catch (notifyError) {
-          console.error('Failed to send vulnerability assignment notification:', notifyError);
-        }
-      }
-
-      if (
-        status !== undefined &&
-        previousStatus !== vuln.status &&
-        (vuln.status === VulnerabilityStatus.FIXED || vuln.status === VulnerabilityStatus.VERIFIED) &&
-        vulnerabilityProjectId
-      ) {
-        try {
-          const memberRepo = AppDataSource.getRepository(ProjectMember);
-          const ownerMentors = await memberRepo.findBy({
-            projectId: vulnerabilityProjectId,
-          });
-
-          const recipients = ownerMentors.filter(
-            (member) =>
-              (member.role === ProjectRole.OWNER || member.role === ProjectRole.MENTOR) &&
-              member.userId !== actorUserId,
-          );
-
-          const notifyType =
-            vuln.status === VulnerabilityStatus.FIXED
-              ? NotificationType.MR_REVIEW
-              : NotificationType.TASK_COMMENTED;
-          const notifyTitle =
-            vuln.status === VulnerabilityStatus.FIXED
-              ? 'Vulnerability đã được chuyển sang FIXED'
-              : 'Vulnerability đã được VERIFIED';
-
-          await Promise.all(
-            recipients.map((recipient) =>
-              notificationService.sendAndSaveByUserId({
-                userId: recipient.userId,
-                type: notifyType,
-                title: notifyTitle,
-                content: `Vulnerability #${vuln.id}: ${vuln.title}`,
-                refId: String(vuln.id),
-                refTable: NotificationRefTable.VULNERABILITY,
-              }),
-            ),
-          );
-        } catch (notifyError) {
-          console.error('Failed to send vulnerability fixed/verified notifications:', notifyError);
-        }
-      }
-
-      if (vuln.due_date && new Date(vuln.due_date).getTime() < Date.now() && vuln.assigned_to) {
-        try {
-          await notificationService.sendAndSaveByUserId({
-            userId: vuln.assigned_to,
-            type: NotificationType.VULNERABILITY_OVERDUE,
-            title: 'Vulnerability đã quá hạn xử lý',
-            content: `Vulnerability #${vuln.id}: ${vuln.title} đã quá hạn (${vuln.due_date}).`,
-            refId: String(vuln.id),
-            refTable: NotificationRefTable.VULNERABILITY,
-          });
-        } catch (notifyError) {
-          console.error('Failed to send vulnerability overdue notification:', notifyError);
-        }
-      }
-
       return res.status(200).json(vuln);
     } catch (error) {
       return res.status(500).json({ message: 'Lỗi cập nhật vulnerability' });
@@ -782,16 +471,436 @@ async syncVulnerabilities(req: Request, res: Response): Promise<Response> {
       count: saved 
     });
   } catch (error) {
-    if (error instanceof gitlabService.GitlabSyncError) {
-      return res.status(error.statusCode).json({
-        message: error.message,
-        code: error.code,
-      });
-    }
     const message = error instanceof Error ? error.message : 'Lỗi sync vulnerabilities';
     return res.status(500).json({ message });
   }
 }
+
+// POST /api/gitlab/webhook-mock/:projectId - Mock webhook để test (dùng cho sinh viên)
+async handleWebhookMock(req: Request, res: Response): Promise<Response> {
+  try {
+    const projectId = Number(req.params.projectId);
+    
+    // Gọi mock sync vulnerabilities
+    const saved = await this.createMockVulnerabilities(projectId);
+    
+    return res.status(200).json({ 
+      message: 'Mock webhook processed successfully',
+      vulnerabilities_synced: saved,
+      note: 'Đây là mock data cho testing, không từ GitLab API thực'
+    });
+  } catch (error) {
+    console.error('Mock webhook error:', error);
+    const message = error instanceof Error ? error.message : 'Mock webhook processing failed';
+    return res.status(500).json({ message });
+  }
 }
 
+// POST /api/gitlab/sync-mock/:projectId - Manual mock sync để tạo sample vulnerabilities
+async syncVulnerabilitiesMock(req: Request, res: Response): Promise<Response> {
+  try {
+    const projectId = Number(req.params.projectId);
+    const saved = await this.createMockVulnerabilities(projectId);
+    return res.status(200).json({ 
+      message: `Created ${saved} mock vulnerabilities for testing`,
+      count: saved,
+      note: 'Sample data - for testing only'
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Lỗi tạo mock vulnerabilities';
+    return res.status(500).json({ message });
+  }
+}
+
+// Helper: Tạo sample vulnerabilities cho testing
+private async createMockVulnerabilities(projectId: number): Promise<number> {
+  try {
+    // Lấy config Git Lab 
+    const configRepo = AppDataSource.getRepository(GitlabConfig);
+    const config = await configRepo.findOne({ where: { project_id: projectId } });
+    
+    if (!config) {
+      throw new Error(`Không tìm thấy GitLab config cho project ${projectId}`);
+    }
+
+    // Sample vulnerabilities data
+    const mockVulnerabilities = [
+      {
+        title: '[DEMO] SQL Injection in Login Form',
+        description: 'Potential SQL injection vulnerability detected in authentication module. Input validation is missing.',
+        severity: 'high',
+        scanner: 'semgrep',
+        cve: 'CVE-2024-1234'
+      },
+      {
+        title: '[DEMO] Cross-Site Scripting (XSS) in Comments',
+        description: 'XSS vulnerability found in user comment field. HTML/JavaScript injection possible.',
+        severity: 'medium',
+        scanner: 'eslint-plugin-security',
+        cve: null
+      },
+      {
+        title: '[DEMO] Hardcoded Credentials in Config',
+        description: 'Database credentials found hardcoded in configuration file.',
+        severity: 'critical',
+        scanner: 'gitguardian',
+        cve: 'CVE-2024-5678'
+      },
+      {
+        title: '[DEMO] Weak Password Policy',
+        description: 'Password policy allows weak passwords (less than 8 characters).',
+        severity: 'low',
+        scanner: 'custom-rule',
+        cve: null
+      },
+      {
+        title: '[DEMO] Missing CSRF Token',
+        description: 'Forms are missing CSRF token protection. Attackers can perform unauthorized actions.',
+        severity: 'high',
+        scanner: 'semgrep',
+        cve: 'CVE-2024-9012'
+      }
+    ];
+
+    const vulnRepo = AppDataSource.getRepository(Vulnerability);
+    let saved = 0;
+
+    // Helper: Map severity string to enum
+    const mapSeverity = (severity: string): VulnerabilitySeverity => {
+      const map: Record<string, VulnerabilitySeverity> = {
+        'critical': VulnerabilitySeverity.CRITICAL,
+        'high': VulnerabilitySeverity.HIGH,
+        'medium': VulnerabilitySeverity.MEDIUM,
+        'low': VulnerabilitySeverity.LOW,
+      };
+      return map[severity.toLowerCase()] || VulnerabilitySeverity.MEDIUM;
+    };
+
+    // Helper: Map scanner name to enum
+    const mapScanner = (scannerName: string): VulnerabilityScanner | null => {
+      const map: Record<string, VulnerabilityScanner> = {
+        'semgrep': VulnerabilityScanner.SAST,
+        'eslint-plugin-security': VulnerabilityScanner.SAST,
+        'gitguardian': VulnerabilityScanner.SECRET,
+      };
+      return map[scannerName.toLowerCase()] || null;
+    };
+
+    for (const item of mockVulnerabilities) {
+      const fingerprint = `mock_${projectId}_${item.title}`;
+      
+      // Check xem đã có chưa để tránh trùng
+      const exists = await vulnRepo.findOne({
+        where: { 
+          gitlab_config_id: config.id, 
+          fingerprint: fingerprint 
+        },
+      });
+
+      if (!exists) {
+        const newVuln = vulnRepo.create({
+          gitlab_config_id: config.id,
+          fingerprint: fingerprint,
+          external_finding_id: `mock-${Date.now()}-${saved}`,
+          title: item.title,
+          description: item.description,
+          severity: mapSeverity(item.severity),
+          scanner: mapScanner(item.scanner),
+          cve: item.cve,
+          status: VulnerabilityStatus.OPEN,
+        } as any);
+        await vulnRepo.save(newVuln);
+        saved++;
+      }
+    }
+
+    return saved;
+  } catch (error) {
+    console.error('Error creating mock vulnerabilities:', error);
+    throw error;
+  }
+}
+
+// POST /api/gitlab/sync/:projectId/issues
+async syncIssues(req: Request, res: Response): Promise<Response> {
+  try {
+    const saved = await gitlabService.syncIssues(Number(req.params.projectId));
+    return res.status(200).json({ message: `Đã sync ${saved} issues mới`, count: saved });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Lỗi sync issues';
+    return res.status(500).json({ message });
+  }
+}
+
+// GET /api/gitlab/:projectId/issues
+async getIssues(req: Request, res: Response): Promise<Response> {
+  try {
+    const data = await gitlabService.getIssues(Number(req.params.projectId));
+    return res.status(200).json(data);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Lỗi lấy issues';
+    return res.status(500).json({ message });
+  }
+}
+
+// GET /api/gitlab/:projectId/issues/:issueId
+async getIssue(req: Request, res: Response): Promise<Response> {
+  try {
+    const data = await gitlabService.getIssueById(Number(req.params.projectId), Number(req.params.issueId));
+    if (!data) {
+      return res.status(404).json({ message: 'Không tìm thấy issue' });
+    }
+    return res.status(200).json(data);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Lỗi lấy issue';
+    return res.status(500).json({ message });
+  }
+}
+
+// POST /api/gitlab/:projectId/issues
+async createIssue(req: Request, res: Response): Promise<Response> {
+  try {
+    const { title, description, labels, assignee_id, task_id, due_date } = req.body;
+    console.log('[createIssue] Request body:', { title, description, labels, assignee_id, task_id, due_date });
+    
+    if (!title) {
+      return res.status(400).json({ message: 'Title là bắt buộc' });
+    }
+    
+    const projectId = Number(req.params.projectId);
+    console.log('[createIssue] Creating issue for project:', projectId);
+    
+    const parsedDueDate = due_date ? new Date(due_date) : null;
+    
+    const issue = await gitlabService.createGitlabIssue(
+      projectId,
+      title,
+      description,
+      labels,
+      assignee_id ?? null,
+      task_id ?? null,
+      parsedDueDate
+    );
+    
+    console.log('[createIssue] Successfully created issue:', issue);
+    return res.status(201).json(issue);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Lỗi tạo issue';
+    console.error('[createIssue] Error:', message, error);
+    return res.status(500).json({ message, debug: String(error) });
+  }
+}
+
+// PUT /api/gitlab/:projectId/issues/:issueId
+async updateIssue(req: Request, res: Response): Promise<Response> {
+  try {
+    const { title, description, labels, assignee_id } = req.body;
+    const issue = await gitlabService.updateGitlabIssue(
+      Number(req.params.projectId),
+      Number(req.params.issueId),
+      { title, description, labels, assignee_id }
+    );
+    return res.status(200).json(issue);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Lỗi cập nhật issue';
+    return res.status(500).json({ message });
+  }
+}
+
+// POST /api/gitlab/:projectId/issues/:issueId/close
+async closeIssue(req: Request, res: Response): Promise<Response> {
+  try {
+    const issue = await gitlabService.closeGitlabIssue(
+      Number(req.params.projectId),
+      Number(req.params.issueId)
+    );
+    return res.status(200).json(issue);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Lỗi đóng issue';
+    return res.status(500).json({ message });
+  }
+}
+
+// POST /api/gitlab/:projectId/issues/:issueId/reopen
+async reopenIssue(req: Request, res: Response): Promise<Response> {
+  try {
+    const issue = await gitlabService.reopenGitlabIssue(
+      Number(req.params.projectId),
+      Number(req.params.issueId)
+    );
+    return res.status(200).json(issue);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Lỗi mở lại issue';
+    return res.status(500).json({ message });
+  }
+}
+
+// DELETE /api/gitlab/:projectId/issues/:issueId
+async deleteIssue(req: Request, res: Response): Promise<Response> {
+  try {
+    const deleted = await gitlabService.deleteGitlabIssue(
+      Number(req.params.projectId),
+      Number(req.params.issueId)
+    );
+    return res.status(200).json({ message: 'Đã xóa issue', data: deleted });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Lỗi xóa issue';
+    return res.status(500).json({ message });
+  }
+}
+
+// POST /api/gitlab/sync-issues-mock/:projectId - Tạo sample issues cho testing
+async syncIssuesMock(req: Request, res: Response): Promise<Response> {
+  try {
+    const projectId = Number(req.params.projectId);
+    const saved = await this.createMockIssues(projectId);
+    return res.status(200).json({
+      message: `Created ${saved} mock issues for testing`,
+      count: saved,
+      note: 'Sample data - for testing only',
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Lỗi tạo mock issues';
+    return res.status(500).json({ message });
+  }
+}
+
+// Helper: Tạo sample issues cho testing
+private async createMockIssues(projectId: number): Promise<number> {
+  try {
+    // Kiểm tra project tồn tại
+    const projectRepo = AppDataSource.getRepository(Project);
+    const project = await projectRepo.findOneBy({ id: projectId });
+    if (!project) {
+      console.warn(`Project ${projectId} không tồn tại, skip tạo mock issues`);
+      return 0;
+    }
+
+    const configRepo = AppDataSource.getRepository(GitlabConfig);
+    let config = await configRepo.findOne({ where: { project_id: projectId } });
+
+    // Nếu không có config, tạo tạm thời cho testing
+    if (!config) {
+      // Lấy config đầu tiên (hoặc config ID=1 nếu có)
+      config = await configRepo.findOne({ where: { id: 1 } });
+      
+      // Nếu không có config nào, tạo một config tạm thời
+      if (!config) {
+        config = configRepo.create({
+          project_id: projectId,
+          gitlab_repo_url: 'https://gitlab.com/demo',
+          access_token: 'demo_token',
+          repo_id: '1',
+        });
+        config = await configRepo.save(config);
+      }
+    }
+
+    const mockIssuesData = [
+      {
+        title: '[DEMO] Fix login form validation',
+        description: 'Email validation is too strict. Allow+ symbols in emails.',
+        status: 'OPENED' as const,
+        priority: 'HIGH' as const,
+        labels: ['bug', 'high', 'authentication'],
+      },
+      {
+        title: '[DEMO] Add dark mode support',
+        description: 'Implement dark theme toggle in settings. Should persist in localStorage.',
+        status: 'OPENED' as const,
+        priority: 'MEDIUM' as const,
+        labels: ['feature', 'ui', 'enhancement'],
+      },
+      {
+        title: '[DEMO] Performance: Optimize dashboard query',
+        description: 'Dashboard takes 5s to load. Need to add indexes on user_id and project_id.',
+        status: 'OPENED' as const,
+        priority: 'CRITICAL' as const,
+        labels: ['performance', 'database', 'urgent'],
+      },
+      {
+        title: '[DEMO] Update dependencies',
+        description: 'Update React to 19.0, Vue to 4.0. Fix security vulnerabilities.',
+        status: 'CLOSED' as const,
+        priority: 'MEDIUM' as const,
+        labels: ['maintenance', 'dependencies'],
+      },
+      {
+        title: '[DEMO] Add export to CSV feature',
+        description: 'Export tasks list to CSV format for reporting.',
+        status: 'OPENED' as const,
+        priority: 'LOW' as const,
+        labels: ['feature', 'export'],
+      },
+      {
+        title: '[DEMO] Fix mobile responsive layout',
+        description: 'Sidebar breaks on screens < 768px. Need media query fixes.',
+        status: 'OPENED' as const,
+        priority: 'HIGH' as const,
+        labels: ['bug', 'mobile', 'ui'],
+      },
+      {
+        title: '[DEMO] Document API endpoints',
+        description: 'Create OpenAPI/Swagger documentation for all REST endpoints.',
+        status: 'REOPENED' as const,
+        priority: 'LOW' as const,
+        labels: ['documentation', 'api'],
+      },
+      {
+        title: '[DEMO] Implement rate limiting',
+        description: 'Add API rate limiting to prevent abuse. 100 req/min per user.',
+        status: 'CLOSED' as const,
+        priority: 'HIGH' as const,
+        labels: ['security', 'backend'],
+      },
+    ];
+
+    const issueRepo = AppDataSource.getRepository(GitlabIssue);
+    let saved = 0;
+
+    const statusMap: Record<string, any> = {
+      OPENED: 'OPENED',
+      CLOSED: 'CLOSED',
+      REOPENED: 'REOPENED',
+    };
+
+    const priorityMap: Record<string, any> = {
+      CRITICAL: 'CRITICAL',
+      HIGH: 'HIGH',
+      MEDIUM: 'MEDIUM',
+      LOW: 'LOW',
+    };
+
+    for (let i = 0; i < mockIssuesData.length; i++) {
+      const item = mockIssuesData[i];
+      const fingerprint = `mock_issue_${projectId}_${item.title}`;
+
+      const exists = await issueRepo.findOne({
+        where: { gitlab_config_id: config.id, title: item.title },
+      });
+
+      if (!exists) {
+        const newIssue = issueRepo.create({
+          gitlab_config_id: config.id,
+          gitlab_issue_id: 100 + i, // Mock IID
+          title: item.title,
+          description: item.description,
+          status: statusMap[item.status] || 'OPENED',
+          priority: priorityMap[item.priority] || 'MEDIUM',
+          labels: item.labels,
+          gitlab_web_url: `https://gitlab.com/demo/issues/${100 + i}`,
+          closed_at: item.status === 'CLOSED' ? new Date() : null,
+        } as any);
+
+        await issueRepo.save(newIssue);
+        saved++;
+      }
+    }
+
+    return saved;
+  } catch (error) {
+    console.error('Error creating mock issues:', error);
+    throw error;
+  }
+}}
 

@@ -37,7 +37,6 @@ export type GitlabCommitDetail = {
   web_url: string;
   stats: { additions: number; deletions: number; total: number } | null;
   parent_ids: string[];
-  last_pipeline: { id: number; status: string; ref?: string; sha?: string; web_url?: string } | null;
   merge_requests: Array<{ id: number; iid: number; title: string; state: string; web_url: string }>;
   pipelines: Array<{ id: number; status: string; ref?: string | null; web_url?: string | null; updated_at?: string | null }>;
   diff: Array<{
@@ -87,6 +86,39 @@ export type GitlabPipelineJob = {
   allow_failure: boolean;
 };
 
+export type GitlabIssue = {
+  id: number;
+  gitlab_config_id: number;
+  gitlab_issue_id: number;
+  title: string;
+  description: string | null;
+  status: 'OPENED' | 'CLOSED' | 'REOPENED';
+  priority: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
+  assignee_id: number | null;
+  assignee?: { id: number; full_name: string } | null;
+  author_id: number | null;
+  task_id: number | null;
+  task?: { id: number; title: string } | null;
+  labels: string[] | null;
+  due_date: string | null;
+  created_at: string;
+  updated_at: string;
+  closed_at: string | null;
+  gitlab_web_url: string | null;
+};
+
+export type GitlabChangedFile = {
+  old_path: string;
+  new_path: string;
+  a_mode?: string | null;
+  b_mode?: string | null;
+  new_file?: boolean;
+  renamed_file?: boolean;
+  deleted_file?: boolean;
+  diff?: string;
+  too_large?: boolean;
+};
+
 export type VulnerabilityStatus = 'OPEN' | 'ACKNOWLEDGED' | 'IN_PROGRESS' | 'FIXED' | 'VERIFIED';
 export type VulnerabilitySeverity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
 
@@ -109,6 +141,14 @@ export type Vulnerability = {
   location_end_line?: number | null;
   reference_url?: string | null;
   cve?: string | null;
+  fix_evidence_url?: string | null;
+  verify_evidence_url?: string | null;
+};
+
+export type UpdateVulnerabilityPayload = {
+  status?: VulnerabilityStatus;
+  assigned_to?: number | null;
+  due_date?: string | null;
   fix_evidence_url?: string | null;
   verify_evidence_url?: string | null;
 };
@@ -154,14 +194,6 @@ export type TestWebhookResponse = {
   result: unknown;
 };
 
-export type UpdateVulnerabilityPayload = {
-  status?: VulnerabilityStatus;
-  assigned_to?: number | null;
-  due_date?: string | null;
-  fix_evidence_url?: string | null;
-  verify_evidence_url?: string | null;
-};
-
 type SyncResponse = {
   message: string;
   count?: number;
@@ -170,11 +202,6 @@ type SyncResponse = {
 class GitlabService {
   async getConfig(projectId: number): Promise<GitlabConfig> {
     const response = await api.get<GitlabConfig>(`/gitlab/config/${projectId}`);
-    return response.data;
-  }
-
-  async saveConfig(projectId: number, data: { gitlab_repo_url: string; repo_id: string; access_token?: string }): Promise<GitlabConfig> {
-    const response = await api.post<GitlabConfig>(`/gitlab/config/${projectId}`, data);
     return response.data;
   }
 
@@ -210,6 +237,73 @@ class GitlabService {
 
   async getPipelineJobs(projectId: number, pipelineId: number): Promise<GitlabPipelineJob[]> {
     const response = await api.get<GitlabPipelineJob[]>(`/gitlab/${projectId}/pipelines/${pipelineId}/jobs`);
+    return response.data;
+  }
+
+  async syncIssues(projectId: number): Promise<SyncResponse> {
+    const response = await api.post<SyncResponse>(`/gitlab/sync/${projectId}/issues`);
+    return response.data;
+  }
+
+  async getIssues(projectId: number): Promise<GitlabIssue[]> {
+    const response = await api.get<GitlabIssue[]>(`/gitlab/${projectId}/issues`);
+    return response.data;
+  }
+
+  async getIssue(projectId: number, issueId: number): Promise<GitlabIssue> {
+    const response = await api.get<GitlabIssue>(`/gitlab/${projectId}/issues/${issueId}`);
+    return response.data;
+  }
+
+  async createIssue(projectId: number, data: { 
+    title: string
+    description?: string
+    labels?: string[]
+    assignee_id?: number | null
+    task_id?: number | null
+    due_date?: string | null
+  }): Promise<GitlabIssue> {
+    const response = await api.post<GitlabIssue>(`/gitlab/${projectId}/issues`, data);
+    return response.data;
+  }
+
+  async updateIssue(projectId: number, issueId: number, data: { title?: string; description?: string; labels?: string[]; assignee_id?: number | null }): Promise<GitlabIssue> {
+    const response = await api.put<GitlabIssue>(`/gitlab/${projectId}/issues/${issueId}`, data);
+    return response.data;
+  }
+
+  async closeIssue(projectId: number, issueId: number): Promise<GitlabIssue> {
+    const response = await api.post<GitlabIssue>(`/gitlab/${projectId}/issues/${issueId}/close`);
+    return response.data;
+  }
+
+  async reopenIssue(projectId: number, issueId: number): Promise<GitlabIssue> {
+    const response = await api.post<GitlabIssue>(`/gitlab/${projectId}/issues/${issueId}/reopen`);
+    return response.data;
+  }
+
+  async deleteIssue(projectId: number, issueId: number): Promise<{ message: string }> {
+    const response = await api.delete<{ message: string }>(`/gitlab/${projectId}/issues/${issueId}`);
+    return response.data;
+  }
+
+  async getChangedFiles(projectId: number, options: { mrIid?: string; commitSha?: string }): Promise<GitlabChangedFile[]> {
+    const params = new URLSearchParams();
+
+    if (options.mrIid) {
+      params.set('mr_iid', options.mrIid);
+    }
+
+    if (options.commitSha) {
+      params.set('commit_sha', options.commitSha);
+    }
+
+    const query = params.toString();
+    const endpoint = query
+      ? `/gitlab/${projectId}/changed-files?${query}`
+      : `/gitlab/${projectId}/changed-files`;
+
+    const response = await api.get<GitlabChangedFile[]>(endpoint);
     return response.data;
   }
 

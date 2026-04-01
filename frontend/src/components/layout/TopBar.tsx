@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import type { UserInfo } from '../../services/user.service';
+import { userService } from '../../services/user.service';
 import { useAuth } from '../../auth/AuthContext';
 import { notificationService, type NotificationItem } from '../../services/notification.service';
 import type { Project } from '../../services/project.service';
@@ -47,6 +48,12 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
   const [detailModalItem, setDetailModalItem] = useState<NotificationItem | null>(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [liveAvatarUrl, setLiveAvatarUrl] = useState<string | null>(null);
+
+  const withCacheBuster = (url: string): string => {
+    const separator = url.includes('?') ? '&' : '?';
+    return `${url}${separator}v=${Date.now()}`;
+  };
 
   const initials = useMemo(() => {
     const name = user?.full_name?.trim();
@@ -61,6 +68,35 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
   const isGitlabConnected = useMemo(() => {
     return Boolean(user?.providers?.some((provider) => provider.provider === 'gitlab'));
   }, [user?.providers]);
+
+  useEffect(() => {
+    setLiveAvatarUrl(user?.avatar_url ?? null);
+  }, [user?.avatar_url]);
+
+  useEffect(() => {
+    const handleProfileUpdated = (event: Event) => {
+      const customEvent = event as CustomEvent<{ avatar_url?: string | null }>;
+      const updatedAvatar = customEvent.detail?.avatar_url;
+
+      if (updatedAvatar) {
+        setLiveAvatarUrl(withCacheBuster(updatedAvatar));
+        return;
+      }
+
+      void userService.getCurrentUser().then((currentUser) => {
+        if (currentUser.avatar_url) {
+          setLiveAvatarUrl(withCacheBuster(currentUser.avatar_url));
+        }
+      }).catch(() => {
+        // no-op
+      });
+    };
+
+    window.addEventListener('user:profile-updated', handleProfileUpdated);
+    return () => {
+      window.removeEventListener('user:profile-updated', handleProfileUpdated);
+    };
+  }, []);
 
   useEffect(() => {
     if (!user?.id) {
@@ -279,7 +315,7 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
             setIsNotificationOpen(false);
           }}
         >
-          {user?.avatar_url ? <img src={user.avatar_url} alt={user?.full_name} /> : <span>{initials}</span>}
+          {liveAvatarUrl ? <img src={liveAvatarUrl} alt={user?.full_name} /> : <span>{initials}</span>}
         </button>
         {isAvatarMenuOpen && (
           <div className="dropdown-menu">
