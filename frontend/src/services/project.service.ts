@@ -44,6 +44,22 @@ export type RotateProjectAccessTokenResponse = {
   message: string;
 };
 
+export type ProjectAccessTokenInfo = {
+  has_token: boolean;
+  access_token: string | null;
+  token_expires_at: string | null;
+  repo_id: string | null;
+};
+
+export type GitlabRepositorySummary = {
+  id: number;
+  name: string;
+  path_with_namespace: string;
+  web_url: string;
+  visibility?: string;
+  default_branch?: string | null;
+};
+
 export type AddProjectMemberPayload = {
   user_id: number;
   role: ProjectRole;
@@ -127,6 +143,21 @@ class ProjectService {
 
   async rotateGitlabAccessToken(projectId: number, payload: RotateProjectAccessTokenPayload = {}): Promise<RotateProjectAccessTokenResponse> {
     const response = await api.post<RotateProjectAccessTokenResponse>(`/projects/${projectId}/gitlab/access-token`, payload);
+    return response.data;
+  }
+
+  async getGitlabAccessToken(projectId: number): Promise<ProjectAccessTokenInfo> {
+    const response = await api.get<ProjectAccessTokenInfo>(`/projects/${projectId}/gitlab/access-token`);
+    return response.data;
+  }
+
+  async getGitlabRepositories(projectId: number): Promise<GitlabRepositorySummary[]> {
+    const response = await api.get<GitlabRepositorySummary[]>(`/projects/${projectId}/gitlab/repositories`);
+    return response.data;
+  }
+
+  async linkGitlabRepository(projectId: number, repoId: string): Promise<Project> {
+    const response = await api.put<Project>(`/projects/${projectId}/gitlab/repository`, { repo_id: repoId });
     return response.data;
   }
 }

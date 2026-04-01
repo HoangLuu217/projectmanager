@@ -82,6 +82,20 @@ export const ProjectMembersPage = () => {
     };
   }, [isAddModalOpen, newMemberQuery, members]);
 
+  useEffect(() => {
+    if (!memberMessage) {
+      return;
+    }
+
+    const timeout = window.setTimeout(() => {
+      clearMemberMessage();
+    }, memberMessageType === 'error' ? 3800 : 2400);
+
+    return () => {
+      window.clearTimeout(timeout);
+    };
+  }, [memberMessage, memberMessageType]);
+
   const loadData = async () => {
     try {
       if (!Number.isFinite(parsedProjectId)) {
@@ -278,10 +292,7 @@ export const ProjectMembersPage = () => {
                 </button>
               ) : null}
             </div>
-          </div>
-          <p className="project-detail-hero__description">
-            {project.name} currently has {members.length} member(s). Owners: {ownerCount}.
-          </p>
+          </div>       
         </div>
       </header>
 
@@ -346,6 +357,8 @@ export const ProjectMembersPage = () => {
                             [member.userId]: event.target.value as ProjectRole,
                           }))
                         }
+                        disabled={isOwnerRole(member.role)}
+                        title={isOwnerRole(member.role) ? 'Owner role cannot be changed' : ''}
                       >
                         {roleOptions.map((role) => (
                           <option key={role} value={role}>
@@ -357,7 +370,8 @@ export const ProjectMembersPage = () => {
                         type="button"
                         className="btn btn-secondary"
                         onClick={() => void handleUpdateRole(member)}
-                        disabled={updatingUserId === member.userId}
+                        disabled={isOwnerRole(member.role) || updatingUserId === member.userId}
+                        title={isOwnerRole(member.role) ? 'Owner role cannot be changed' : ''}
                       >
                         {updatingUserId === member.userId ? 'Saving...' : 'Save'}
                       </button>
@@ -498,23 +512,8 @@ export const ProjectMembersPage = () => {
       ) : null}
 
       {memberMessage ? (
-        <div className="modal-overlay" onClick={clearMemberMessage}>
-          <div className="notification-modal notification-modal--simple" onClick={(event) => event.stopPropagation()}>
-            <div className="notification-modal__header">
-              <h3>{memberMessageType === 'error' ? 'Action failed' : 'Notification'}</h3>
-              <button type="button" className="icon-button" onClick={clearMemberMessage}>
-                <i className="bi bi-x-lg" aria-hidden="true" />
-              </button>
-            </div>
-
-            <div className={memberMessageType === 'error' ? 'error-banner' : 'info-banner'}>{memberMessage}</div>
-
-            <div className="notification-modal__actions">
-              <button type="button" className="btn btn-primary" onClick={clearMemberMessage}>
-                OK
-              </button>
-            </div>
-          </div>
+        <div className={`toast-box toast-${memberMessageType}`} role="status" aria-live="polite" onClick={clearMemberMessage}>
+          {memberMessage}
         </div>
       ) : null}
     </section>
