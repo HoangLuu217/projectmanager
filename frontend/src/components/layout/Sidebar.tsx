@@ -103,6 +103,14 @@ export const Sidebar = () => {
                 >
                   Members
                 </NavLink>
+                <NavLink
+                  to={`/projects/${projectId}/activity`}
+                  className={({ isActive }) => `sidebar-sub-link${isActive ? ' active' : ''}`}
+                  role="menuitem"
+                  onClick={() => setManagePinned(true)}
+                >
+                  Activity
+                </NavLink>
               </div>
             </div>
             <div
@@ -145,6 +153,14 @@ export const Sidebar = () => {
                 >
                   Edit project
                 </Link>
+                <NavLink
+                  to={`/projects/${projectId}/webhook`}
+                  className={({ isActive }) => `sidebar-sub-link${isActive ? ' active' : ''}`}
+                  role="menuitem"
+                  onClick={() => setSettingsPinned(false)}
+                >
+                  Webhook
+                </NavLink>
                 <Link
                   to={`/projects/${projectId}?settings=delete#project-settings`}
                   className="sidebar-sub-link danger"

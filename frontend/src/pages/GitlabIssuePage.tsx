@@ -21,7 +21,6 @@ export default function GitlabIssuePage() {
 
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
-  const [syncingMock, setSyncingMock] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -29,6 +28,7 @@ export default function GitlabIssuePage() {
   const [priorityFilter, setPriorityFilter] = useState<'ALL' | 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW'>('ALL');
 
   const [showCreateForm, setShowCreateForm] = useState(false);
+  const [showEditForm, setShowEditForm] = useState(false);
   const [tasks, setTasks] = useState<Array<{ id: number; title: string }>>([]);
   const [deleteConfirm, setDeleteConfirm] = useState<{ show: boolean; issueId: number | null } | null>(null);
   const [createFormData, setCreateFormData] = useState({
@@ -38,6 +38,12 @@ export default function GitlabIssuePage() {
     assignee_id: '',
     task_id: '',
     due_date: '',
+  });
+  const [editFormData, setEditFormData] = useState({
+    title: '',
+    description: '',
+    labels: '',
+    assignee_id: '',
   });
 
   const [projectMembers, setProjectMembers] = useState<Array<{ id: number; full_name: string }>>([]);
@@ -134,33 +140,31 @@ export default function GitlabIssuePage() {
       setSyncing(true);
       setError(null);
       const result = await gitlabService.syncIssues(effectiveProjectId);
-      setNotice(`Đã đồng bộ ${result.count ?? 0} issues mới`);
       await loadIssues();
-      setTimeout(() => setNotice(null), 3000);
+      showToast(`✅ Đã đồng bộ ${result.count ?? 0} issues mới`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Lỗi khi đồng bộ issues');
+      const msg = err instanceof Error ? err.message : 'Lỗi khi đồng bộ issues';
+      setError(msg);
+      showToast(msg, 'error');
     } finally {
       setSyncing(false);
     }
   };
 
-  const handleSyncIssuesMock = async () => {
-    try {
-      setSyncingMock(true);
-      setError(null);
-      const result = await gitlabService.syncIssuesMock(effectiveProjectId);
-      setNotice(`✨ Đã tạo ${result.count ?? 0} sample issues cho testing`);
-      await loadIssues();
-      setTimeout(() => setNotice(null), 3000);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Lỗi khi tạo sample issues');
-    } finally {
-      setSyncingMock(false);
-    }
+  const showToast = (message: string, type: 'success' | 'error' = 'success') => {
+    setNotice(message);
+    setTimeout(() => setNotice(null), 3000);
   };
 
   const handleSelectIssue = (issue: GitlabIssue) => {
     setSelectedIssue(issue);
+    setShowEditForm(false);
+    setEditFormData({
+      title: issue.title,
+      description: issue.description || '',
+      labels: issue.labels?.join(', ') || '',
+      assignee_id: String(issue.assignee_id || ''),
+    });
   };
 
   const handleCloseIssue = async (issue: GitlabIssue) => {
@@ -170,10 +174,11 @@ export default function GitlabIssuePage() {
         prev.map((i) => (i.id === issue.id ? updated : i))
       );
       setSelectedIssue(updated);
-      setNotice('Đã đóng issue');
-      setTimeout(() => setNotice(null), 2000);
+      showToast('✅ Đã đóng issue');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Lỗi khi đóng issue');
+      const msg = err instanceof Error ? err.message : 'Lỗi khi đóng issue';
+      setError(msg);
+      showToast(msg, 'error');
     }
   };
 
@@ -184,10 +189,11 @@ export default function GitlabIssuePage() {
         prev.map((i) => (i.id === issue.id ? updated : i))
       );
       setSelectedIssue(updated);
-      setNotice('Đã mở lại issue');
-      setTimeout(() => setNotice(null), 2000);
+      showToast('✅ Đã mở lại issue');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Lỗi khi mở lại issue');
+      const msg = err instanceof Error ? err.message : 'Lỗi khi mở lại issue';
+      setError(msg);
+      showToast(msg, 'error');
     }
   };
 
@@ -203,10 +209,11 @@ export default function GitlabIssuePage() {
       setIssues((prev) => prev.filter((i) => i.id !== deleteConfirm.issueId));
       setSelectedIssue(null);
       setDeleteConfirm(null);
-      setNotice('Đã xóa issue');
-      setTimeout(() => setNotice(null), 2000);
+      showToast('✅ Đã xóa issue');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Lỗi khi xóa issue');
+      const msg = err instanceof Error ? err.message : 'Lỗi khi xóa issue';
+      setError(msg);
+      showToast(msg, 'error');
       setDeleteConfirm(null);
     }
   };
@@ -215,6 +222,7 @@ export default function GitlabIssuePage() {
     e.preventDefault();
     if (!createFormData.title.trim()) {
       setError('Tiêu đề issue là bắt buộc');
+      showToast('Tiêu đề issue là bắt buộc', 'error');
       return;
     }
 
@@ -237,10 +245,47 @@ export default function GitlabIssuePage() {
       setIssues((prev) => [newIssue, ...prev]);
       setCreateFormData({ title: '', description: '', labels: '', assignee_id: '', task_id: '', due_date: '' });
       setShowCreateForm(false);
-      setNotice('Đã tạo issue mới');
-      setTimeout(() => setNotice(null), 2000);
+      showToast('✅ Đã tạo issue mới');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Lỗi khi tạo issue');
+      const msg = err instanceof Error ? err.message : 'Lỗi khi tạo issue';
+      setError(msg);
+      showToast(msg, 'error');
+    }
+  };
+
+  const handleEditIssue = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedIssue) return;
+    if (!editFormData.title.trim()) {
+      setError('Tiêu đề issue là bắt buộc');
+      showToast('Tiêu đề issue là bắt buộc', 'error');
+      return;
+    }
+
+    try {
+      setError(null);
+      const labels = editFormData.labels
+        .split(',')
+        .map((l) => l.trim())
+        .filter(Boolean) ?? undefined;
+
+      const updatedIssue = await gitlabService.updateIssue(effectiveProjectId, selectedIssue.id, {
+        title: editFormData.title,
+        description: editFormData.description || undefined,
+        labels,
+        assignee_id: editFormData.assignee_id ? Number(editFormData.assignee_id) : null,
+      });
+
+      setIssues((prev) =>
+        prev.map((i) => (i.id === selectedIssue.id ? updatedIssue : i))
+      );
+      setSelectedIssue(updatedIssue);
+      setShowEditForm(false);
+      showToast('✅ Đã cập nhật issue');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Lỗi khi cập nhật issue';
+      setError(msg);
+      showToast(msg, 'error');
     }
   };
 
@@ -269,14 +314,6 @@ export default function GitlabIssuePage() {
           disabled={syncing}
         >
           {syncing ? 'Đang đồng bộ...' : '🔄 Sync from GitLab'}
-        </button>
-        <button
-          className="gitlab-issues-btn gitlab-issues-btn-info"
-          onClick={handleSyncIssuesMock}
-          disabled={syncingMock}
-          title="Tạo sample data để test (không cần GitLab API)"
-        >
-          {syncingMock ? 'Đang tạo...' : '✨ Load Demo Issues'}
         </button>
         {canManage && (
           <button
@@ -405,11 +442,7 @@ export default function GitlabIssuePage() {
                 <div className="gitlab-issues-empty-guide">
                   <div style={{ fontSize: '48px', marginBottom: '12px' }}>📋</div>
                   <h3>Không có issues nào</h3>
-                  <p>Bước 1: Nhấn "<strong>✨ Load Demo Issues</strong>" để tạo sample data</p>
-                  <p style={{ marginTop: '8px' }}>Bước 2: Hoặc nhấn "<strong>🔄 Sync from GitLab</strong>" để kéo từ GitLab thực</p>
-                  <p style={{ marginTop: '12px', fontSize: '12px', color: '#999' }}>
-                    Demo issues sẽ giúp bạn thấy rõ tất cả tính năng: lọc, tạo, đóng, mở lại...
-                  </p>
+                  <p>Nhấn "<strong>🔄 Sync from GitLab</strong>" để đồng bộ issues từ GitLab</p>
                 </div>
               )}
             </div>
@@ -435,6 +468,12 @@ export default function GitlabIssuePage() {
                   </span>
                   <span className="gitlab-issues-date">{new Date(issue.created_at).toLocaleDateString('vi-VN')}</span>
                 </div>
+
+                {issue.task && (
+                  <div className="gitlab-issues-item-task">
+                    <span className="gitlab-issues-task-name">{issue.task.title}</span>
+                  </div>
+                )}
 
                 {issue.labels && issue.labels.length > 0 && (
                   <div className="gitlab-issues-item-labels">
@@ -497,17 +536,17 @@ export default function GitlabIssuePage() {
                   </div>
                 )}
 
-                {selectedIssue.assignee_id && (
+                {selectedIssue.assignee_id && selectedIssue.assignee && (
                   <div className="gitlab-issues-detail-row">
                     <span className="gitlab-issues-detail-label">Gán cho:</span>
-                    <span>{selectedIssue.assignee?.full_name || `User #${selectedIssue.assignee_id}`}</span>
+                    <span>{selectedIssue.assignee.full_name}</span>
                   </div>
                 )}
 
-                {selectedIssue.task_id && (
+                {selectedIssue.task && (
                   <div className="gitlab-issues-detail-row">
-                    <span className="gitlab-issues-detail-label">Task ID:</span>
-                    <span className="gitlab-issues-task-link">#{selectedIssue.task_id}</span>
+                    <span className="gitlab-issues-detail-label">Task:</span>
+                    <span className="gitlab-issues-task-link">{selectedIssue.task.title}</span>
                   </div>
                 )}
 
@@ -528,6 +567,12 @@ export default function GitlabIssuePage() {
 
               {canManage && (
                 <div className="gitlab-issues-detail-actions">
+                  <button
+                    className="gitlab-issues-btn gitlab-issues-btn-primary"
+                    onClick={() => setShowEditForm(!showEditForm)}
+                  >
+                    {showEditForm ? 'Hủy' : '✏️ Chỉnh Sửa'}
+                  </button>
                   {selectedIssue.status !== 'CLOSED' ? (
                     <button
                       className="gitlab-issues-btn gitlab-issues-btn-danger"
@@ -550,6 +595,60 @@ export default function GitlabIssuePage() {
                     🗑️ Xóa Issue
                   </button>
                 </div>
+              )}
+
+              {canManage && showEditForm && (
+                <form className="gitlab-issues-edit-form" onSubmit={handleEditIssue}>
+                  <div className="gitlab-issues-form-group">
+                    <label>Tiêu đề *</label>
+                    <input
+                      type="text"
+                      value={editFormData.title}
+                      onChange={(e) => setEditFormData({ ...editFormData, title: e.target.value })}
+                      placeholder="Nhập tiêu đề issue"
+                      required
+                    />
+                  </div>
+
+                  <div className="gitlab-issues-form-group">
+                    <label>Mô tả</label>
+                    <textarea
+                      value={editFormData.description}
+                      onChange={(e) => setEditFormData({ ...editFormData, description: e.target.value })}
+                      placeholder="Nhập mô tả chi tiết (tùy chọn)"
+                      rows={4}
+                    />
+                  </div>
+
+                  <div className="gitlab-issues-form-group">
+                    <label>Labels (cách nhau bởi dấu phẩy)</label>
+                    <input
+                      type="text"
+                      value={editFormData.labels}
+                      onChange={(e) => setEditFormData({ ...editFormData, labels: e.target.value })}
+                      placeholder="VD: bug, high, urgent"
+                    />
+                  </div>
+
+                  <div className="gitlab-issues-form-group">
+                    <label>Gán cho (Assigned to)</label>
+                    <select
+                      value={editFormData.assignee_id}
+                      onChange={(e) => setEditFormData({ ...editFormData, assignee_id: e.target.value })}
+                    >
+                      <option value="">-- Chọn thành viên --</option>
+                      {projectMembers.map((member) => (
+                        <option key={member.id} value={member.id}>
+                          {member.full_name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <button type="submit" className="gitlab-issues-btn gitlab-issues-btn-primary">
+                    Cập Nhật Issue
+                  </button>
+                </form>
               )}
 
               {selectedIssue.gitlab_web_url && (

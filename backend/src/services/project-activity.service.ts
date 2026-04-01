@@ -39,6 +39,7 @@ export interface ProjectActivityLogDto {
   commit?: {
     ref: string | null;
     action: string | null;
+    ref_type: string | null;
     title: string | null;
     count: number | null;
     from: string | null;
@@ -79,6 +80,7 @@ export class ProjectActivityService {
             push_data?: {
               ref?: string;
               action?: string;
+              ref_type?: string;
               commit_title?: string;
               commit_count?: number;
               commit_from?: string;
@@ -111,6 +113,7 @@ export class ProjectActivityService {
           ? {
               ref: pushData.ref ?? null,
               action: pushData.action ?? null,
+              ref_type: pushData.ref_type ?? null,
               title: pushData.commit_title ?? null,
               count: typeof pushData.commit_count === "number" ? pushData.commit_count : null,
               from: pushData.commit_from ?? null,
