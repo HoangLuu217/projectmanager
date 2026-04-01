@@ -70,6 +70,37 @@ export type ProjectMember = {
   avatar_url?: string;
 };
 
+export type ProjectActivityActor = {
+  user_id: number | null;
+  name: string | null;
+  username: string | null;
+  email: string | null;
+  avatar_url: string | null;
+};
+
+export type ProjectActivityCommit = {
+  ref: string | null;
+  action: string | null;
+  ref_type: string | null;
+  title: string | null;
+  count: number | null;
+  from: string | null;
+  to: string | null;
+};
+
+export type ProjectActivity = {
+  id: number;
+  project_id: number;
+  source: 'INTERNAL' | 'GITLAB';
+  type: string;
+  action: string;
+  entity_type: string;
+  entity_id: string;
+  occurred_at: string;
+  actor: ProjectActivityActor;
+  commit?: ProjectActivityCommit;
+};
+
 class ProjectService {
   async createProject(payload: CreateProjectPayload): Promise<Project> {
     const response = await api.post<Project>('/projects', payload);
@@ -122,6 +153,11 @@ class ProjectService {
 
   async getMyPermissions(projectId: number): Promise<string[]> {
     const response = await api.get<string[]>(`/projects/${projectId}/my-permissions`);
+    return response.data;
+  }
+
+  async getProjectActivities(projectId: number): Promise<ProjectActivity[]> {
+    const response = await api.get<ProjectActivity[]>(`/projects/${projectId}/activities`);
     return response.data;
   }
 
