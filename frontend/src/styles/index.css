@@ -517,13 +517,14 @@ body::before {
   position: relative;
 }
 
-.content-area {
+/* OLD - REPLACED BY NEW VERSION BELOW */
+/* .content-area {
   padding: 28px;
   display: grid;
   gap: 24px;
   overflow-y: auto;
   min-height: 0;
-}
+} */
 
 .avatar-button {
   width: 40px;
@@ -1650,8 +1651,9 @@ body::before {
 /* TASKS PAGE STYLES */
 .tasks-container {
   display: flex;
-  height: calc(100vh - 60px);
+  flex-direction: column;
   gap: 0;
+  height: auto;
 }
 
 .tasks-board-wrapper {
@@ -1704,39 +1706,39 @@ body::before {
 }
 
 .kanban-container {
-  flex: 1;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #ffffff;
+  width: 100%;
+  height: auto;
 }
 
 .kanban-scroll {
-  margin-top: 16px;
-  flex: 1;
-  width: 100%;
-  overflow-x: auto;
-  overflow-y: auto;
+  display: contents;
 }
 
 .kanban-grid {
-  display: inline-grid;
+  display: grid;
   grid-template-columns: repeat(5, 260px);
   gap: 16px;
-  padding-right: 16px;
-  padding-bottom: 20px;
-  min-width: fit-content;
+  width: fit-content;
+  min-width: 100%;
 }
 
 .kanban-column {
-  background: #f8fafc;
+  background: #ffffff;
+  border: 1px solid var(--line);
   border-radius: 8px;
   padding: 12px;
-  height: auto;
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
   width: 260px;
-  border: 2px dashed transparent;
+  overflow-y: auto;
   transition: border-color 0.2s, background-color 0.2s;
 }
 
@@ -4788,6 +4790,296 @@ textarea {
 @media (max-width: 1024px) {
   .gitlab-issues-content {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ============ RESPONSIVE TABLE STYLES ============ */
+
+/* SPRINT TABLE - Fixed columns with horizontal scroll */
+.sprint-table-wrapper {
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  overflow-x: auto;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  width: 100%;
+  height: auto;
+}
+
+.sprint-table-content {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: fit-content;
+}
+
+.sprint-table-row {
+  display: grid;
+  grid-template-columns: 140px 70px 140px 180px 110px 320px;
+  gap: 0;
+  padding: 14px 16px;
+  align-items: center;
+  width: 100%;
+  min-width: fit-content;
+  border-bottom: 1px solid var(--line);
+}
+
+.sprint-table-row:last-child {
+  border-bottom: none;
+}
+
+.sprint-table-row > div {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sprint-table-row.table-header {
+  background: #f8fafc;
+  font-weight: 600;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+/* Tasks Page - Kanban Responsive */
+.tasks-container {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: 100%;
+}
+
+.kanban-container {
+  width: 100%;
+  flex: 1;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 16px;
+  scroll-behavior: smooth;
+}
+
+.kanban-scroll {
+  display: flex;
+  gap: 20px;
+  width: fit-content;
+  min-width: 100%;
+}
+
+.kanban-column {
+  flex: 0 0 280px;
+  min-width: 280px;
+  display: flex;
+  flex-direction: column;
+}
+
+@media (max-width: 1024px) {
+  .kanban-column {
+    flex: 0 0 250px;
+    min-width: 250px;
+  }
+}
+
+@media (max-width: 768px) {
+  .kanban-column {
+    flex: 0 0 220px;
+    min-width: 220px;
+  }
+}
+
+@media (max-width: 480px) {
+  .kanban-column {
+    flex: 0 0 200px;
+    min-width: 200px;
+  }
+}
+
+/* Form Actions - Responsive flexbox */
+.form-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+@media (max-width: 768px) {
+  .form-actions {
+    gap: 8px;
+  }
+
+  .form-actions .input-field {
+    font-size: 14px;
+    padding: 8px 10px;
+  }
+
+  .form-actions .btn {
+    padding: 8px 12px;
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 480px) {
+  .form-actions {
+    gap: 6px;
+    flex-direction: column;
+  }
+
+  .form-actions > * {
+    width: 100%;
+    min-width: auto !important;
+  }
+
+  .form-actions .btn {
+    width: 100%;
+  }
+}
+
+/* Content Area - Ensure proper overflow handling */
+.content-area {
+  padding: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  overflow-y: auto;
+  min-height: 0;
+  width: 100%;
+}
+
+@media (max-width: 768px) {
+  .content-area {
+    padding: 16px;
+    gap: 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  .content-area {
+    padding: 12px;
+    gap: 12px;
+  }
+}
+
+/* Calendar Responsive Styles */
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 0;
+  width: 100%;
+  border: 1px solid #e5e7eb;
+}
+
+.tasks-calendar-wrapper {
+  padding: 16px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: #ffffff;
+  -webkit-overflow-scrolling: touch;
+}
+
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 140px);
+  gap: 0;
+  width: fit-content;
+  min-width: 100%;
+  border: 1px solid #e5e7eb;
+}
+
+.calendar-day-header {
+  padding: 10px 8px;
+  text-align: center;
+  font-weight: 600;
+  font-size: 12px;
+  color: #374151;
+  background-color: #f8fafc;
+  border-right: 1px solid #e5e7eb;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.calendar-day {
+  min-height: 100px;
+  padding: 8px;
+  border-right: 1px solid #e5e7eb;
+  border-bottom: 1px solid #e5e7eb;
+  font-size: 13px;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.calendar-task {
+  font-size: 11px;
+  padding: 4px;
+}
+
+@media (max-width: 1024px) {
+  .calendar-grid {
+    grid-template-columns: repeat(7, 120px);
+  }
+  
+  .calendar-day {
+    min-height: 90px;
+    padding: 6px;
+    font-size: 12px;
+  }
+  
+  .calendar-day-header {
+    padding: 8px 6px;
+    font-size: 11px;
+  }
+}
+
+@media (max-width: 768px) {
+  .tasks-calendar-wrapper {
+    padding: 12px;
+  }
+
+  .calendar-grid {
+    grid-template-columns: repeat(7, 100px);
+  }
+  
+  .calendar-day-header {
+    padding: 6px 4px;
+    font-size: 10px;
+  }
+  
+  .calendar-day {
+    min-height: 80px;
+    padding: 4px;
+    font-size: 11px;
+  }
+  
+  .calendar-task {
+    font-size: 9px;
+    padding: 2px;
+  }
+}
+
+@media (max-width: 480px) {
+  .calendar-grid {
+    grid-template-columns: repeat(7, 85px);
+  }
+  
+  .calendar-day-header {
+    padding: 4px 3px;
+    font-size: 9px;
+  }
+  
+  .calendar-day {
+    min-height: 70px;
+    padding: 3px;
+    font-size: 10px;
+  }
+  
+  .calendar-task {
+    font-size: 8px;
+    padding: 1px;
   }
 }
 

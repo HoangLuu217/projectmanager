@@ -313,14 +313,14 @@ export default function GitlabIssuePage() {
           onClick={handleSyncIssues}
           disabled={syncing}
         >
-          {syncing ? 'Đang đồng bộ...' : '🔄 Sync from GitLab'}
+          {syncing ? 'Đang đồng bộ...' : 'Sync from GitLab'}
         </button>
         {canManage && (
           <button
-            className="gitlab-issues-btn gitlab-issues-btn-success"
+            className="gitlab-issues-btn gitlab-issues-btn-primary"
             onClick={() => setShowCreateForm(!showCreateForm)}
           >
-            {showCreateForm ? 'Hủy' : '+ Tạo Issue Mới'}
+            {showCreateForm ? 'Hủy' : 'Tạo Issue Mới'}
           </button>
         )}
       </div>
@@ -571,28 +571,28 @@ export default function GitlabIssuePage() {
                     className="gitlab-issues-btn gitlab-issues-btn-primary"
                     onClick={() => setShowEditForm(!showEditForm)}
                   >
-                    {showEditForm ? 'Hủy' : ' Chỉnh Sửa'}
+                    {showEditForm ? 'Hủy' : 'Chỉnh Sửa'}
                   </button>
                   {selectedIssue.status !== 'CLOSED' ? (
                     <button
-                      className="gitlab-issues-btn gitlab-issues-btn-danger"
+                      className="gitlab-issues-btn gitlab-issues-btn-primary"
                       onClick={() => handleCloseIssue(selectedIssue)}
                     >
                       Đóng Issue
                     </button>
                   ) : (
                     <button
-                      className="gitlab-issues-btn gitlab-issues-btn-warning"
+                      className="gitlab-issues-btn gitlab-issues-btn-primary"
                       onClick={() => handleReopenIssue(selectedIssue)}
                     >
                       Mở Lại Issue
                     </button>
                   )}
                   <button
-                    className="gitlab-issues-btn gitlab-issues-btn-delete"
+                    className="gitlab-issues-btn gitlab-issues-btn-primary"
                     onClick={() => handleDeleteIssue(selectedIssue)}
                   >
-                    🗑️ Xóa Issue
+                    Xóa Issue
                   </button>
                 </div>
               )}

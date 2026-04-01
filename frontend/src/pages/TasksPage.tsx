@@ -89,6 +89,9 @@ export default function TaskPage() {
   };
   const [taskForm, setTaskForm] = useState<any>(defaultTaskForm);
 
+  // Calendar/Month view state
+  const [calendarDate, setCalendarDate] = useState<Date>(new Date());
+
   const showToast = (message: string, type: 'success' | 'error' | 'info' = 'info') => {
     setToast({ message, type });
     window.setTimeout(() => setToast(null), 3000);
@@ -145,6 +148,33 @@ export default function TaskPage() {
 
   const getIssuesForTask = (taskId: number) => {
     return issues.filter((issue) => issue.task_id === taskId);
+  };
+
+  // Get tasks for a specific date
+  const getTasksForDate = (date: Date): Task[] => {
+    const dateStr = date.toISOString().split('T')[0]; // Format: YYYY-MM-DD
+    return tasks.filter((task) => task.due_date?.startsWith(dateStr));
+  };
+
+  // Get calendar days for current month
+  const getCalendarDays = () => {
+    const year = calendarDate.getFullYear();
+    const month = calendarDate.getMonth();
+    const firstDay = new Date(year, month, 1);
+    const lastDay = new Date(year, month + 1, 0);
+    const daysInMonth = lastDay.getDate();
+    const startingDayOfWeek = firstDay.getDay();
+
+    const days = [];
+    // Add empty cells for days before the first day
+    for (let i = 0; i < startingDayOfWeek; i++) {
+      days.push(null);
+    }
+    // Add days of the month
+    for (let i = 1; i <= daysInMonth; i++) {
+      days.push(new Date(year, month, i));
+    }
+    return days;
   };
 
   useEffect(() => {
@@ -431,24 +461,24 @@ export default function TaskPage() {
     return (
       <div className="content-area" style={{ display: 'grid', gap: '16px' }}>
         <p className="error-text">{error || 'Sprint not found'}</p>
-        <button className="btn btn-secondary" onClick={() => navigate(`/projects/${projectId || 1}`)}>
-          Back to Project
+        <button className="btn btn-secondary" onClick={() => navigate(`/projects/${projectId || 1}/sprints`)}>
+          Back to Sprints
         </button>
       </div>
     );
   }
 
   return (
-    <div className="tasks-container">
+    <div className="tasks-container" style={{ display: 'flex', flexDirection: 'column', gap: '0', width: '100%' }}>
       {/* LEFT SIDE - KANBAN BOARD */}
-      <div className="tasks-board-wrapper">
-        <div className="tasks-board-content">
+      <div className="tasks-board-wrapper" style={{ width: '100%', flex: '1', display: 'flex', flexDirection: 'column' }}>
+        <div className="tasks-board-content" style={{ width: '100%', display: 'flex', flexDirection: 'column', flex: '1' }}>
           {/* HEADER */}
           <div className="section-header">
             <div>
               <div className="tasks-header-section">
-                <button className="btn btn-secondary" onClick={() => navigate(`/projects/${projectId}`)}>
-                  ← Back
+                <button className="btn btn-secondary" onClick={() => navigate(`/projects/${projectId}/sprints`)}>
+                  Back
                 </button>
                 <h2>{sprint.name} - Tasks</h2>
               </div>
@@ -479,27 +509,30 @@ export default function TaskPage() {
           )}
 
           {/* CREATE TASK FORM */}
-          <div className="table-shell tasks-create-form">
+          <div className="table-shell tasks-create-form" style={{ overflow: 'hidden' }}>
             <div style={{ marginBottom: '12px' }}>
               <h3 style={{ marginBottom: '12px', fontSize: '14px' }}>Create Task</h3>
             </div>
-            <div className="form-actions">
+            <div className="form-actions" style={{ overflowX: 'hidden', flexWrap: 'wrap' }}>
               <input
                 className="input-field tasks-create-input"
                 placeholder="Task title"
                 maxLength={255}
                 value={taskForm.title}
+                style={{ flex: '1 1 200px', minWidth: '150px' }}
                 onChange={(e) => setTaskForm({ ...taskForm, title: e.target.value })}
               />
               <input
                 className="input-field tasks-create-input"
                 placeholder="Description"
                 value={taskForm.description}
+                style={{ flex: '1 1 200px', minWidth: '150px' }}
                 onChange={(e) => setTaskForm({ ...taskForm, description: e.target.value })}
               />
               <select
                 className="input-field tasks-create-select"
                 value={taskForm.priority}
+                style={{ flex: '0 1 120px', minWidth: '100px' }}
                 onChange={(e) => setTaskForm({ ...taskForm, priority: e.target.value })}
               >
                 <option value="LOW">Low</option>
@@ -511,11 +544,13 @@ export default function TaskPage() {
                 type="date"
                 className="input-field tasks-create-date"
                 value={taskForm.due_date}
+                style={{ flex: '0 1 130px', minWidth: '120px' }}
                 onChange={(e) => setTaskForm({ ...taskForm, due_date: e.target.value })}
               />
               <select
                 className="input-field tasks-create-assign"
                 value={taskForm.assigned_to || ''}
+                style={{ flex: '0 1 140px', minWidth: '120px' }}
                 onChange={(e) => setTaskForm({ ...taskForm, assigned_to: e.target.value ? Number(e.target.value) : undefined })}
               >
                 <option value="">Unassigned</option>
@@ -531,17 +566,16 @@ export default function TaskPage() {
                 onClick={handleCreateTask}
                 className="btn btn-primary"
                 disabled={!permissionService.canCreateTask(permissions) || loadingPermissions}
-                style={{ whiteSpace: 'nowrap' }}
+                style={{ whiteSpace: 'nowrap', flex: '0 1 auto', minWidth: '110px' }}
               >
                 + Add Task
               </button>
             </div>
           </div>
 
-          {/* KANBAN BOARD - WITH FLEX */}
+          {/* KANBAN BOARD - WITH GRID */}
           <div className="kanban-container">
-            <div className="kanban-scroll">
-              <div className="kanban-grid">
+            <div className="kanban-grid">
                 {STATUS_COLUMNS.map((status) => {
                   const tasksInColumn = tasksByStatus[status] || [];
                   const taskCount = tasksInColumn.length;
@@ -624,21 +658,21 @@ export default function TaskPage() {
                                     title="Click to view issues"
                                     style={{ cursor: 'pointer' }}
                                   >
-                                    📋 {getIssueCountForTask(task.id)}
+                                    Issues: {getIssueCountForTask(task.id)}
                                   </span>
                                 )}
 
                                 {/* DUE DATE */}
                                 {task.due_date && (
                                   <span className={`task-due-date ${isDueSoon(task.due_date) ? 'task-due-soon' : ''}`}>
-                                    📅 {new Date(task.due_date).toLocaleDateString('vi-VN')}
+                                    Due: {new Date(task.due_date).toLocaleDateString('vi-VN')}
                                   </span>
                                 )}
                               </div>
 
                               {/* ASSIGNED USER */}
                               <div className="task-assigned-user">
-                                <strong>👤</strong> {getUserName(task.assigned_to)}
+                                {getUserName(task.assigned_to)}
                               </div>
 
                               {/* COMMENT ICON - APPEARS ON HOVER */}
@@ -660,11 +694,173 @@ export default function TaskPage() {
                     </div>
                   );
                 })}
-              </div>
             </div>
           </div>
         </div>
       </div>
+
+      {/* CALENDAR/MONTH VIEW */}
+      <div className="tasks-calendar-wrapper">
+        <h3 style={{ marginBottom: '20px', fontSize: '16px', fontWeight: '600' }}>Monthly Task Calendar</h3>
+        
+        {/* Month/Year Header and Navigation */}
+        <div style={{ display: 'flex', gap: '16px', alignItems: 'center', justifyContent: 'space-between', marginBottom: '24px', paddingBottom: '16px', borderBottom: '1px solid #e5e7eb' }}>
+          <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
+            <button 
+              onClick={() => setCalendarDate(new Date(calendarDate.getFullYear(), calendarDate.getMonth() - 1))}
+              className="btn btn-secondary"
+              style={{ padding: '6px 12px', fontSize: '14px', minWidth: '80px' }}
+            >
+              Previous
+            </button>
+            
+            <div style={{ minWidth: '200px', textAlign: 'center' }}>
+              <div style={{ fontSize: '14px', fontWeight: '600', color: '#374151' }}>
+                {['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][calendarDate.getMonth()]} {calendarDate.getFullYear()}
+              </div>
+            </div>
+            
+            <button 
+              onClick={() => setCalendarDate(new Date(calendarDate.getFullYear(), calendarDate.getMonth() + 1))}
+              className="btn btn-secondary"
+              style={{ padding: '6px 12px', fontSize: '14px', minWidth: '80px' }}
+            >
+              Next
+            </button>
+          </div>
+
+          <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
+            <select
+              value={calendarDate.getMonth()}
+              onChange={(e) => setCalendarDate(new Date(calendarDate.getFullYear(), parseInt(e.target.value)))}
+              className="input-field"
+              style={{ width: '100px', fontSize: '13px', padding: '6px 8px' }}
+            >
+              {['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'].map((m, i) => (
+                <option key={i} value={i}>{m}</option>
+              ))}
+            </select>
+            <input
+              type="number"
+              value={calendarDate.getFullYear()}
+              onChange={(e) => setCalendarDate(new Date(parseInt(e.target.value), calendarDate.getMonth()))}
+              className="input-field"
+              style={{ width: '80px', fontSize: '13px', padding: '6px 8px' }}
+            />
+          </div>
+        </div>
+
+        {/* Calendar Grid */}
+        <div className="calendar-grid">
+            {/* Day headers */}
+            {['CN', 'Th 2', 'Th 3', 'Th 4', 'Th 5', 'Th 6', 'Th 7'].map((day) => (
+              <div 
+                key={day}
+                className="calendar-day-header"
+              >
+                {day}
+              </div>
+            ))}
+
+            {/* Calendar days */}
+            {getCalendarDays().map((date, idx) => {
+              const tasksOnDate = date ? getTasksForDate(date) : [];
+              const isToday = date && new Date().toDateString() === date.toDateString();
+              const isCurrentMonth = date && date.getMonth() === calendarDate.getMonth();
+
+              return (
+                <div
+                  key={idx}
+                  className="calendar-day"
+                  style={{
+                    backgroundColor: !isCurrentMonth ? '#f9fafb' : isToday ? '#eff6ff' : '#ffffff',
+                    opacity: isCurrentMonth ? 1 : 0.6,
+                  }}
+                >
+                  {date && (
+                    <>
+                      <div style={{
+                        fontSize: '13px',
+                        fontWeight: '600',
+                        marginBottom: '6px',
+                        color: isToday ? '#0284c7' : '#374151',
+                        position: 'relative'
+                      }}>
+                        {isToday && (
+                          <div style={{
+                            position: 'absolute',
+                            width: '24px',
+                            height: '24px',
+                            borderRadius: '50%',
+                            backgroundColor: '#ef4444',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            color: '#ffffff',
+                            fontSize: '12px',
+                            fontWeight: '700',
+                            left: '4px',
+                            top: '0px'
+                          }}>
+                            {date.getDate()}
+                          </div>
+                        )}
+                        {!isToday && date.getDate()}
+                      </div>
+                      
+                      {tasksOnDate.length > 0 && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: isToday ? '28px' : '0px' }}>
+                          {tasksOnDate.slice(0, 2).map((task) => (
+                            <div
+                              key={task.id}
+                              onClick={() => {
+                                setSelectedTask(task);
+                                setEditingTask({ ...task });
+                              }}
+                              style={{
+                                fontSize: '11px',
+                                padding: '5px 6px',
+                                borderRadius: '3px',
+                                backgroundColor: '#e5e7eb',
+                                color: '#374151',
+                                cursor: 'pointer',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                                transition: 'all 0.2s',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: '2px'
+                              }}
+                              title={`${task.title} - Assigned: ${getUserName(task.assigned_to)}`}
+                            >
+                              <div style={{ fontWeight: '600', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                {task.title.substring(0, 20)}
+                              </div>
+                              <div style={{ fontSize: '10px', color: '#666', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                {getUserName(task.assigned_to)}
+                              </div>
+                            </div>
+                          ))}
+                          {tasksOnDate.length > 2 && (
+                            <div style={{
+                              fontSize: '10px',
+                              color: '#666',
+                              fontWeight: '500',
+                              paddingLeft: '4px'
+                            }}>
+                              +{tasksOnDate.length - 2} more
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
 
       {/* COMMENTS MODAL */}
       {showCommentsModal && selectedTask && (

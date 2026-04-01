@@ -323,9 +323,6 @@ export default function GitlabPage() {
 					) : null}
 				</div>
 				<div className="gitlab-actions">
-					<button type="button" className="btn btn-info" onClick={() => navigate(`/projects/${effectiveProjectId}/gitlab/issues`)} title="Xem danh sach GitLab Issues">
-						 Issues
-					</button>
 					<button type="button" className="btn btn-secondary" onClick={() => void loadGitlabData(effectiveProjectId)} disabled={loadingData || syncing}>
 						Refresh
 					</button>
