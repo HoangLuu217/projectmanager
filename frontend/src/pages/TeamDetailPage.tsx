@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { projectService, type ProjectMember } from '../services/project.service';
 import { userService, type UserInfo } from '../services/user.service';
 import { useAuth } from '../auth/AuthContext';
+import { notificationService } from '../services/notification.service';
 import {
   teamService,
   type Team,
@@ -41,6 +42,7 @@ export const TeamDetailPage = () => {
   const [memberSearchQuery, setMemberSearchQuery] = useState('');
   const [selectedProjectMember, setSelectedProjectMember] = useState<ProjectMember | null>(null);
   const [addingMember, setAddingMember] = useState(false);
+  const [warningUserId, setWarningUserId] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState<TeamDetailTab>('members');
   const [trendBy, setTrendBy] = useState<TrendBy>('week');
   const [fromDate, setFromDate] = useState('');
@@ -448,7 +450,21 @@ export const TeamDetailPage = () => {
       .slice(0, 30);
   }, [internPerformance]);
 
-  const getAlertLevel = (alert: string): 'high' | 'medium' | 'low' => {
+  const redAlertRows = useMemo(() => {
+    if (!internPerformance) {
+      return [];
+    }
+
+    return internPerformance.leaderboard
+      .map((row) => ({
+        ...row,
+        criticalAlerts: row.alerts.filter((alert) => getAlertLevel(alert) === 'high'),
+      }))
+      .filter((row) => row.criticalAlerts.length > 0)
+      .sort((a, b) => b.criticalAlerts.length - a.criticalAlerts.length);
+  }, [internPerformance]);
+
+  function getAlertLevel(alert: string): 'high' | 'medium' | 'low' {
     const normalized = alert.toLowerCase();
 
     if (
@@ -468,6 +484,34 @@ export const TeamDetailPage = () => {
     }
 
     return 'low';
+  }
+
+  const handleSendInternWarning = async (row: (typeof redAlertRows)[number]) => {
+    try {
+      if (!canManageTeam) {
+        setAddMemberNotice('Chỉ owner hoặc mentor của project mới được gửi cảnh báo.');
+        return;
+      }
+
+      setWarningUserId(row.user_id);
+      const internName = row.intern.full_name || row.intern.email || `User #${row.user_id}`;
+      const warningContent = `Bạn đang ở mức cảnh báo đỏ trong team ${team?.name ?? parsedTeamId}.\nCác vấn đề cần chú ý: ${row.criticalAlerts.join(', ')}.`;
+
+      await notificationService.create({
+        user_id: row.user_id,
+        type: 'SPRINT_DEADLINE',
+        title: 'Canh bao hieu suat team',
+        content: warningContent,
+        ref_id: String(parsedTeamId),
+      });
+
+      setAddMemberNotice(`Đã gửi cảnh báo tới ${internName}.`);
+    } catch (err) {
+      console.error('Failed to send intern warning:', err);
+      setAddMemberNotice('Không thể gửi cảnh báo. Vui lòng thử lại.');
+    } finally {
+      setWarningUserId(null);
+    }
   };
 
   useEffect(() => {
@@ -900,6 +944,49 @@ export const TeamDetailPage = () => {
                             <td>{row.field_name}</td>
                             <td>{row.old_value ?? '-'}</td>
                             <td>{row.new_value ?? '-'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+
+                <div className="panel-card">
+                  <h3 className="panel-title">Red Alert List</h3>
+                  {redAlertRows.length === 0 ? (
+                    <p className="muted">Không có intern nào ở mức cảnh báo đỏ.</p>
+                  ) : (
+                    <table className="simple-table">
+                      <thead>
+                        <tr>
+                          <th>Intern</th>
+                          <th>Risk Signals</th>
+                          <th>No Update (day)</th>
+                          <th>Overdue</th>
+                          <th>Stuck</th>
+                          {canManageTeam ? <th>Action</th> : null}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {redAlertRows.map((row) => (
+                          <tr key={`red-alert-${row.user_id}`}>
+                            <td>{row.intern.full_name || row.intern.email || `User #${row.user_id}`}</td>
+                            <td>{row.criticalAlerts.join(', ')}</td>
+                            <td>{row.metrics.no_update_days}</td>
+                            <td>{row.metrics.delayed_task_count}</td>
+                            <td>{row.metrics.stuck_task_count}</td>
+                            {canManageTeam ? (
+                              <td>
+                                <button
+                                  type="button"
+                                  className="btn btn-secondary"
+                                  onClick={() => void handleSendInternWarning(row)}
+                                  disabled={warningUserId === row.user_id}
+                                >
+                                  {warningUserId === row.user_id ? 'Sending...' : 'Send Warning'}
+                                </button>
+                              </td>
+                            ) : null}
                           </tr>
                         ))}
                       </tbody>
