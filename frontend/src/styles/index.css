@@ -2860,6 +2860,28 @@ body::before {
   resize: vertical;
 }
 
+.project-setting-modal--invite {
+  width: min(940px, calc(100vw - 28px));
+}
+
+.project-setting-modal__content--invite {
+  gap: 16px;
+}
+
+.project-setting-modal__lead {
+  margin: -2px 0 2px;
+  color: #475569;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.project-setting-section {
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  border-radius: 14px;
+  background: rgba(248, 250, 252, 0.72);
+  padding: 12px;
+}
+
 .project-detail-grid {
   display: grid;
   grid-template-columns: 1fr;
@@ -3021,6 +3043,90 @@ body::before {
   font-size: 12px;
 }
 
+.invite-chip-input-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 8px;
+  border-color: rgba(15, 23, 42, 0.12);
+  background: #ffffff;
+}
+
+.invite-chip-input {
+  flex: 1;
+  min-width: 180px;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 14px;
+  color: #0f172a;
+}
+
+.invite-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  border-radius: 999px;
+  background: #f8fafc;
+  padding: 4px 8px 4px 4px;
+  max-width: 100%;
+}
+
+.invite-chip .project-member-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  font-size: 10px;
+}
+
+.invite-chip span {
+  font-size: 12px;
+  color: #0f172a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 180px;
+}
+
+.invite-chip button {
+  border: none;
+  background: transparent;
+  color: #64748b;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.invite-chip button:hover {
+  background: rgba(15, 23, 42, 0.08);
+  color: #0f172a;
+}
+
+.project-detail-token-actions--invite {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 0;
+  padding-top: 16px;
+}
+
+.project-detail-token-actions--invite .btn {
+  min-width: 122px;
+}
+
+.project-detail-token-actions__left,
+.project-detail-token-actions__right {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .project-members-crud-toolbar .btn {
   min-width: 130px;
 }
@@ -3053,6 +3159,19 @@ body::before {
 .project-member-row__actions .btn {
   min-width: 86px;
   padding-inline: 10px;
+}
+
+.project-member-row__actions--compact {
+  grid-template-columns: repeat(2, minmax(84px, 108px));
+  justify-content: start;
+}
+
+.project-member-row__actions--compact .btn {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 8px 10px;
+  font-size: 13px;
 }
 
 .project-member-list__header,
@@ -3120,6 +3239,10 @@ body::before {
     grid-template-columns: 88px 1fr;
   }
 
+  .project-setting-modal--invite {
+    width: min(860px, calc(100vw - 24px));
+  }
+
   .sidebar-brand {
     flex-direction: column;
     align-items: flex-start;
@@ -3133,6 +3256,25 @@ body::before {
 @media (max-width: 900px) {
   .app-layout {
     grid-template-columns: 1fr;
+  }
+
+  .project-setting-modal__content--invite {
+    gap: 12px;
+  }
+
+  .project-setting-section {
+    padding: 10px;
+  }
+
+  .project-detail-token-actions--invite {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .project-detail-token-actions__left,
+  .project-detail-token-actions__right {
+    width: 100%;
+    justify-content: flex-end;
   }
 
   .sidebar {

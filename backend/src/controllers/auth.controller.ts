@@ -280,6 +280,9 @@ class AuthController {
 			if (message === 'CAPTCHA_INVALID') {
 				return res.status(401).json({ message });
 			}
+			if (message === 'CAPTCHA_UNREACHABLE') {
+				return res.status(503).json({ message });
+			}
 			return res.status(400).json({ message });
 		}
 	}

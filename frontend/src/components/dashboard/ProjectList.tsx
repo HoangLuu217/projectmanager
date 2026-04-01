@@ -1,5 +1,4 @@
 import type { Project, ProjectMember } from '../../services/project.service';
-import type { ProjectRole } from '../../types/project';
 import { ProjectCard } from './ProjectCard';
 
 type ProjectListProps = {
@@ -8,8 +7,6 @@ type ProjectListProps = {
   projects: Project[];
   membersByProject: Record<number, ProjectMember[]>;
   currentMemberByProject: Record<number, ProjectMember | null>;
-  onRequestJoin?: (projectId: number, role: ProjectRole) => void;
-  joinPendingIds?: Set<number>;
   emptyState: string;
 };
 
@@ -19,8 +16,6 @@ export const ProjectList = ({
   projects,
   membersByProject,
   currentMemberByProject,
-  onRequestJoin,
-  joinPendingIds,
   emptyState,
 }: ProjectListProps) => {
   return (
@@ -50,8 +45,6 @@ export const ProjectList = ({
                 ownerLabel={ownerLabel}
                 membersCount={members.length}
                 membership={membership}
-                onRequestJoin={onRequestJoin}
-                isJoinPending={joinPendingIds?.has(project.id)}
               />
             );
           })}
