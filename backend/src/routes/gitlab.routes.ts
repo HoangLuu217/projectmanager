@@ -75,4 +75,14 @@ router.get('/:projectId/vulnerabilities', (req, res) => controller.getVulnerabil
 router.post('/sync/:projectId/vulnerabilities', (req, res) => controller.syncVulnerabilities(req, res));
 router.patch('/vulnerabilities/:id', (req, res) => controller.updateVulnerability(req, res));
 
+// New advanced routes
+router.post('/sync/:projectId/pipelines/:pipelineId/jobs', (req, res) => controller.syncPipelineJobs(req, res));
+router.get('/:projectId/pipelines/:pipelineId/jobs-with-artifacts', (req, res) => controller.getPipelineJobsWithArtifacts(req, res));
+router.post('/refresh/:projectId/token', (req, res) => controller.refreshToken(req, res));
+router.get('/:projectId/members', (req, res) => controller.getProjectMembers(req, res));
+router.post('/:projectId/members', (req, res) => controller.addProjectMember(req, res));
+router.patch('/:projectId/members/:userId/role', (req, res) => controller.updateMemberRole(req, res));
+router.delete('/:projectId/members/:userId', (req, res) => controller.removeProjectMember(req, res));
+router.get('/:projectId/commits-paginated', (req, res) => controller.getCommitsPaginated(req, res));
+
 export default router;

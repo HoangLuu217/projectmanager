@@ -131,12 +131,18 @@ export const Sidebar = () => {
                 </NavLink>
                 <NavLink
                   to={`/projects/${projectId}/sprint`}
-                  to={`/projects/${projectId}/teams`}
                   className={({ isActive }) => `sidebar-sub-link${isActive ? ' active' : ''}`}
                   role="menuitem"
                   onClick={() => setManagePinned(true)}
                 >
                   Sprint
+                </NavLink>
+                <NavLink
+                  to={`/projects/${projectId}/teams`}
+                  className={({ isActive }) => `sidebar-sub-link${isActive ? ' active' : ''}`}
+                  role="menuitem"
+                  onClick={() => setManagePinned(true)}
+                >
                   Teams
                 </NavLink>
                 <NavLink
