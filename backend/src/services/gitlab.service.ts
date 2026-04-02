@@ -1197,6 +1197,11 @@ export async function createGitlabIssue(
 				const payload: any = { title };
 				if (description) payload.description = description;
 				if (labels && labels.length > 0) payload.labels = labels.join(',');
+				
+				// Add due_date to GitLab API if provided
+				if (due_date) {
+					payload.due_date = due_date.toISOString().split('T')[0]; // Format: YYYY-MM-DD
+				}
 
 				// Nếu có assignee_id, lấy GitLab user ID và gửi lên
 				if (assignee_id) {
@@ -1205,6 +1210,8 @@ export async function createGitlabIssue(
 						const user = await userRepo.findOne({ where: { id: assignee_id } });
 						if (user && user.gitlab_user_id) {
 							payload.assignee_ids = [user.gitlab_user_id];
+						} else {
+							console.warn(`[createGitlabIssue] User ${assignee_id} not found or no gitlab_user_id`);
 						}
 					} catch (err) {
 						console.warn('[createGitlabIssue] Failed to get assignee GitLab ID:', err);
@@ -1217,7 +1224,13 @@ export async function createGitlabIssue(
 					payload,
 					{ headers: { 'PRIVATE-TOKEN': config.access_token } }
 				);
-				console.log('[createGitlabIssue] GitLab API response:', response.data);
+				console.log('[createGitlabIssue] GitLab API response status:', response.status);
+				console.log('[createGitlabIssue] GitLab API response data keys:', Object.keys(response.data));
+
+				// Validate response has required fields
+				if (!response.data.iid || !response.data.title) {
+					throw new Error(`Invalid GitLab API response: missing iid or title. Response: ${JSON.stringify(response.data)}`);
+				}
 
 				const issueData = {
 					gitlab_config_id: config.id,
@@ -1232,13 +1245,13 @@ export async function createGitlabIssue(
 					task_id: task_id ?? null,
 					due_date: due_date ?? null,
 				};
-				console.log('[createGitlabIssue] Saving to database:', issueData);
+				console.log('[createGitlabIssue] Saving to database:', JSON.stringify(issueData, null, 2));
 				
 				const saved = await AppDataSource.getRepository(GitlabIssue).save(issueData);
-				console.log('[createGitlabIssue] Successfully saved:', saved);
+				console.log('[createGitlabIssue] Successfully saved:', saved.id);
 				return saved;
 			} catch (error: unknown) {
-				console.error('[createGitlabIssue] Error:', error);
+				console.error('[createGitlabIssue] Error creating on GitLab:', error);
 				throw new Error(`Lỗi tạo issue GitLab: ${getAxiosErrorMessage(error)}`);
 			}
 		}
@@ -1283,7 +1296,7 @@ export async function createGitlabIssue(
 		
 		console.log('[createGitlabIssue] Saving demo issue:', newIssue);
 		const saved = await issueRepo.save(newIssue);
-		console.log('[createGitlabIssue] Successfully saved demo issue:', saved);
+		console.log('[createGitlabIssue] Successfully saved demo issue:', saved.id);
 		return saved;
 	} catch (error) {
 		console.error('[createGitlabIssue] Exception caught:', error);

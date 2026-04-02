@@ -69,6 +69,9 @@ export default function TaskPage() {
   const [confirmDialog, setConfirmDialog] = useState<{ open: boolean; message: string; onConfirm: () => void } | null>(null);
   const [permissions, setPermissions] = useState<string[]>([]);
   const [loadingPermissions, setLoadingPermissions] = useState(true);
+  const [showCreateForm, setShowCreateForm] = useState(false);
+  const [showKanban, setShowKanban] = useState(true);
+  const [showCalendar, setShowCalendar] = useState(false);
 
   // Modal states for task detail
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
@@ -153,7 +156,11 @@ export default function TaskPage() {
 
   // Get tasks for a specific date
   const getTasksForDate = (date: Date): Task[] => {
-    const dateStr = date.toISOString().split('T')[0]; // Format: YYYY-MM-DD
+    // Format date as YYYY-MM-DD in local timezone, not UTC
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    const dateStr = `${year}-${month}-${day}`;
     return tasks.filter((task) => task.due_date?.startsWith(dateStr));
   };
 
@@ -227,11 +234,13 @@ export default function TaskPage() {
             console.log('Team member map created:', memberMap);
             setProjectMembers(memberMap);
           } else {
-            console.warn('No team_id found in sprint');
+            console.error('Sprint has no team_id. This should not happen - sprints must be associated with a team');
             setProjectMembers({});
+            showToast('Lỗi: Sprint không được liên kết với team nào', 'error');
           }
         } catch (err) {
           console.error('Failed to load team members:', err);
+          setProjectMembers({});
         }
 
         // Load GitLab issues for this project
@@ -288,6 +297,7 @@ export default function TaskPage() {
       }
 
       setTaskForm(defaultTaskForm);
+      setShowCreateForm(false);
       const res = await taskService.getBySprint(sprintId);
       const taskArray = Array.isArray(res) ? res : Array.isArray(res.data) ? res.data : [];
       setTasks(taskArray);
@@ -516,73 +526,109 @@ export default function TaskPage() {
             </div>
           )}
 
-          {/* CREATE TASK FORM */}
-          <div className="table-shell tasks-create-form" style={{ overflow: 'hidden' }}>
-            <div style={{ marginBottom: '12px' }}>
-              <h3 style={{ marginBottom: '12px', fontSize: '14px' }}>Create Task</h3>
-            </div>
-            <div className="form-actions" style={{ overflowX: 'hidden', flexWrap: 'wrap' }}>
-              <input
-                className="input-field tasks-create-input"
-                placeholder="Task title"
-                maxLength={255}
-                value={taskForm.title}
-                style={{ flex: '1 1 200px', minWidth: '150px' }}
-                onChange={(e) => setTaskForm({ ...taskForm, title: e.target.value })}
-              />
-              <input
-                className="input-field tasks-create-input"
-                placeholder="Description"
-                value={taskForm.description}
-                style={{ flex: '1 1 200px', minWidth: '150px' }}
-                onChange={(e) => setTaskForm({ ...taskForm, description: e.target.value })}
-              />
-              <select
-                className="input-field tasks-create-select"
-                value={taskForm.priority}
-                style={{ flex: '0 1 120px', minWidth: '100px' }}
-                onChange={(e) => setTaskForm({ ...taskForm, priority: e.target.value })}
-              >
-                <option value="LOW">Low</option>
-                <option value="MEDIUM">Medium</option>
-                <option value="HIGH">High</option>
-                <option value="CRITICAL">Critical</option>
-              </select>
-              <input
-                type="date"
-                className="input-field tasks-create-date"
-                value={taskForm.due_date}
-                style={{ flex: '0 1 130px', minWidth: '120px' }}
-                onChange={(e) => setTaskForm({ ...taskForm, due_date: e.target.value })}
-              />
-              <select
-                className="input-field tasks-create-assign"
-                value={taskForm.assigned_to || ''}
-                style={{ flex: '0 1 140px', minWidth: '120px' }}
-                onChange={(e) => setTaskForm({ ...taskForm, assigned_to: e.target.value ? Number(e.target.value) : undefined })}
-              >
-                <option value="">Unassigned</option>
-                {Object.entries(projectMembers)
-                  .sort(([, a], [, b]) => (a.name || a.email || '').localeCompare(b.name || b.email || ''))
-                  .map(([userId, user]) => (
-                    <option key={userId} value={userId}>
-                      {user.name || user.email || `User #${userId}`}
-                    </option>
-                  ))}
-              </select>
+          {/* TOOLBAR */}
+          <div className="table-shell" style={{ padding: '12px 16px', marginBottom: '16px' }}>
+            <div className="form-actions" style={{ alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
               <button
-                onClick={handleCreateTask}
+                onClick={() => setShowCreateForm(!showCreateForm)}
                 className="btn btn-primary"
                 disabled={!permissionService.canCreateTask(permissions) || loadingPermissions}
-                style={{ whiteSpace: 'nowrap', flex: '0 1 auto', minWidth: '110px' }}
               >
-                + Add Task
+                {showCreateForm ? '✕ Close' : '+ Add Task'}
+              </button>
+
+              <button
+                onClick={() => setShowKanban(!showKanban)}
+                className={`btn ${showKanban ? 'btn-primary' : 'btn-secondary'}`}
+              >
+                📊 Tiến trình
+              </button>
+
+              <button
+                onClick={() => setShowCalendar(!showCalendar)}
+                className={`btn ${showCalendar ? 'btn-primary' : 'btn-secondary'}`}
+              >
+                📅 Lịch
               </button>
             </div>
           </div>
 
+          {/* CREATE TASK FORM */}
+          {showCreateForm && (
+            <div className="table-shell tasks-create-form" style={{ overflow: 'hidden', marginBottom: '16px' }}>
+              <div style={{ marginBottom: '12px' }}>
+                <h3 style={{ marginBottom: '12px', fontSize: '14px' }}>Create Task</h3>
+              </div>
+              <div className="form-actions" style={{ overflowX: 'hidden', flexWrap: 'wrap' }}>
+                <input
+                  className="input-field tasks-create-input"
+                  placeholder="Task title"
+                  maxLength={255}
+                  value={taskForm.title}
+                  style={{ flex: '1 1 200px', minWidth: '150px' }}
+                  onChange={(e) => setTaskForm({ ...taskForm, title: e.target.value })}
+                />
+                <input
+                  className="input-field tasks-create-input"
+                  placeholder="Description"
+                  value={taskForm.description}
+                  style={{ flex: '1 1 200px', minWidth: '150px' }}
+                  onChange={(e) => setTaskForm({ ...taskForm, description: e.target.value })}
+                />
+                <select
+                  className="input-field tasks-create-select"
+                  value={taskForm.priority}
+                  style={{ flex: '0 1 120px', minWidth: '100px' }}
+                  onChange={(e) => setTaskForm({ ...taskForm, priority: e.target.value })}
+                >
+                  <option value="LOW">Low</option>
+                  <option value="MEDIUM">Medium</option>
+                  <option value="HIGH">High</option>
+                  <option value="CRITICAL">Critical</option>
+                </select>
+                <input
+                  type="date"
+                  className="input-field tasks-create-date"
+                  value={taskForm.due_date}
+                  style={{ flex: '0 1 130px', minWidth: '120px' }}
+                  onChange={(e) => setTaskForm({ ...taskForm, due_date: e.target.value })}
+                />
+                <select
+                  className="input-field tasks-create-assign"
+                  value={taskForm.assigned_to || ''}
+                  style={{ flex: '0 1 140px', minWidth: '120px' }}
+                  onChange={(e) => setTaskForm({ ...taskForm, assigned_to: e.target.value ? Number(e.target.value) : undefined })}
+                >
+                  <option value="">Unassigned</option>
+                  {Object.entries(projectMembers)
+                    .sort(([, a], [, b]) => (a.name || a.email || '').localeCompare(b.name || b.email || ''))
+                    .map(([userId, user]) => (
+                      <option key={userId} value={userId}>
+                        {user.name || user.email || `User #${userId}`}
+                      </option>
+                    ))}
+                </select>
+                <button
+                  onClick={handleCreateTask}
+                  className="btn btn-primary"
+                  disabled={!permissionService.canCreateTask(permissions) || loadingPermissions}
+                  style={{ whiteSpace: 'nowrap', flex: '0 1 auto', minWidth: '110px' }}
+                >
+                  Create
+                </button>
+                <button
+                  onClick={() => setShowCreateForm(false)}
+                  className="btn btn-secondary"
+                  style={{ whiteSpace: 'nowrap', flex: '0 1 auto', minWidth: '110px' }}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* KANBAN BOARD - WITH GRID */}
-          <div className="kanban-container">
+          {showKanban && (
             <div className="kanban-grid">
                 {STATUS_COLUMNS.map((status) => {
                   const tasksInColumn = tasksByStatus[status] || [];
@@ -703,11 +749,10 @@ export default function TaskPage() {
                   );
                 })}
             </div>
-          </div>
-        </div>
-      </div>
+          )}
 
       {/* CALENDAR/MONTH VIEW */}
+      {showCalendar && (
       <div className="tasks-calendar-wrapper">
         <h3 style={{ marginBottom: '20px', fontSize: '16px', fontWeight: '600' }}>Monthly Task Calendar</h3>
         
@@ -869,6 +914,7 @@ export default function TaskPage() {
             })}
           </div>
         </div>
+      )}
 
       {/* COMMENTS MODAL */}
       {showCommentsModal && selectedTask && (
@@ -1066,6 +1112,8 @@ export default function TaskPage() {
           </div>
         </div>
       )}
+    </div>
+    </div>
     </div>
   );
 }

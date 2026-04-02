@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { sprintService } from '../services/sprint.service';
 import { taskService } from '../services/task.service';
 import { permissionService } from '../services/permission.service';
+import { teamService } from '../services/team.service';
 import { useParams, useNavigate } from 'react-router-dom';
 
 export default function SprintPage() {
@@ -11,10 +12,12 @@ export default function SprintPage() {
 
   const [sprints, setSprints] = useState<any[]>([]);
   const [members, setMembers] = useState<any[]>([]);
+  const [userTeams, setUserTeams] = useState<any[]>([]);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editData, setEditData] = useState<any>({});
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'PLANNING' | 'ACTIVE' | 'DONE'>('ALL');
   const [searchTerm, setSearchTerm] = useState('');
+  const [showCreateForm, setShowCreateForm] = useState(false);
   const [toast, setToast] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
   const [confirmDialog, setConfirmDialog] = useState<{ open: boolean; message: string; onConfirm: () => void } | null>(null);
   const [taskCountBySprint, setTaskCountBySprint] = useState<Record<number, number>>({});
@@ -26,6 +29,7 @@ export default function SprintPage() {
     goal: '',
     start_date: '',
     end_date: '',
+    team_id: undefined as number | undefined,
   };
 
   const [form, setForm] = useState(defaultForm);
@@ -92,10 +96,26 @@ export default function SprintPage() {
     }
   };
 
+  const loadUserTeams = async () => {
+    try {
+      const teams = await teamService.getTeamsByProject(id);
+      setUserTeams(teams || []);
+      
+      // Auto-select first team if user only belongs to one
+      if (teams && teams.length === 1) {
+        setForm(prev => ({ ...prev, team_id: teams[0].id }));
+      }
+    } catch (err: any) {
+      console.error('Failed to load teams', err);
+      // Don't show error toast, just continue
+    }
+  };
+
   useEffect(() => {
     if (id) {
       loadSprints();
       loadMembers();
+      loadUserTeams();
       loadPermissions();
     }
   }, [id]);
@@ -156,7 +176,10 @@ export default function SprintPage() {
   }, [sprints, statusFilter, searchTerm]);
 
   // ================= CREATE =================
-  const resetForm = () => setForm(defaultForm);
+  const resetForm = () => {
+    setForm(defaultForm);
+    setShowCreateForm(false);
+  };
 
   const handleCreate = async () => {    if (!permissionService.canUpdateSprint(permissions)) {
       showToast('Bạn không có quyền cập nhật sprint', 'error');
@@ -180,6 +203,7 @@ export default function SprintPage() {
         start_date: form.start_date,
         end_date: form.end_date,
         project_id: id,
+        team_id: form.team_id || undefined,
         status: 'PLANNING',
       });
 
@@ -362,69 +386,89 @@ export default function SprintPage() {
       </div>
 
       {/* CREATE FORM */}
-      <div className="table-shell" style={{ padding: 16 }}>
-        <div className="form-actions" style={{ flexWrap: 'wrap' }}>
-          <input
-            className="input-field"
-            placeholder="Sprint name"
-            maxLength={255}
-            value={form.name}
-            onChange={(e) =>
-              setForm({ ...form, name: e.target.value })
-            }
-          />
+      {showCreateForm && (
+        <div className="table-shell" style={{ padding: 16, marginBottom: 16 }}>
+          <div style={{ marginBottom: 16 }}>
+            <h3 style={{ margin: '0 0 16px 0', fontSize: '14px', fontWeight: '600' }}>Create New Sprint</h3>
+          </div>
+          <div className="form-actions" style={{ flexWrap: 'wrap' }}>
+            <input
+              className="input-field"
+              placeholder="Sprint name"
+              maxLength={255}
+              value={form.name}
+              onChange={(e) =>
+                setForm({ ...form, name: e.target.value })
+              }
+            />
 
-          <input
-            className="input-field"
-            placeholder="Goal"
-            maxLength={255}
-            value={form.goal}
-            onChange={(e) =>
-              setForm({ ...form, goal: e.target.value })
-            }
-          />
+            <input
+              className="input-field"
+              placeholder="Goal"
+              maxLength={255}
+              value={form.goal}
+              onChange={(e) =>
+                setForm({ ...form, goal: e.target.value })
+              }
+            />
 
-          <input
-            type="date"
-            className="input-field"
-            value={form.start_date}
-            onChange={(e) =>
-              setForm({ ...form, start_date: e.target.value })
-            }
-          />
+            <input
+              type="date"
+              className="input-field"
+              value={form.start_date}
+              onChange={(e) =>
+                setForm({ ...form, start_date: e.target.value })
+              }
+            />
 
-          <input
-            type="date"
-            className="input-field"
-            min={form.start_date}
-            value={form.end_date}
-            onChange={(e) =>
-              setForm({ ...form, end_date: e.target.value })
-            }
-          />
+            <input
+              type="date"
+              className="input-field"
+              min={form.start_date}
+              value={form.end_date}
+              onChange={(e) =>
+                setForm({ ...form, end_date: e.target.value })
+              }
+            />
 
-          <button 
-            onClick={handleCreate} 
-            className="btn btn-primary"
-            disabled={!permissionService.canCreateSprint(permissions) || loadingPermissions}
-            title={!permissionService.canCreateSprint(permissions) ? 'Bạn không có quyền tạo sprint' : 'Tạo sprint mới'}
-          >
-            + Add Sprint
-          </button>
+            {userTeams.length > 1 && (
+              <select
+                className="input-field"
+                value={form.team_id || ''}
+                onChange={(e) =>
+                  setForm({ ...form, team_id: e.target.value ? Number(e.target.value) : undefined })
+                }
+              >
+                <option value="">Select Team</option>
+                {userTeams.map((team) => (
+                  <option key={team.id} value={team.id}>
+                    {team.name}
+                  </option>
+                ))}
+              </select>
+            )}
 
-          <button 
-            onClick={() => navigate(`/projects/${id}/gitlab/issues`)}
-            className="btn btn-info"
-            title="Xem và quản lý GitLab Issues"
-            style={{ marginLeft: '8px' }}
-          >
-            Issues
-          </button>
+            <button 
+              onClick={handleCreate} 
+              className="btn btn-primary"
+              disabled={!permissionService.canCreateSprint(permissions) || loadingPermissions}
+              title={!permissionService.canCreateSprint(permissions) ? 'Bạn không có quyền tạo sprint' : 'Tạo sprint mới'}
+            >
+              Create
+            </button>
+
+            <button
+              onClick={() => setShowCreateForm(false)}
+              className="btn btn-secondary"
+            >
+              Cancel
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* FILTER PANEL */}
-      <div className="table-shell" style={{ padding: '12px 16px', marginTop: 16 }}>
+      <div className="table-shell" style={{ padding: '12px 16px' }}>
         <div className="form-actions" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
           <div>
             <label style={{ marginRight: 8 }}>Status</label>
@@ -454,6 +498,25 @@ export default function SprintPage() {
           <div>
             <span className="muted">{filteredSprints.length} sprints found</span>
           </div>
+
+          <button
+            onClick={() => setShowCreateForm(!showCreateForm)}
+            className="btn btn-primary"
+            disabled={!permissionService.canCreateSprint(permissions) || loadingPermissions}
+            style={{ marginLeft: 'auto' }}
+            title={!permissionService.canCreateSprint(permissions) ? 'Bạn không có quyền tạo sprint' : 'Tạo sprint mới'}
+          >
+            {showCreateForm ? '✕ Close' : '+ Add Sprint'}
+          </button>
+
+          <button 
+            onClick={() => navigate(`/projects/${id}/gitlab/issues`)}
+            className="btn btn-info"
+            title="Xem và quản lý GitLab Issues"
+            style={{ marginLeft: '8px' }}
+          >
+            Issues
+          </button>
         </div>
       </div>
 
