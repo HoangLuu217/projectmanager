@@ -180,7 +180,8 @@ export class TeamController {
         error.message === 'Only project owner or mentor can remove team members' ||
         error.message === 'Only active team members can remove members from this team' ||
         error.message === 'Mentor cannot remove mentor or owner' ||
-        error.message === 'Owner cannot remove owner'
+        error.message === 'Owner cannot remove owner' ||
+        error.message === 'Cannot remove the last mentor from this team'
       ) {
         res.status(403).json({ error: error.message });
         return;

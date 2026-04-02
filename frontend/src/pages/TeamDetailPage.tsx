@@ -232,31 +232,31 @@ export const TeamDetailPage = () => {
     }
 
     if (normalized.includes('only project owner or mentor')) {
-      return 'Chỉ owner hoặc mentor của project mới được thực hiện thao tác này.';
+      return 'Only the project owner or mentor can perform this action.';
     }
 
     if (normalized.includes('must be a project member')) {
-      return 'Không thể thêm người dùng vào team vì người dùng chưa là thành viên của project.';
+      return 'Cannot add user to team because the user is not a project member yet.';
     }
 
     if (normalized.includes('already an active member of another team')) {
-      return 'Người dùng đang thuộc một team khác.';
+      return 'This user is already in another team.';
     }
 
     if (normalized.includes('already an active member of this team') || normalized.includes('already a member')) {
-      return 'Người dùng đã ở trong team này.';
+      return 'This user is already in this team.';
     }
 
     if (normalized.includes('team does not belong to this project')) {
-      return 'Team không thuộc project hiện tại.';
+      return 'This team does not belong to the current project.';
     }
 
     if (normalized.includes('team not found')) {
-      return 'Không tìm thấy team.';
+      return 'Team not found.';
     }
 
     if (normalized.includes('active team member not found') || normalized.includes('team member not found')) {
-      return 'Không tìm thấy thành viên đang hoạt động trong team.';
+      return 'Active team member not found.';
     }
 
     return apiMessage;
@@ -301,12 +301,12 @@ export const TeamDetailPage = () => {
 
   const handleRemoveMember = async (userId: number) => {
     if (!canManageTeam) {
-      setAddMemberNotice('Chỉ owner hoặc mentor của project mới được xóa thành viên khỏi team.');
+      setAddMemberNotice('Only the project owner or mentor can remove members from this team.');
       return;
     }
 
     if (user?.id === userId) {
-      setAddMemberNotice('Bạn không thể tự xóa chính mình khỏi team.');
+      setAddMemberNotice('You cannot remove yourself from the team.');
       return;
     }
 
@@ -326,11 +326,11 @@ export const TeamDetailPage = () => {
       setRemovingUserId(confirmRemoveUserId);
       await teamService.removeTeamMember(parsedProjectId, parsedTeamId, confirmRemoveUserId);
       setConfirmRemoveUserId(null);
-      setAddMemberNotice('Đã xóa thành viên khỏi team thành công.');
+      setAddMemberNotice('Team member removed successfully.');
       await loadData();
     } catch (err) {
       console.error('Failed to remove team member:', err);
-      setAddMemberNotice(getTeamMemberErrorNotice(err, 'Không thể xóa thành viên khỏi team.'));
+      setAddMemberNotice(getTeamMemberErrorNotice(err, 'Unable to remove team member from this team.'));
     } finally {
       setRemovingUserId(null);
     }
@@ -339,7 +339,7 @@ export const TeamDetailPage = () => {
   const handleAddMember = async (targetUserId?: number) => {
     try {
       if (!canManageTeam) {
-        setAddMemberNotice('Chỉ owner hoặc mentor của project mới được thêm thành viên vào team.');
+        setAddMemberNotice('Only the project owner or mentor can add members to this team.');
         return;
       }
 
@@ -349,12 +349,12 @@ export const TeamDetailPage = () => {
 
       const parsedUserId = Number(targetUserId ?? selectedProjectMember?.userId);
       if (Number.isNaN(parsedUserId) || parsedUserId <= 0) {
-        setAddMemberNotice('Vui lòng chọn người dùng hợp lệ để thêm vào team.');
+        setAddMemberNotice('Please select a valid user to add to the team.');
         return;
       }
 
       if (members.some((member) => member.user_id === parsedUserId)) {
-        setAddMemberNotice('Người dùng đã ở trong team này.');
+        setAddMemberNotice('This user is already in this team.');
         return;
       }
 
@@ -363,11 +363,11 @@ export const TeamDetailPage = () => {
       setMemberSearchQuery('');
       setSelectedProjectMember(null);
       setIsAddMemberModalOpen(false);
-      setAddMemberNotice('Thêm người dùng vào team thành công.');
+      setAddMemberNotice('User added to team successfully.');
       await loadData();
     } catch (err) {
       console.error('Failed to add team member:', err);
-      setAddMemberNotice(getTeamMemberErrorNotice(err, 'Không thể thêm người dùng vào team.'));
+      setAddMemberNotice(getTeamMemberErrorNotice(err, 'Unable to add user to this team.'));
     } finally {
       setAddingMember(false);
     }
@@ -378,19 +378,19 @@ export const TeamDetailPage = () => {
     const normalized = apiMessage.toLowerCase();
 
     if (!apiMessage) {
-      return 'Không thể xóa team. Vui lòng thử lại.';
+      return 'Unable to delete team. Please try again.';
     }
 
     if (normalized.includes('only project owner')) {
-      return 'Chỉ owner của project mới được xóa team.';
+      return 'Only the project owner can delete this team.';
     }
 
     if (normalized.includes('team not found')) {
-      return 'Không tìm thấy team cần xóa.';
+      return 'Team to delete was not found.';
     }
 
     if (normalized.includes('team does not belong to this project')) {
-      return 'Team không thuộc project hiện tại.';
+      return 'This team does not belong to the current project.';
     }
 
     return apiMessage;
@@ -399,7 +399,7 @@ export const TeamDetailPage = () => {
   const handleDeleteTeam = async () => {
     try {
       if (!canManageTeam) {
-        setAddMemberNotice('Chỉ owner hoặc mentor của project mới được xóa team.');
+        setAddMemberNotice('Only the project owner or mentor can delete this team.');
         return;
       }
 
@@ -495,7 +495,7 @@ export const TeamDetailPage = () => {
   const handleSendInternWarning = async (row: (typeof redAlertRows)[number]) => {
     try {
       if (!canManageTeam) {
-        setAddMemberNotice('Chỉ owner hoặc mentor của project mới được gửi cảnh báo.');
+        setAddMemberNotice('Only the project owner or mentor can send warnings.');
         return;
       }
 
@@ -511,10 +511,10 @@ export const TeamDetailPage = () => {
         ref_id: String(parsedTeamId),
       });
 
-      setAddMemberNotice(`Đã gửi cảnh báo tới ${internName}.`);
+      setAddMemberNotice(`Warning sent to ${internName}.`);
     } catch (err) {
       console.error('Failed to send intern warning:', err);
-      setAddMemberNotice('Không thể gửi cảnh báo. Vui lòng thử lại.');
+      setAddMemberNotice('Unable to send warning. Please try again.');
     } finally {
       setWarningUserId(null);
     }
@@ -1132,7 +1132,7 @@ export const TeamDetailPage = () => {
         <div className="modal-overlay" onClick={() => setAddMemberNotice(null)}>
           <div className="notification-modal" onClick={(event) => event.stopPropagation()}>
             <div className="notification-modal__header">
-              <h3>Thông báo</h3>
+              <h3>Notification</h3>
             </div>
             <p className="notification-modal__content">{addMemberNotice}</p>
             <div className="notification-modal__actions">
@@ -1152,10 +1152,10 @@ export const TeamDetailPage = () => {
         <div className="modal-overlay" onClick={() => !deletingTeam && setConfirmDeleteTeam(false)}>
           <div className="notification-modal" onClick={(event) => event.stopPropagation()}>
             <div className="notification-modal__header">
-              <h3>Xác nhận xóa team</h3>
+              <h3>Confirm Team Deletion</h3>
             </div>
             <p className="notification-modal__content">
-              Bạn có chắc muốn xóa team này không? Hành động này không thể hoàn tác.
+              Are you sure you want to delete this team? This action cannot be undone.
             </p>
             <div className="notification-modal__actions">
               <button
@@ -1164,7 +1164,7 @@ export const TeamDetailPage = () => {
                 onClick={() => setConfirmDeleteTeam(false)}
                 disabled={deletingTeam}
               >
-                Hủy
+                Cancel
               </button>
               <button
                 type="button"
@@ -1172,7 +1172,7 @@ export const TeamDetailPage = () => {
                 onClick={() => void handleDeleteTeam()}
                 disabled={deletingTeam}
               >
-                {deletingTeam ? 'Đang xóa...' : 'Xóa team'}
+                {deletingTeam ? 'Deleting...' : 'Delete Team'}
               </button>
             </div>
           </div>
