@@ -277,11 +277,11 @@ export const ProjectActivityPage = () => {
   };
 
   const getEntityUrl = (activity: ProjectActivity) => {
-    if (!gitlabProjectUrl || activity.source !== 'GITLAB') {
+    if (!gitlabProjectUrl) {
       return null;
     }
 
-    if (/issue/i.test(activity.entity_type)) {
+    if (/issue|work.?item/i.test(activity.entity_type)) {
       const iid = Number(activity.target_iid ?? activity.entity_id);
       if (Number.isFinite(iid)) {
         return `${gitlabProjectUrl}/-/work_items/${iid}`;
@@ -310,12 +310,27 @@ export const ProjectActivityPage = () => {
   };
 
   const getEntityDisplayId = (activity: ProjectActivity) => {
-    if (/issue/i.test(activity.entity_type) || /merge/i.test(activity.entity_type)) {
+    if (/issue|work.?item/i.test(activity.entity_type) || /merge/i.test(activity.entity_type)) {
       if (activity.target_iid && /^\d+$/.test(activity.target_iid)) {
         return activity.target_iid;
       }
     }
     return activity.entity_id;
+  };
+
+  const getEntityDisplayLabel = (activity: ProjectActivity) => {
+    if (/issue|work.?item/i.test(activity.entity_type)) {
+      return 'Issue';
+    }
+    return formatEventLabel(activity.entity_type);
+  };
+
+  const getEntityDisplayText = (activity: ProjectActivity) => {
+    const rawTitle = activity.target_title?.trim();
+    if (rawTitle) {
+      return `#${rawTitle}`;
+    }
+    return `#${getEntityDisplayId(activity)}`;
   };
 
   const getEventIconClass = (activity: ProjectActivity) => {
@@ -456,7 +471,7 @@ export const ProjectActivityPage = () => {
                         <>
                           <span className="text-muted">-</span>
                           <a href={getEntityUrl(activity) ?? undefined} target="_blank" rel="noreferrer" className="activity-link activity-entry__line-text">
-                            {formatEventLabel(activity.entity_type)} #{getEntityDisplayId(activity)}
+                            {getEntityDisplayLabel(activity)} {getEntityDisplayText(activity)}
                           </a>
                         </>
                       ) : null}

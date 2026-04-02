@@ -46,6 +46,7 @@ export interface ProjectActivityLogDto {
     to: string | null;
   };
   target_iid?: string | null;
+  target_title?: string | null;
 }
 
 const isGitlabBotAccount = (username: string | null, name: string | null): boolean => {
@@ -217,6 +218,7 @@ export class ProjectActivityService {
             author?: { name?: string; username?: string; avatar_url?: string };
             author_username?: string;
             target_iid?: number | string;
+            target_title?: string;
             push_data?: {
               ref?: string;
               action?: string;
@@ -234,6 +236,7 @@ export class ProjectActivityService {
       const pushData = payload?.push_data;
       const targetIidRaw = payload?.target_iid;
       const targetIid = targetIidRaw == null ? null : String(targetIidRaw);
+      const targetTitle = payload?.target_title ?? null;
       const isBot = isGitlabBotAccount(gitlabUsername, gitlabName);
       const normalizedType = String(activity.type ?? '').toUpperCase();
       const normalizedAction = String(activity.gitlab_action_name ?? '').trim();
@@ -270,6 +273,7 @@ export class ProjectActivityService {
             }
           : undefined,
         target_iid: targetIid,
+        target_title: targetTitle,
       };
     });
 
