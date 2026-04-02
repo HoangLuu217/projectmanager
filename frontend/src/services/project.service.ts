@@ -192,6 +192,18 @@ class ProjectService {
     return response.data;
   }
 
+  async getLinkedGitlabRepository(projectId: number): Promise<GitlabRepositorySummary | null> {
+    try {
+      const response = await api.get<GitlabRepositorySummary>(`/projects/${projectId}/gitlab/repository`);
+      return response.data;
+    } catch (error: any) {
+      if (error?.response?.status === 404) {
+        return null;
+      }
+      throw error;
+    }
+  }
+
   async linkGitlabRepository(projectId: number, repoId: string): Promise<Project> {
     const response = await api.put<Project>(`/projects/${projectId}/gitlab/repository`, { repo_id: repoId });
     return response.data;
