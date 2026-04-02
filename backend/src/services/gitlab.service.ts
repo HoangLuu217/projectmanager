@@ -1164,6 +1164,9 @@ export async function getIssues(projectId: number): Promise<GitlabIssue[]> {
 		
 		const issues = await issueRepo
 			.createQueryBuilder('issue')
+			.leftJoinAndSelect('issue.assignee', 'assignee')
+			.leftJoinAndSelect('issue.author', 'author')
+			.leftJoinAndSelect('issue.task', 'task')
 			.where('issue.gitlab_config_id = :configId', { configId: config.id })
 			.orderBy('issue.created_at', 'DESC')
 			.getMany();
@@ -1195,7 +1198,7 @@ export async function getIssueById(projectId: number, issueId: number): Promise<
 			gitlab_config_id: config.id,
 			id: issueId
 		},
-		relations: ['assignee', 'author'],
+		relations: ['assignee', 'author', 'task'],
 	});
 }
 

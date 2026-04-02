@@ -49,6 +49,7 @@ build_app:
       - backend/dist/
       - frontend/dist/
     expire_in: 1 hour
+    optional: true
   rules:
     - if: $CI_PIPELINE_SOURCE == "push"
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
