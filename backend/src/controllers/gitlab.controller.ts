@@ -75,6 +75,20 @@ function runWebhookSyncInBackground(projectId: number, eventType: string): void 
     const result: Record<string, unknown> = { event: eventType };
 
     try {
+      // Emit ngay khi webhook vừa vào để FE phản hồi tức thì.
+      // FE sẽ nhận thêm một emit sau khi sync xong để refresh dữ liệu mới nhất.
+      emitProjectActivityChanged({
+        type: 'changed',
+        team_id: 0,
+        project_id: projectId,
+        source: 'gitlab-activity',
+        occurred_at: new Date().toISOString(),
+        data: {
+          event: eventType,
+          phase: 'received',
+        },
+      });
+
       if (eventType === 'Push Hook' || eventType === 'Tag Push Hook') {
         const saved = await gitlabService.syncCommits(projectId);
         result.commits_synced = saved;
@@ -105,6 +119,7 @@ function runWebhookSyncInBackground(projectId: number, eventType: string): void 
         occurred_at: new Date().toISOString(),
         data: {
           event: eventType,
+          phase: 'synced',
           project_events_synced: result.project_events_synced ?? 0,
         },
       });
