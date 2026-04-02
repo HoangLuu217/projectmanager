@@ -1,5 +1,6 @@
  import axios from 'axios';
 import { AppDataSource } from '../config/database';
+import { MoreThanOrEqual } from 'typeorm';
 import { GitlabCommit } from '../models/gitlab-commit.model';
 import { GitlabConfig } from '../models/gitlab-config.model';
 import { GitlabMergeRequest, MergeRequestStatus } from '../models/gitlab-merge-request.model';
@@ -781,14 +782,28 @@ export async function syncCommits(projectId: number): Promise<number> {
 	const repo = AppDataSource.getRepository(GitlabCommit);
 	let saved = 0;
 	for (const item of data) {
-		const exists = await repo.findOneBy({ commit_hash: item.id });
-		if (exists) {
+		const existing = await repo.findOneBy({ commit_hash: item.id });
+		if (existing) {
+			existing.gitlab_config_id = config.id;
+			existing.message = item.message ?? existing.message;
+			existing.short_hash = item.short_id ?? existing.short_hash;
+			existing.title = item.title ?? existing.title;
+			existing.author_name = item.author_name ?? existing.author_name;
+			existing.author_email = item.author_email ?? existing.author_email;
+			existing.web_url = item.web_url ?? existing.web_url;
+			existing.committed_at = new Date(item.committed_date);
+			await repo.save(existing);
 			continue;
 		}
 		await repo.save({
 			gitlab_config_id: config.id,
 			commit_hash: item.id,
 			message: item.message,
+			short_hash: item.short_id ?? null,
+			title: item.title ?? null,
+			author_name: item.author_name ?? null,
+			author_email: item.author_email ?? null,
+			web_url: item.web_url ?? null,
 			committed_at: new Date(item.committed_date),
 		});
 		saved++;
@@ -812,8 +827,24 @@ export async function syncMergeRequests(projectId: number): Promise<number> {
 	};
 
 	for (const item of data) {
+		const existing = await repo.findOne({
+			where: {
+				gitlab_config_id: config.id,
+				gitlab_mr_iid: item.iid,
+			},
+		});
+
+		if (existing) {
+			existing.title = item.title;
+			existing.status = statusMap[item.state] ?? MergeRequestStatus.OPEN;
+			existing.merged_at = item.merged_at ? new Date(item.merged_at) : null;
+			await repo.save(existing);
+			continue;
+		}
+
 		await repo.save({
 			gitlab_config_id: config.id,
+			gitlab_mr_iid: item.iid,
 			title: item.title,
 			status: statusMap[item.state] ?? MergeRequestStatus.OPEN,
 			merged_at: item.merged_at ? new Date(item.merged_at) : null,
@@ -842,8 +873,30 @@ export async function syncPipelines(projectId: number): Promise<number> {
 		if (!statusMap[item.status]) {
 			continue;
 		}
+		const existing = await repo.findOne({
+			where: {
+				gitlab_config_id: config.id,
+				gitlab_pipeline_id: String(item.id),
+			},
+		});
+
+		if (existing) {
+			existing.ref = item.ref ?? null;
+			existing.sha = item.sha ?? null;
+			existing.web_url = item.web_url ?? null;
+			existing.status = statusMap[item.status];
+			existing.coverage = item.coverage ? parseFloat(item.coverage) : null;
+			existing.duration_seconds = item.duration ?? null;
+			await repo.save(existing);
+			continue;
+		}
+
 		await repo.save({
 			gitlab_config_id: config.id,
+			gitlab_pipeline_id: String(item.id) ?? null,
+			ref: item.ref ?? null,
+			sha: item.sha ?? null,
+			web_url: item.web_url ?? null,
 			status: statusMap[item.status],
 			coverage: item.coverage ? parseFloat(item.coverage) : null,
 			duration_seconds: item.duration ?? null,
@@ -860,10 +913,81 @@ export async function syncAll(projectId: number) {
 		syncPipelines(projectId),
 	]);
 
+	let vulnerabilities = 0;
+	let vulnerabilitiesWarning: string | null = null;
+	try {
+		vulnerabilities = await syncVulnerabilities(projectId);
+	} catch (error: unknown) {
+		vulnerabilitiesWarning =
+			error instanceof Error ? error.message : 'Failed to sync vulnerabilities';
+	}
+
 	const repo = AppDataSource.getRepository(GitlabConfig);
 	await repo.update({ project_id: projectId }, { last_synced_at: new Date() });
-	return { commits, mrs, pipelines };
+	return { commits, mrs, pipelines, vulnerabilities, vulnerabilitiesWarning };
 }
+
+export async function resetAndSyncGitlabData(projectId: number) {
+	const config = await getConfig(projectId);
+	await AppDataSource.transaction(async (manager) => {
+		await manager.delete(GitlabCommit, { gitlab_config_id: config.id });
+		await manager.delete(GitlabMergeRequest, { gitlab_config_id: config.id });
+		await manager.delete(GitlabPipeline, { gitlab_config_id: config.id });
+	});
+
+	return syncAll(projectId);
+}
+
+// Backfill missing gitlab_pipeline_id, ref, sha, web_url for old pipelines
+export async function backfillPipelineData(projectId: number): Promise<number> {
+	const config = await getConfig(projectId);
+	const { data } = await axios.get(
+		`${gitlabApiBaseUrl}/projects/${config.repo_id}/pipelines?per_page=100`,
+		{ headers: { 'PRIVATE-TOKEN': config.access_token } }
+	);
+
+	const repo = AppDataSource.getRepository(GitlabPipeline);
+	let updated = 0;
+
+	// GitLab Pipeline ID → GitLab data mapping
+	const gitlabDataMap = new Map<string, any>(data.map((item: any) => [String(item.id), item]));
+
+	// Find pipelines with NULL gitlab_pipeline_id and try to backfill
+	const pipelinesWithoutId = await repo.find({
+		where: {
+			gitlab_config_id: config.id,
+			ran_at: MoreThanOrEqual(new Date(new Date().getTime() - 30 * 24 * 60 * 60 * 1000)),
+		},
+		order: { ran_at: 'DESC' },
+	});
+
+	for (const pipeline of pipelinesWithoutId) {
+		// Try to match by status and timestamp (approximate matching)
+		for (const [gitlabId, gitlabData] of gitlabDataMap.entries()) {
+			const isApproximateMatch = 
+				pipeline.status === GITLAB_STATUS_MAP[gitlabData.status] &&
+				Math.abs((new Date(gitlabData.created_at).getTime() - pipeline.ran_at.getTime()) / 1000) < 60;
+			
+			if (isApproximateMatch && !pipeline.gitlab_pipeline_id) {
+				pipeline.gitlab_pipeline_id = String(gitlabId);
+				pipeline.ref = gitlabData.ref ?? null;
+				pipeline.sha = gitlabData.sha ?? null;
+				pipeline.web_url = gitlabData.web_url ?? null;
+				await repo.save(pipeline);
+				updated++;
+				break;
+			}
+		}
+	}
+
+	return updated;
+}
+
+const GITLAB_STATUS_MAP: Record<string, PipelineStatus> = {
+	success: PipelineStatus.SUCCESS,
+	failed: PipelineStatus.FAILED,
+	running: PipelineStatus.RUNNING,
+};
 
 export async function syncProjectEvents(
   projectId: number,
@@ -1457,17 +1581,121 @@ export async function getPipelines(projectId: number) {
 	});
 }
 
-export async function getPipelineJobs(projectId: number, pipelineId: number) {
+export async function getPipelineJobs(projectId: number, pipelineId: string | number) {
 	const config = await getConfig(projectId);
-	const { data } = await axios.get(
-		`${gitlabApiBaseUrl}/projects/${encodeURIComponent(config.repo_id)}/pipelines/${pipelineId}/jobs`,
-		{
-			headers: { 'PRIVATE-TOKEN': config.access_token },
-			params: { per_page: 100, include_retried: true },
-		},
+	const headers = { 'PRIVATE-TOKEN': config.access_token };
+	
+	// pipelineId could be either DB ID or GitLab Pipeline ID
+	// Try to find by gitlab_pipeline_id first (if it looks like a GitLab ID)
+	const pipelineRepo = AppDataSource.getRepository(GitlabPipeline);
+	
+	let pipeline: GitlabPipeline | null = null;
+	
+	// If pipelineId is a large number, it's likely a GitLab Pipeline ID
+	const pipelineIdNum = typeof pipelineId === 'string' ? parseInt(pipelineId, 10) : pipelineId;
+	
+	if (pipelineIdNum > 2147483647) {
+		// Definitely a GitLab Pipeline ID (exceeds INT_MAX)
+		pipeline = await pipelineRepo.findOne({
+			where: { gitlab_pipeline_id: String(pipelineIdNum), gitlab_config_id: config.id }
+		});
+	} else {
+		// Could be DB ID, try that first
+		pipeline = await pipelineRepo.findOne({
+			where: { id: pipelineIdNum, gitlab_config_id: config.id }
+		});
+		
+		// If not found and it looks like it could be a GitLab ID, try that
+		if (!pipeline) {
+			pipeline = await pipelineRepo.findOne({
+				where: { gitlab_pipeline_id: String(pipelineIdNum), gitlab_config_id: config.id }
+			});
+		}
+	}
+
+	if (!pipeline || !pipeline.gitlab_pipeline_id) {
+		throw new Error(`Pipeline ${pipelineId} not found or gitlab_pipeline_id is missing`);
+	}
+
+	const fetchPipelineJobs = async (gitlabPipelineId: string, gitlabProjectRef?: string): Promise<any[]> => {
+		const projectRef = encodeURIComponent(gitlabProjectRef ?? config.repo_id);
+		let page = 1;
+		const allJobs: any[] = [];
+
+		while (true) {
+			const { data } = await axios.get(
+				`${gitlabApiBaseUrl}/projects/${projectRef}/pipelines/${gitlabPipelineId}/jobs`,
+				{
+					headers,
+					params: { per_page: 100, include_retried: true, page },
+				},
+			);
+
+			const pageItems = Array.isArray(data) ? data : [];
+			allJobs.push(...pageItems);
+			if (pageItems.length < 100) {
+				break;
+			}
+			page += 1;
+		}
+
+		return allJobs;
+	};
+
+	const fetchDownstreamPipelines = async (
+		gitlabPipelineId: string,
+	): Promise<Array<{ pipelineId: string; projectRef?: string }>> => {
+		let page = 1;
+		const downstream: Array<{ pipelineId: string; projectRef?: string }> = [];
+
+		while (true) {
+			const { data } = await axios.get(
+				`${gitlabApiBaseUrl}/projects/${encodeURIComponent(config.repo_id)}/pipelines/${gitlabPipelineId}/bridges`,
+				{
+					headers,
+					params: { per_page: 100, page },
+				},
+			);
+
+			const bridges = Array.isArray(data) ? data : [];
+			for (const bridge of bridges) {
+				const downstreamId = bridge?.downstream_pipeline?.id;
+				if (downstreamId != null) {
+					downstream.push({
+						pipelineId: String(downstreamId),
+						projectRef:
+							bridge?.downstream_pipeline?.project_id != null
+								? String(bridge.downstream_pipeline.project_id)
+								: undefined,
+					});
+				}
+			}
+
+			if (bridges.length < 100) {
+				break;
+			}
+			page += 1;
+		}
+
+		return downstream;
+	};
+
+	const parentJobs = await fetchPipelineJobs(pipeline.gitlab_pipeline_id);
+	const downstreamPipelines = await fetchDownstreamPipelines(pipeline.gitlab_pipeline_id);
+	const downstreamJobsArrays = await Promise.all(
+		downstreamPipelines.map(async ({ pipelineId: downstreamId, projectRef }) => {
+			try {
+				return await fetchPipelineJobs(downstreamId, projectRef);
+			} catch {
+				return [];
+			}
+		}),
 	);
 
-	return (data ?? []).map((job: any) => ({
+	const allJobs = [...parentJobs, ...downstreamJobsArrays.flat()];
+	const uniqueJobs = Array.from(new Map(allJobs.map((job: any) => [job.id, job])).values());
+
+	return uniqueJobs.map((job: any) => ({
 		id: job.id,
 		name: job.name,
 		stage: job.stage,
