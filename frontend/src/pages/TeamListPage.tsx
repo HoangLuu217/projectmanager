@@ -9,6 +9,7 @@ import {
   disconnectTeamRealtimeSocket,
   subscribeProjectRealtime,
 } from '../services/team-realtime-socket.service';
+import '../styles/team.css';
 
 export const TeamListPage = () => {
   const { projectId } = useParams();

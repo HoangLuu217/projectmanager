@@ -16,6 +16,7 @@ import {
   disconnectTeamRealtimeSocket,
   subscribeTeamRealtime,
 } from '../services/team-realtime-socket.service';
+import '../styles/team.css';
 
 type TeamDetailTab = 'members' | 'intern-tracking';
 
