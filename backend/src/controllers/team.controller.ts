@@ -30,7 +30,10 @@ export class TeamController {
       const team = await teamService.createTeam(projectId, data, actorUserId);
       res.status(201).json(team);
     } catch (error: any) {
-      if (error.message === 'Only project owner can create teams') {
+      if (
+        error.message === 'Only project owner can create teams' ||
+        error.message === 'Only project owner or mentor can create teams'
+      ) {
         res.status(403).json({ error: error.message });
         return;
       }
@@ -76,7 +79,10 @@ export class TeamController {
       await teamService.deleteTeam(teamId, projectId, actorUserId);
       res.status(204).send();
     } catch (error: any) {
-      if (error.message === 'Only project owner can delete teams') {
+      if (
+        error.message === 'Only project owner can delete teams' ||
+        error.message === 'Only project owner or mentor can delete teams'
+      ) {
         res.status(403).json({ error: error.message });
         return;
       }
@@ -128,7 +134,11 @@ export class TeamController {
       const teamMember = await teamService.addTeamMember(projectId, teamId, data, actorUserId);
       res.status(201).json(teamMember);
     } catch (error: any) {
-      if (error.message.includes('not found') || error.message.includes('must be')) {
+      if (error.message === 'Team not found') {
+        res.status(404).json({ error: error.message });
+        return;
+      }
+      if (error.message.includes('must be')) {
         res.status(400).json({ error: error.message });
         return;
       }
@@ -136,7 +146,10 @@ export class TeamController {
         res.status(409).json({ error: error.message });
         return;
       }
-      if (error.message === 'Only project owner can add team members') {
+      if (
+        error.message === 'Only project owner can add team members' ||
+        error.message === 'Only project owner or mentor can add team members'
+      ) {
         res.status(403).json({ error: error.message });
         return;
       }
@@ -204,6 +217,10 @@ export class TeamController {
       const members = await teamService.getTeamMembers(projectId, teamId, actorUserId);
       res.json(members);
     } catch (error: any) {
+      if (error.message === 'Team not found') {
+        res.status(404).json({ error: error.message });
+        return;
+      }
       if (error.message === 'Team does not belong to this project') {
         res.status(403).json({ error: error.message });
         return;

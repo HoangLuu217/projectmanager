@@ -116,7 +116,12 @@ export class InternTrackingService {
       },
     });
 
-    if (!membership || membership.role !== ProjectRole.OWNER) {
+    const canView = Boolean(
+      membership &&
+      (membership.role === ProjectRole.OWNER || membership.role === ProjectRole.MENTOR),
+    );
+
+    if (!canView) {
       throw new Error('Forbidden');
     }
   }
