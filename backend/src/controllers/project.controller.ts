@@ -212,6 +212,31 @@ export class ProjectController {
     }
   }
 
+  async getLinkedGitlabRepository(req: Request, res: Response) {
+    try {
+      const projectId = parseInt(req.params.id as string, 10);
+
+      if (!Number.isFinite(projectId)) {
+        res.status(400).json({ error: "Invalid project id" });
+        return;
+      }
+
+      const repository = await projectService.getLinkedGitlabRepository(projectId);
+      if (!repository) {
+        res.status(404).json({ error: "Project is not linked to GitLab" });
+        return;
+      }
+
+      res.status(200).json(repository);
+    } catch (err: any) {
+      if (err.message.includes("Project not found")) {
+        res.status(404).json({ error: err.message });
+        return;
+      }
+      res.status(500).json({ error: err.message });
+    }
+  }
+
   async getAllProjects(req: Request, res: Response) {
     try {
       const userId = req.user!.sub;
