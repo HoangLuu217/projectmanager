@@ -9,6 +9,7 @@ export type GitlabOutletContext = {
   vulnerabilities: Vulnerability[];
   projectMembers: ProjectMember[];
   canUpdateVulnerability: boolean;
+  canManageVulnerabilityPlanning: boolean;
   canSync: boolean;
   syncing: boolean;
   configMissing: boolean;
@@ -19,7 +20,7 @@ export type GitlabOutletContext = {
     due_date?: string | null;
     fix_evidence_url?: string | null;
     verify_evidence_url?: string | null;
-  }) => Promise<void>;
+  }) => Promise<boolean>;
   handleSyncVulnerabilities: () => Promise<void>;
 };
 

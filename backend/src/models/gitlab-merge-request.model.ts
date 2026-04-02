@@ -28,6 +28,9 @@ export class GitlabMergeRequest {
   @Column({ type: 'int' })
   gitlab_config_id: number;
 
+  @Column({ type: 'int', nullable: true })
+  gitlab_mr_iid: number | null;
+
   @Column({ type: 'varchar', length: 500 })
   title: string;
 
