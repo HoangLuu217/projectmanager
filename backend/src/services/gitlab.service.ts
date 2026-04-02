@@ -1392,7 +1392,6 @@ export async function createGitlabIssue(
 			});
 			throw new Error(`Lỗi lưu demo issue vào database: ${dbError?.message || String(dbError)}`);
 		}
-		return saved;
 	} catch (error) {
 		console.error('[createGitlabIssue] Exception caught:', error);
 		throw error;

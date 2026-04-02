@@ -1,4 +1,5 @@
 import { AppDataSource } from "../config/database";
+import { In } from "typeorm";
 import { Sprint, SprintStatus } from "../models/sprint.model";
 import { Task, TaskStatus } from "../models/task.model";
 import { TaskComment } from "../models/task-comment.model";
@@ -82,7 +83,7 @@ export class SprintService {
         where: {
           user_id: userId,
           status: TeamMemberStatus.ACTIVE,
-          team_id: projectTeams.map(t => t.id)
+          team_id: In(projectTeams.map(t => t.id))
         }
       });
 
