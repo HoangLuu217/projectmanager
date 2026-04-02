@@ -6,6 +6,7 @@ import { commentService } from '../services/comment.service';
 import { permissionService } from '../services/permission.service';
 import { projectService } from '../services/project.service';
 import { gitlabService } from '../services/gitlab.service';
+import { teamService } from '../services/team.service';
 
 interface Task {
   id: number;
@@ -204,26 +205,33 @@ export default function TaskPage() {
         }
         setComments(commentsMap);
 
-        // Load project members - get all members for this project
+        // Load team members - only show members of the same team
         try {
-          const membersRes: any = await projectService.getProjectMembers(projectId);
-          console.log('Project members loaded:', membersRes);
-          const memberMap: UserMap = {};
-          
-          // Ensure we get all members
-          (Array.isArray(membersRes) ? membersRes : membersRes.data || []).forEach((member: any) => {
-            const userName = member.user?.full_name || member.user?.email || member.userName || member.email || `User #${member.userId}`;
-            memberMap[member.userId] = { 
-              id: member.userId, 
-              email: member.user?.email || member.email,
-              name: userName 
-            };
-          });
-          
-          console.log('Member map created:', memberMap);
-          setProjectMembers(memberMap);
+          const teamId = sprintRes?.data?.team_id;
+          if (teamId) {
+            const teamMembersRes: any = await teamService.getTeamMembers(projectId, teamId);
+            console.log('Team members loaded:', teamMembersRes);
+            const memberMap: UserMap = {};
+            
+            // Map team members
+            (Array.isArray(teamMembersRes) ? teamMembersRes : teamMembersRes.data || []).forEach((member: any) => {
+              const userId = member.user_id;
+              const userName = member.user?.full_name || member.user?.email || `User #${userId}`;
+              memberMap[userId] = { 
+                id: userId, 
+                email: member.user?.email,
+                name: userName 
+              };
+            });
+            
+            console.log('Team member map created:', memberMap);
+            setProjectMembers(memberMap);
+          } else {
+            console.warn('No team_id found in sprint');
+            setProjectMembers({});
+          }
         } catch (err) {
-          console.error('Failed to load project members:', err);
+          console.error('Failed to load team members:', err);
         }
 
         // Load GitLab issues for this project
@@ -477,7 +485,7 @@ export default function TaskPage() {
           <div className="section-header">
             <div>
               <div className="tasks-header-section">
-                <button className="btn btn-secondary" onClick={() => navigate(`/projects/${projectId}/sprints`)}>
+                <button className="btn btn-secondary" onClick={() => navigate(`/projects/${projectId}/sprint`)}>
                   Back
                 </button>
                 <h2>{sprint.name} - Tasks</h2>
