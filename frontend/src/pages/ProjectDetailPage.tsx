@@ -57,8 +57,10 @@ export const ProjectDetailPage = () => {
 	const [deleteMessage, setDeleteMessage] = useState<string | null>(null);
 	const [deleteLoading, setDeleteLoading] = useState(false);
 	const [repoOptions, setRepoOptions] = useState<GitlabRepositorySummary[]>([]);
+	const [linkedRepository, setLinkedRepository] = useState<GitlabRepositorySummary | null>(null);
 	const [repoLoading, setRepoLoading] = useState(false);
 	const [repoLinking, setRepoLinking] = useState(false);
+	const [linkedRepoLoading, setLinkedRepoLoading] = useState(false);
 	const [repoMessage, setRepoMessage] = useState<string | null>(null);
 	const [selectedRepoId, setSelectedRepoId] = useState('');
 	const statusClassName = (status?: string) => {
@@ -315,6 +317,7 @@ export const ProjectDetailPage = () => {
 	const closeModal = () => {
 		setActiveModal(null);
 		setRepoMessage(null);
+		setLinkedRepository(null);
 		const params = new URLSearchParams(location.search);
 		if (!params.has('settings')) {
 			return;
@@ -360,6 +363,18 @@ export const ProjectDetailPage = () => {
 		if (activeModal !== 'repository' || !Number.isFinite(projectId)) {
 			return;
 		}
+
+		void (async () => {
+			try {
+				setLinkedRepoLoading(true);
+				const repository = await projectService.getLinkedGitlabRepository(projectId);
+				setLinkedRepository(repository);
+			} catch {
+				setLinkedRepository(null);
+			} finally {
+				setLinkedRepoLoading(false);
+			}
+		})();
 
 		const canManageRepositoryLink = permissions.includes('MANAGE_PERMISSIONS');
 		if (!canManageRepositoryLink) {
@@ -430,6 +445,10 @@ export const ProjectDetailPage = () => {
 
 	const handleUpdateProject = async () => {
 		if (!project) return;
+		if (!canEditProjectSettings) {
+			setEditMessage('You have read-only access. Ask project owner to update this setting.');
+			return;
+		}
 		if (!editName.trim()) {
 			setEditMessage('Project name is required.');
 			return;
@@ -456,6 +475,10 @@ export const ProjectDetailPage = () => {
 
 	const handleDeleteProject = async () => {
 		if (!project) return;
+		if (!canEditProjectSettings) {
+			setDeleteMessage('You have read-only access. Ask project owner to update this setting.');
+			return;
+		}
 		if (deleteConfirmText.trim() !== project.name.trim()) {
 			setDeleteMessage('Please type the exact project name to confirm deletion.');
 			return;
@@ -530,6 +553,12 @@ export const ProjectDetailPage = () => {
 	const canManageWorkspace =
 		permissions.includes('MANAGE_MEMBER') || permissions.includes('MANAGE_PERMISSIONS') || permissions.includes('MANAGE_PROJECT');
 	const canManageRepositoryLink = permissions.includes('MANAGE_PERMISSIONS');
+	const canEditProjectSettings = canManageWorkspace;
+	const shouldShowSelectedRepositoryPreview = Boolean(
+		canManageRepositoryLink &&
+		selectedRepository &&
+		(!linkedRepository || String(selectedRepository.id) !== String(linkedRepository.id)),
+	);
 	const permissionLabel = loadingPermissions
 		? 'Checking workspace access...'
 		: canManageWorkspace
@@ -559,7 +588,7 @@ export const ProjectDetailPage = () => {
 		},
 	];
 	const topSprints = filteredSprints.slice(0, 5);
-	const memberPreview = members.slice(0, 5);
+	const memberPreview = members.slice(0, 3);
 	const upcomingSprints = [...sprints]
 		.filter((item) => item?.end_date)
 		.sort((a, b) => new Date(a.end_date).getTime() - new Date(b.end_date).getTime())
@@ -568,6 +597,30 @@ export const ProjectDetailPage = () => {
 		const sprintId = Number(item.id);
 		return Number.isFinite(sprintId) ? taskCountBySprint[sprintId] || 0 : 0;
 	}));
+	const manageTasksHref = (() => {
+		const normalizedSprints = sprints
+			.map((sprint) => ({
+				id: Number(sprint?.id),
+				status: String(sprint?.status || '').toUpperCase(),
+				startAt: sprint?.start_date ? new Date(sprint.start_date).getTime() : Number.MAX_SAFE_INTEGER,
+			}))
+			.filter((sprint) => Number.isFinite(sprint.id));
+
+		if (normalizedSprints.length === 0) {
+			return `/projects/${projectId}/sprint`;
+		}
+
+		const activeSprint = normalizedSprints.find((sprint) => sprint.status === 'ACTIVE');
+		const planningSprint = normalizedSprints.find((sprint) => sprint.status === 'PLANNING');
+		const fallbackSprint = [...normalizedSprints].sort((a, b) => a.startAt - b.startAt)[0];
+		const preferredSprint = activeSprint ?? planningSprint ?? fallbackSprint;
+
+		if (!preferredSprint) {
+			return `/projects/${projectId}/sprint`;
+		}
+
+		return `/projects/${projectId}/sprint/${preferredSprint.id}/task`;
+	})();
 
 	return (
 		<section className="project-detail-shell pm-overview-page">
@@ -579,8 +632,11 @@ export const ProjectDetailPage = () => {
 							<h1>{project.name}</h1>
 						</div>
 						<div className="project-detail-hero__actions">
-							<Link className="btn btn-primary" to={`/projects/${projectId}/sprints`}>
+							<Link className="btn btn-primary" to={`/projects/${projectId}/sprint`}>
 								Manage sprints
+							</Link>
+							<Link className="btn btn-secondary" to={manageTasksHref}>
+								Manage tasks
 							</Link>
 							<Link className="btn btn-secondary" to={`/projects/${projectId}/gitlab/issues`}>
 								GitLab Issues
@@ -782,6 +838,10 @@ export const ProjectDetailPage = () => {
 							<i className="bi bi-kanban" aria-hidden="true" />
 							<span>Manage sprints</span>
 						</Link>
+						<Link className="project-settings-option" to={manageTasksHref}>
+							<i className="bi bi-list-task" aria-hidden="true" />
+							<span>Manage tasks</span>
+						</Link>
 						<Link className="project-settings-option" to={`/projects/${projectId}/gitlab`}>
 							<i className="bi bi-git" aria-hidden="true" />
 							<span>GitLab hub</span>
@@ -790,7 +850,13 @@ export const ProjectDetailPage = () => {
 							<i className="bi bi-key" aria-hidden="true" />
 							<span>Project access token</span>
 						</button>
-						<button type="button" className="project-settings-option" onClick={() => openModal('edit')}>
+						<button
+							type="button"
+							className="project-settings-option"
+							onClick={() => openModal('edit')}
+							disabled={!canEditProjectSettings}
+							title={!canEditProjectSettings ? 'Read-only access' : undefined}
+						>
 							<i className="bi bi-pencil-square" aria-hidden="true" />
 							<span>Edit project</span>
 						</button>
@@ -798,7 +864,13 @@ export const ProjectDetailPage = () => {
 							<i className="bi bi-journal-code" aria-hidden="true" />
 							<span>Repository details</span>
 						</button>
-						<button type="button" className="project-settings-option danger" onClick={() => openModal('delete')}>
+						<button
+							type="button"
+							className="project-settings-option danger"
+							onClick={() => openModal('delete')}
+							disabled={!canEditProjectSettings}
+							title={!canEditProjectSettings ? 'Read-only access' : undefined}
+						>
 							<i className="bi bi-trash" aria-hidden="true" />
 							<span>Delete project</span>
 						</button>
@@ -944,9 +1016,31 @@ export const ProjectDetailPage = () => {
 										{isGitlabLinked ? 'Connected to GitLab' : 'No GitLab repository linked'}
 									</span>
 								</div>
+								<div className="project-repository-preview project-repository-preview--summary">
+									{linkedRepoLoading ? (
+										<div className="project-repository-preview__loading">Loading linked repository...</div>
+									) : linkedRepository ? (
+										<>
+											<div>
+												<span>Name</span>
+												<strong>{linkedRepository.name}</strong>
+											</div>
+											<div>
+												<span>Path</span>
+												<strong>{linkedRepository.path_with_namespace}</strong>
+											</div>
+											<div>
+												<span>Visibility</span>
+												<strong>{linkedRepository.visibility ?? 'private'}</strong>
+											</div>
+										</>
+									) : (
+										<div className="project-repository-preview__loading">No linked repository found.</div>
+									)}
+								</div>
 								<div className="project-repository-picker">
 									<label className="form-field">
-										<span>Repository</span>
+										<span>{canManageRepositoryLink ? 'Select repository to relink' : 'Repository'}</span>
 										<select
 											value={selectedRepoId}
 											onChange={(event) => setSelectedRepoId(event.target.value)}
@@ -964,21 +1058,24 @@ export const ProjectDetailPage = () => {
 											))}
 										</select>
 									</label>
-									{selectedRepository ? (
+									{shouldShowSelectedRepositoryPreview ? (
 										<div className="project-repository-preview">
 											<div>
 												<span>Name</span>
-												<strong>{selectedRepository.name}</strong>
+												<strong>{selectedRepository?.name}</strong>
 											</div>
 											<div>
 												<span>Path</span>
-												<strong>{selectedRepository.path_with_namespace}</strong>
+												<strong>{selectedRepository?.path_with_namespace}</strong>
 											</div>
 											<div>
 												<span>Visibility</span>
-												<strong>{selectedRepository.visibility ?? 'private'}</strong>
+												<strong>{selectedRepository?.visibility ?? 'private'}</strong>
 											</div>
 										</div>
+									) : null}
+									{canManageRepositoryLink && selectedRepository && !shouldShowSelectedRepositoryPreview ? (
+										<p className="muted project-repository-selection-note">Selected repository is currently linked.</p>
 									) : null}
 									<div className="project-detail-token-actions project-repository-actions">
 										<button
@@ -1005,15 +1102,16 @@ export const ProjectDetailPage = () => {
 						) : activeModal === 'edit' ? (
 							<div className="project-setting-modal__content">
 								<p className="muted">Update project information and status.</p>
+								{!canEditProjectSettings ? <div className="project-detail-inline-message">You have read-only access. Ask project owner to update this setting.</div> : null}
 								{editMessage ? <div className="project-detail-inline-message">{editMessage}</div> : null}
-								<div className="token-options-form token-options-form--modern">
+								<div className="token-options-form token-options-form--modern token-options-form--edit">
 									<label className="form-field">
 										<span>Project name</span>
-										<input type="text" value={editName} onChange={(event) => setEditName(event.target.value)} placeholder="Project name" />
+										<input type="text" value={editName} onChange={(event) => setEditName(event.target.value)} placeholder="Project name" disabled={!canEditProjectSettings} />
 									</label>
 									<label className="form-field">
 										<span>Status</span>
-										<select value={editStatus} onChange={(event) => setEditStatus(event.target.value as typeof editStatus)}>
+										<select value={editStatus} onChange={(event) => setEditStatus(event.target.value as typeof editStatus)} disabled={!canEditProjectSettings}>
 											<option value="planning">Planning</option>
 											<option value="active">Active</option>
 											<option value="on_hold">On hold</option>
@@ -1021,12 +1119,12 @@ export const ProjectDetailPage = () => {
 											<option value="cancelled">Cancelled</option>
 										</select>
 									</label>
-									<label className="form-field">
+									<label className="form-field form-field--description">
 										<span>Description</span>
-										<textarea value={editDescription} onChange={(event) => setEditDescription(event.target.value)} rows={4} placeholder="Project description" />
+										<textarea value={editDescription} onChange={(event) => setEditDescription(event.target.value)} rows={4} placeholder="Project description" disabled={!canEditProjectSettings} />
 									</label>
 									<div className="project-detail-token-actions">
-										<button type="button" className="btn btn-primary" onClick={() => void handleUpdateProject()} disabled={editLoading}>
+										<button type="button" className="btn btn-primary" onClick={() => void handleUpdateProject()} disabled={editLoading || !canEditProjectSettings}>
 											{editLoading ? 'Saving...' : 'Save changes'}
 										</button>
 									</div>
@@ -1035,6 +1133,7 @@ export const ProjectDetailPage = () => {
 						) : (
 							<div className="project-setting-modal__content">
 								<p className="muted">This action cannot be undone. Type project name to confirm.</p>
+								{!canEditProjectSettings ? <div className="project-detail-inline-message">You have read-only access. Ask project owner to update this setting.</div> : null}
 								{deleteMessage ? <div className="project-detail-inline-message project-detail-inline-message--danger">{deleteMessage}</div> : null}
 								<label className="form-field">
 									<span>Type: {project.name}</span>
@@ -1043,13 +1142,14 @@ export const ProjectDetailPage = () => {
 										value={deleteConfirmText}
 										onChange={(event) => setDeleteConfirmText(event.target.value)}
 										placeholder="Enter project name"
+										disabled={!canEditProjectSettings}
 									/>
 								</label>
 								<div className="project-detail-token-actions">
 									<button type="button" className="btn btn-secondary" onClick={closeModal} disabled={deleteLoading}>
 										Cancel
 									</button>
-									<button type="button" className="btn btn-danger" onClick={() => void handleDeleteProject()} disabled={deleteLoading}>
+									<button type="button" className="btn btn-danger" onClick={() => void handleDeleteProject()} disabled={deleteLoading || !canEditProjectSettings}>
 										{deleteLoading ? 'Deleting...' : 'Delete project'}
 									</button>
 								</div>

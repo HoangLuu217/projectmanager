@@ -86,10 +86,6 @@ export const MyProjectsPage = () => {
   }, [loadProjects]);
 
   const gitlabLinkedCount = useMemo(() => projects.filter((project) => Boolean(project.gitlabProjectId)).length, [projects]);
-  const withDescriptionCount = useMemo(
-    () => projects.filter((project) => Boolean(project.description?.trim())).length,
-    [projects],
-  );
   const activeCount = useMemo(
     () => projects.filter((project) => (project.status ?? 'planning').toLowerCase() === 'active').length,
     [projects],
@@ -171,10 +167,6 @@ export const MyProjectsPage = () => {
           <article className="projects-stat">
             <span>GitLab Linked</span>
             <strong>{gitlabLinkedCount}</strong>
-          </article>
-          <article className="projects-stat">
-            <span>With Description</span>
-            <strong>{withDescriptionCount}</strong>
           </article>
         </div>
       </div>
