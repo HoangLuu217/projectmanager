@@ -459,6 +459,16 @@ export class GitlabController {
       return res.status(200).json(data);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Lỗi lấy changed files';
+      const normalized = String(message).toLowerCase();
+
+      if (normalized.includes('api error (404)')) {
+        return res.status(404).json({ message: 'Merge request/commit not found on GitLab.' });
+      }
+
+      if (normalized.includes('api error (401)') || normalized.includes('api error (403)')) {
+        return res.status(403).json({ message: 'GitLab token does not have permission to read changes.' });
+      }
+
       return res.status(500).json({ message });
     }
   }
