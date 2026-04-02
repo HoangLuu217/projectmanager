@@ -45,6 +45,7 @@ export interface ProjectActivityLogDto {
     from: string | null;
     to: string | null;
   };
+  target_iid?: string | null;
 }
 
 const isGitlabBotAccount = (username: string | null, name: string | null): boolean => {
@@ -56,6 +57,133 @@ const isGitlabBotAccount = (username: string | null, name: string | null): boole
     normalizedUsername.endsWith("_bot") ||
     normalizedName === "****"
   );
+};
+
+const safeJsonParse = (value: string | null): unknown => {
+  if (!value) return null;
+  const trimmed = value.trim();
+  if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) {
+    return null;
+  }
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    return null;
+  }
+};
+
+const formatDisplayValue = (value: unknown): string => {
+  if (value === null || typeof value === "undefined" || value === "") return "empty";
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return String(value);
+  return JSON.stringify(value);
+};
+
+const formatProjectFieldLabel = (field?: string): string => {
+  const fieldMap: Record<string, string> = {
+    name: "project name",
+    description: "description",
+    status: "status",
+    gitlabProjectId: "GitLab project ID",
+    gitlabProjectUrl: "GitLab project URL",
+  };
+  return fieldMap[field ?? ""] ?? String(field ?? "field");
+};
+
+const normalizeProjectChanges = (payload: {
+  changes?: unknown;
+} | null): Array<{ field?: string; label?: string; from?: unknown; to?: unknown; from_preview?: string | null; to_preview?: string | null }> => {
+  const raw = payload?.changes;
+  if (!raw) return [];
+
+  if (Array.isArray(raw)) {
+    return raw as Array<{ field?: string; label?: string; from?: unknown; to?: unknown; from_preview?: string | null; to_preview?: string | null }>;
+  }
+
+  if (typeof raw === "object") {
+    return Object.entries(raw as Record<string, { from?: unknown; to?: unknown }>).map(([field, change]) => ({
+      field,
+      from: change?.from,
+      to: change?.to,
+    }));
+  }
+
+  return [];
+};
+
+const buildInternalAction = (type: string, description: string | null): string => {
+  const payload = safeJsonParse(description) as
+    | {
+        target_user?: { id?: number; name?: string | null; email?: string | null };
+        user_id?: number;
+        role?: string;
+        role_change?: { from?: string | null; to?: string | null };
+        from?: string | null;
+        to?: string | null;
+        permission?: string;
+        changes?: unknown;
+      }
+    | null;
+
+  const normalizedType = String(type ?? "").toUpperCase();
+
+  if (normalizedType === "CREATE_PROJECT") return "Created project";
+
+  if (normalizedType === "UPDATE_PROJECT") {
+    const changes = normalizeProjectChanges(payload);
+    if (changes.length > 0) {
+      const changeSummary = changes
+        .slice(0, 3)
+        .map((change) => {
+          const label = change.label ?? formatProjectFieldLabel(change.field);
+          if ((change.field ?? "").toLowerCase() === "description") {
+            return `${label} updated`;
+          }
+          const fromValue = change.from_preview ?? formatDisplayValue(change.from);
+          const toValue = change.to_preview ?? formatDisplayValue(change.to);
+          return `${label}: ${fromValue} -> ${toValue}`;
+        })
+        .join("; ");
+      const hiddenCount = Math.max(changes.length - 3, 0);
+      return hiddenCount > 0
+        ? `Updated project (${changeSummary}; +${hiddenCount} more)`
+        : `Updated project (${changeSummary})`;
+    }
+    return "Updated project";
+  }
+
+  if (normalizedType === "ADD_MEMBER") {
+    const target = payload?.target_user ?? { id: payload?.user_id };
+    const targetText = target?.name || target?.email || `User #${target?.id ?? "unknown"}`;
+    return `Added member ${targetText}${payload?.role ? ` as ${payload.role}` : ""}`;
+  }
+
+  if (normalizedType === "UPDATE_MEMBER_ROLE") {
+    const target = payload?.target_user ?? { id: payload?.user_id };
+    const targetText = target?.name || target?.email || `User #${target?.id ?? "unknown"}`;
+    const fromRole = payload?.role_change?.from ?? payload?.from ?? "unknown";
+    const toRole = payload?.role_change?.to ?? payload?.to ?? "unknown";
+    return `Updated role for ${targetText}: ${fromRole} -> ${toRole}`;
+  }
+
+  if (normalizedType === "REMOVE_MEMBER") {
+    const target = payload?.target_user ?? { id: payload?.user_id };
+    const targetText = target?.name || target?.email || `User #${target?.id ?? "unknown"}`;
+    return `Removed member ${targetText}${payload?.role ? ` (${payload.role})` : ""}`;
+  }
+
+  if (normalizedType === "GRANT_PERMISSION") {
+    const target = payload?.target_user ?? { id: payload?.user_id };
+    const targetText = target?.name || target?.email || `User #${target?.id ?? "unknown"}`;
+    return `Granted permission ${payload?.permission ?? "unknown"} to ${targetText}`;
+  }
+
+  if (normalizedType === "REVOKE_PERMISSION") {
+    const target = payload?.target_user ?? { id: payload?.user_id };
+    const targetText = target?.name || target?.email || `User #${target?.id ?? "unknown"}`;
+    return `Revoked permission ${payload?.permission ?? "unknown"} from ${targetText}`;
+  }
+
+  return description || type;
 };
 
 export class ProjectActivityService {
@@ -88,6 +216,7 @@ export class ProjectActivityService {
         | {
             author?: { name?: string; username?: string; avatar_url?: string };
             author_username?: string;
+            target_iid?: number | string;
             push_data?: {
               ref?: string;
               action?: string;
@@ -103,13 +232,15 @@ export class ProjectActivityService {
       const gitlabName = payload?.author?.name ?? null;
       const gitlabUsername = payload?.author?.username ?? payload?.author_username ?? null;
       const pushData = payload?.push_data;
+      const targetIidRaw = payload?.target_iid;
+      const targetIid = targetIidRaw == null ? null : String(targetIidRaw);
       const isBot = isGitlabBotAccount(gitlabUsername, gitlabName);
       const normalizedType = String(activity.type ?? '').toUpperCase();
       const normalizedAction = String(activity.gitlab_action_name ?? '').trim();
       const action =
-        activity.source === "INTERNAL" && normalizedType === "CREATE_PROJECT"
-          ? "Create project"
-          : normalizedAction || activity.description || activity.type;
+        activity.source === "INTERNAL"
+          ? buildInternalAction(normalizedType, activity.description)
+          : (normalizedAction || activity.description || activity.type);
 
       return {
         id: activity.id,
@@ -138,6 +269,7 @@ export class ProjectActivityService {
               to: pushData.commit_to ?? null,
             }
           : undefined,
+        target_iid: targetIid,
       };
     });
 
