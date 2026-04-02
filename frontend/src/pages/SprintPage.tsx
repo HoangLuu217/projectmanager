@@ -82,14 +82,9 @@ export default function SprintPage() {
 
   const loadMembers = async () => {
     try {
-      const res = await fetch(`/api/projects/${id}/members`, {
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('accessToken')}`,
-        },
-      });
-      if (!res.ok) throw new Error('Failed to fetch members');
-      const json = await res.json();
-      setMembers(json.data || []);
+      // Don't call /api/projects/{id}/members - endpoint doesn't exist
+      // Members are loaded per-team in TasksPage when task sprint is selected
+      console.log('[loadMembers] Skipping - members loaded per-team in TasksPage');
     } catch (err: any) {
       console.error('Failed to load members', err);
       // Don't show error toast, just continue

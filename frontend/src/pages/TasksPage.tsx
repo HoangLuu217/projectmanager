@@ -245,10 +245,16 @@ export default function TaskPage() {
 
         // Load GitLab issues for this project
         try {
+          console.log('[TasksPage] Loading GitLab issues for project:', projectId);
           const issuesRes = await gitlabService.getIssues(projectId) as any;
-          setIssues(Array.isArray(issuesRes) ? issuesRes : issuesRes?.data || []);
-        } catch (err) {
-          console.error('Failed to load GitLab issues:', err);
+          console.log('[TasksPage] Issues response:', issuesRes);
+          const issuesArray = Array.isArray(issuesRes) ? issuesRes : issuesRes?.data || [];
+          setIssues(issuesArray);
+          console.log('[TasksPage] Loaded', issuesArray.length, 'issues');
+        } catch (err: any) {
+          console.error('[TasksPage] Failed to load GitLab issues:', err?.message || err);
+          // Set empty issues array on error to prevent undefined
+          setIssues([]);
         }
 
         // Load permissions

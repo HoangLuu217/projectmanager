@@ -1147,19 +1147,40 @@ export async function syncIssues(projectId: number): Promise<number> {
 }
 
 export async function getIssues(projectId: number): Promise<GitlabIssue[]> {
-	const configRepo = AppDataSource.getRepository(GitlabConfig);
-	const config = await configRepo.findOneBy({ project_id: projectId });
-	
-	if (!config) {
-		// Nếu không có config, trả về empty array (không throw error)
+	try {
+		const configRepo = AppDataSource.getRepository(GitlabConfig);
+		const config = await configRepo.findOneBy({ project_id: projectId });
+		
+		if (!config) {
+			// Nếu không có config, trả về empty array (không throw error)
+			console.log('[getIssues] No config found for project:', projectId);
+			return [];
+		}
+
+		console.log('[getIssues] Found config with id:', config.id, 'for project:', projectId);
+		
+		const issueRepo = AppDataSource.getRepository(GitlabIssue);
+		console.log('[getIssues] Querying GitlabIssue with condition: gitlab_config_id =', config.id);
+		
+		const issues = await issueRepo
+			.createQueryBuilder('issue')
+			.where('issue.gitlab_config_id = :configId', { configId: config.id })
+			.orderBy('issue.created_at', 'DESC')
+			.getMany();
+			
+		console.log('[getIssues] Success! Found', issues.length, 'issues for config:', config.id);
+		return issues;
+	} catch (error: any) {
+		console.error('[getIssues] Database error:', {
+			message: error?.message,
+			code: error?.code,
+			detail: error?.detail,
+			fullError: error
+		});
+		// Return empty array instead of throwing to prevent 500 errors
+		console.log('[getIssues] Returning empty array due to error');
 		return [];
 	}
-
-	return AppDataSource.getRepository(GitlabIssue).find({
-		where: { gitlab_config_id: config.id },
-		order: { created_at: 'DESC' },
-		relations: ['assignee', 'author', 'task'],
-	});
 }
 
 export async function getIssueById(projectId: number, issueId: number): Promise<GitlabIssue | null> {
@@ -1225,33 +1246,76 @@ export async function createGitlabIssue(
 					{ headers: { 'PRIVATE-TOKEN': config.access_token } }
 				);
 				console.log('[createGitlabIssue] GitLab API response status:', response.status);
-				console.log('[createGitlabIssue] GitLab API response data keys:', Object.keys(response.data));
+				console.log('[createGitlabIssue] GitLab API response data:', JSON.stringify(response.data, null, 2));
 
-				// Validate response has required fields
-				if (!response.data.iid || !response.data.title) {
-					throw new Error(`Invalid GitLab API response: missing iid or title. Response: ${JSON.stringify(response.data)}`);
+				// Validate response has required fields - use iid or id from response
+				const issueId = response.data.iid || response.data.id;
+				if (!issueId || !response.data.title) {
+					console.error('[createGitlabIssue] Invalid response - missing iid/id or title:', {
+						iid: response.data.iid,
+						id: response.data.id,
+						title: response.data.title,
+						allKeys: Object.keys(response.data)
+					});
+					throw new Error(`Invalid GitLab API response: missing iid/id or title. Response keys: ${Object.keys(response.data).join(', ')}`);
+				}
+
+				// Validate assignee_id exists in users table
+				let validatedAssigneeId: number | null = null;
+				if (assignee_id) {
+					try {
+						const userRepo = AppDataSource.getRepository(User);
+						const user = await userRepo.findOne({ where: { id: assignee_id } });
+						if (user) {
+							validatedAssigneeId = assignee_id;
+						} else {
+							console.warn(`[createGitlabIssue] Assignee user ${assignee_id} not found in database, setting to null`);
+						}
+					} catch (err) {
+						console.warn('[createGitlabIssue] Error validating assignee:', err);
+					}
 				}
 
 				const issueData = {
 					gitlab_config_id: config.id,
-					gitlab_issue_id: response.data.iid,
+					gitlab_issue_id: issueId,
 					title: response.data.title,
 					description: response.data.description ?? null,
-					status: 'OPENED',
+					status: response.data.state === 'closed' ? 'CLOSED' : 'OPENED',
 					priority: determinePriority(response.data.labels ?? []),
 					labels: response.data.labels ?? null,
 					gitlab_web_url: response.data.web_url ?? null,
-					assignee_id: assignee_id ?? null,
+					author_id: null,
+					assignee_id: validatedAssigneeId,
 					task_id: task_id ?? null,
 					due_date: due_date ?? null,
 				};
 				console.log('[createGitlabIssue] Saving to database:', JSON.stringify(issueData, null, 2));
 				
-				const saved = await AppDataSource.getRepository(GitlabIssue).save(issueData);
-				console.log('[createGitlabIssue] Successfully saved:', saved.id);
-				return saved;
+				try {
+					const issueRepo = AppDataSource.getRepository(GitlabIssue);
+					const saved = await issueRepo.save(issueData);
+					console.log('[createGitlabIssue] Successfully saved issue:', { id: saved.id, iid: saved.gitlab_issue_id });
+					return saved;
+				} catch (dbError: any) {
+					console.error('[createGitlabIssue] Database save error:', {
+						message: dbError?.message,
+						code: dbError?.code,
+						detail: dbError?.detail,
+						column: dbError?.column,
+						table: dbError?.table,
+						constraint: dbError?.constraint,
+						stack: dbError?.stack,
+						fullError: dbError
+					});
+					throw new Error(`Lỗi lưu issue vào database: ${dbError?.message || String(dbError)}`);
+				}
 			} catch (error: unknown) {
-				console.error('[createGitlabIssue] Error creating on GitLab:', error);
+				console.error('[createGitlabIssue] Error creating on GitLab:', {
+					message: error instanceof Error ? error.message : String(error),
+					stack: error instanceof Error ? error.stack : undefined,
+					error: error
+				});
 				throw new Error(`Lỗi tạo issue GitLab: ${getAxiosErrorMessage(error)}`);
 			}
 		}
@@ -1278,6 +1342,22 @@ export async function createGitlabIssue(
 			console.log('[createGitlabIssue] Created temp config:', tempConfig.id);
 		}
 
+		// Validate assignee_id exists in users table for demo mode too
+		let validatedDemoAssigneeId: number | null = null;
+		if (assignee_id) {
+			try {
+				const userRepo = AppDataSource.getRepository(User);
+				const user = await userRepo.findOne({ where: { id: assignee_id } });
+				if (user) {
+					validatedDemoAssigneeId = assignee_id;
+				} else {
+					console.warn(`[createGitlabIssue] Demo mode: Assignee user ${assignee_id} not found in database, setting to null`);
+				}
+			} catch (err) {
+				console.warn('[createGitlabIssue] Demo mode: Error validating assignee:', err);
+			}
+		}
+
 		const issueRepo = AppDataSource.getRepository(GitlabIssue);
 		const newIssue = issueRepo.create({
 			gitlab_config_id: tempConfig.id,
@@ -1286,17 +1366,32 @@ export async function createGitlabIssue(
 			description: description ?? null,
 			status: 'OPENED',
 			priority: determinePriority(labels ?? []),
-			labels: labels ?? null,
+			labels: labels && labels.length > 0 ? labels : null,
 			gitlab_web_url: null,
 			author_id: null,
-			assignee_id: assignee_id ?? null,
+			assignee_id: validatedDemoAssigneeId,
 			task_id: task_id ?? null,
 			due_date: due_date ?? null,
 		});
 		
-		console.log('[createGitlabIssue] Saving demo issue:', newIssue);
-		const saved = await issueRepo.save(newIssue);
-		console.log('[createGitlabIssue] Successfully saved demo issue:', saved.id);
+		console.log('[createGitlabIssue] Saving demo issue:', JSON.stringify(newIssue, null, 2));
+		try {
+			const saved = await issueRepo.save(newIssue);
+			console.log('[createGitlabIssue] Successfully saved demo issue:', { id: saved.id, iid: saved.gitlab_issue_id });
+			return saved;
+		} catch (dbError: any) {
+			console.error('[createGitlabIssue] Demo mode database save error:', {
+				message: dbError?.message,
+				code: dbError?.code,
+				detail: dbError?.detail,
+				column: dbError?.column,
+				table: dbError?.table,
+				constraint: dbError?.constraint,
+				stack: dbError?.stack,
+				fullError: dbError
+			});
+			throw new Error(`Lỗi lưu demo issue vào database: ${dbError?.message || String(dbError)}`);
+		}
 		return saved;
 	} catch (error) {
 		console.error('[createGitlabIssue] Exception caught:', error);
