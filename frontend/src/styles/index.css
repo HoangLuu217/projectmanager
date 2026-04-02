@@ -2579,6 +2579,51 @@ body::before {
   min-width: 130px;
 }
 
+.team-list-empty {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 28px 18px;
+  border-style: solid;
+  border-color: rgba(15, 118, 110, 0.18);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.78), rgba(236, 253, 245, 0.5));
+}
+
+.team-list-empty__icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  font-size: 24px;
+  color: #0f766e;
+  background: rgba(15, 118, 110, 0.14);
+  border: 1px solid rgba(15, 118, 110, 0.2);
+}
+
+.team-list-empty h3 {
+  margin: 0;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 22px;
+  color: #0f172a;
+}
+
+.team-list-empty > p {
+  margin: 0;
+  color: #64748b;
+  max-width: 660px;
+}
+
+.team-list-empty .btn {
+  min-height: 42px;
+  min-width: 168px;
+}
+
+.team-list-empty__hint {
+  font-size: 13px;
+}
+
 @media (max-width: 1400px) {
   .team-list-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));

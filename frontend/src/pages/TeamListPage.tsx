@@ -199,7 +199,26 @@ export const TeamListPage = () => {
 
         {teams.length === 0 ? (
           <div className="empty-card team-list-empty">
-            <p>No teams found in this project.</p>
+            <div className="team-list-empty__icon" aria-hidden="true">
+              <i className="bi bi-people" />
+            </div>
+            <h3>No teams yet</h3>
+            <p>This project is ready. Create your first team to start assigning members and tracking work.</p>
+            {canManageTeam ? (
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => {
+                  setCreateNotice(null);
+                  setTeamName('');
+                  setIsCreateModalOpen(true);
+                }}
+              >
+                Create First Team
+              </button>
+            ) : (
+              <p className="team-list-empty__hint">Ask an owner or mentor to create a team for this project.</p>
+            )}
           </div>
         ) : (
           <div className="project-grid project-grid--modern team-list-grid">

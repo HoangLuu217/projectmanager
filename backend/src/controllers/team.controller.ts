@@ -162,12 +162,26 @@ export class TeamController {
       const teamMember = await teamService.removeTeamMember(projectId, teamId, userId, actorUserId);
       res.json(teamMember);
     } catch (error: any) {
-      if (error.message === 'Only project owner can remove team members') {
+      if (
+        error.message === 'Only project owner can remove team members' ||
+        error.message === 'Only project owner or mentor can remove team members' ||
+        error.message === 'Only active team members can remove members from this team' ||
+        error.message === 'Mentor cannot remove mentor or owner' ||
+        error.message === 'Owner cannot remove owner'
+      ) {
         res.status(403).json({ error: error.message });
         return;
       }
-      if (error.message === 'Team member not found') {
+      if (error.message === 'You cannot remove yourself from team') {
+        res.status(400).json({ error: error.message });
+        return;
+      }
+      if (error.message === 'Team member not found' || error.message === 'Active team member not found') {
         res.status(404).json({ error: error.message });
+        return;
+      }
+      if (error.message === 'Target user is not a project member') {
+        res.status(400).json({ error: error.message });
         return;
       }
       if (error.message === 'Team does not belong to this project') {
