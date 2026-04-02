@@ -25,14 +25,14 @@ export class GitlabConfig {
   @Column({ type: 'varchar', length: 500 })
   access_token: string;
 
-  @Column({ type: 'timestamp', nullable: true })
+  @Column({ type: 'timestamptz', nullable: true })
   token_expires_at: Date | null;
 
   // ID repo bên GitLab
   @Column({ type: 'varchar', length: 100 })
   repo_id: string;
 
-  @Column({ type: 'timestamp', nullable: true })
+  @Column({ type: 'timestamptz', nullable: true })
   last_synced_at: Date | null;
 
   @Column({ type: 'int', nullable: true })
@@ -41,7 +41,7 @@ export class GitlabConfig {
   @Column({ type: 'varchar', length: 1000, nullable: true })
   gitlab_webhook_url: string | null;
 
-  @UpdateDateColumn({ type: 'timestamp' })
+  @UpdateDateColumn({ type: 'timestamptz' })
   updated_at: Date;
 
   @ManyToOne(() => Project)

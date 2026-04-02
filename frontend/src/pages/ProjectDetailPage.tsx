@@ -5,6 +5,7 @@ import { projectService, type GitlabRepositorySummary, type Project, type Projec
 import { sprintService } from '../services/sprint.service';
 import { taskService } from '../services/task.service';
 import { permissionService } from '../services/permission.service';
+import { formatVietnamDate } from '../utils/datetime';
 
 const tokenScopeOptions = [
 	{ value: 'api', label: 'api', description: 'Read and write access to project APIs.' },
@@ -257,7 +258,7 @@ export const ProjectDetailPage = () => {
 			});
 			await loadCurrentTokenInfo();
 
-			const expiresAtText = result.token_expires_at ? new Date(result.token_expires_at).toLocaleDateString() : 'no expiry';
+			const expiresAtText = result.token_expires_at ? formatVietnamDate(result.token_expires_at) : 'no expiry';
 			setTokenMessageType('success');
 			setTokenMessage(`${result.message}. Expires: ${expiresAtText}`);
 			showToast('Project access token updated successfully.', 'success');

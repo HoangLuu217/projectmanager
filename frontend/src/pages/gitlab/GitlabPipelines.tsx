@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom';
 import { useGitlabContext } from './GitlabContext.ts';
 import { gitlabService, type GitlabPipelineJob } from '../../services/gitlab.service';
 import '../../styles/gitlab/GitlabPipelines.css';
+import { getAvatarInitials, resolveAvatarUrl } from '../../utils/avatar';
 
 export default function GitlabPipelines() {
   const { pipelines, commits, configMissing } = useGitlabContext();
@@ -27,6 +28,13 @@ export default function GitlabPipelines() {
 
   const runningCount = pipelines.filter((item) => item.status === 'RUNNING').length;
   const finishedCount = pipelines.filter((item) => item.status !== 'RUNNING').length;
+  const commitsByHash = useMemo(() => {
+    const map = new Map<string, (typeof commits)[number]>();
+    commits.forEach((commit) => {
+      map.set(commit.commit_hash, commit);
+    });
+    return map;
+  }, [commits]);
 
   const loadPipelineJobs = async (pipelineGitlabId: number) => {
     const numericProjectId = Number(projectId);
@@ -117,8 +125,10 @@ export default function GitlabPipelines() {
 
       <div className="gl-pipeline-list">
         {filtered.map((pipeline, index) => {
-          const commit = commits[index % Math.max(commits.length, 1)];
+          const commit = pipeline.sha ? commitsByHash.get(pipeline.sha) : commits[index % Math.max(commits.length, 1)];
           const commitMsg = commit?.message || `Pipeline #${pipeline.id}`;
+          const authorName = commit?.author?.full_name || commit?.author_name || 'Unknown';
+          const avatarUrl = resolveAvatarUrl(commit?.author?.avatar_url ?? null);
           const pipelineClass = pipeline.status.toLowerCase();
           const parsedGitlabPipelineId = pipeline.gitlab_pipeline_id ? Number(pipeline.gitlab_pipeline_id) : NaN;
           const pipelineGitlabId = Number.isFinite(parsedGitlabPipelineId) ? parsedGitlabPipelineId : pipeline.id;
@@ -147,7 +157,12 @@ export default function GitlabPipelines() {
                   {failureReason ? <div className="gl-pipeline-reason">{failureReason}</div> : null}
                 </div>
                 <div className="gl-created-by">
-                  <i className="bi bi-person-fill" />
+                  {avatarUrl ? (
+                    <img className="gl-pipeline-avatar" src={avatarUrl} alt={authorName} />
+                  ) : (
+                    <div className="gl-pipeline-avatar gl-avatar-fallback">{getAvatarInitials(authorName)}</div>
+                  )}
+                  <span>{authorName}</span>
                 </div>
                 <div className="gl-stages">
                   <i className={`bi bi-check-circle${pipeline.status === 'FAILED' ? '' : '-fill'}`} />

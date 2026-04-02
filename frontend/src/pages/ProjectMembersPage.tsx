@@ -8,6 +8,7 @@ import {
 } from '../services/invitation.service';
 import type { ProjectRole } from '../types/project';
 import { userService, type UserSearchResult } from '../services/user.service';
+import { formatVietnamDateTime } from '../utils/datetime';
 
 type MemberMessageType = 'info' | 'success' | 'error';
 type MembersTab = 'members' | 'invitations';
@@ -726,7 +727,7 @@ export const ProjectMembersPage = () => {
                       </div>
                     </div>
                     <span className="role-pill">{member.role}</span>
-                    <span>{new Date(member.joinedAt).toLocaleString()}</span>
+                    <span>{formatVietnamDateTime(member.joinedAt)}</span>
                     <div className="project-member-row__actions">
                       {canManageMembers ? (
                         <>
@@ -797,7 +798,7 @@ export const ProjectMembersPage = () => {
                     <div className="project-member-cell project-member-cell--identity">
                       <div>
                         <strong>{maskEmail(invitation.email)}</strong>
-                        <p>Created {new Date(invitation.created_at).toLocaleString()}</p>
+                        <p>Created {formatVietnamDateTime(invitation.created_at)}</p>
                       </div>
                     </div>
                     <span className="role-pill">{formatRole(invitation.role)}</span>

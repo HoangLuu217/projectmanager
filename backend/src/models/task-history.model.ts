@@ -43,7 +43,7 @@ export class TaskHistory {
   @Column({ type: 'text', nullable: true })
   new_value: string | null;
 
-  @CreateDateColumn({ type: 'timestamp', name: 'changed_at' })
+  @CreateDateColumn({ type: 'timestamptz', name: 'changed_at' })
   changed_at: Date;
 
   @ManyToOne(() => Task)

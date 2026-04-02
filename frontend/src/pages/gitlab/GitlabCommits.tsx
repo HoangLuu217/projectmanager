@@ -3,6 +3,8 @@ import { Link, useParams } from 'react-router-dom';
 import { useGitlabContext } from './GitlabContext.ts';
 import '../../styles/gitlab/GitlabCommits.css';
 import { gitlabService, type GitlabCommit, type GitlabCommitDetail } from '../../services/gitlab.service';
+import { formatVietnamDate, formatVietnamDateTime } from '../../utils/datetime';
+import { getAvatarInitials, resolveAvatarUrl } from '../../utils/avatar';
 
 const getTimeAgo = (dateString?: string | null) => {
   if (!dateString) return '';
@@ -22,10 +24,6 @@ const getTimeAgo = (dateString?: string | null) => {
   return `${years} years ago`;
 };
 
-const formatDateGroup = (dateString: string) => {
-  return new Date(dateString).toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' });
-};
-
 export default function GitlabCommits() {
   const { commits, configMissing } = useGitlabContext();
   const { projectId } = useParams();
@@ -42,7 +40,7 @@ export default function GitlabCommits() {
 
     const groups: Record<string, GitlabCommit[]> = {};
     filtered.forEach((c) => {
-      const dateKey = formatDateGroup(c.committed_at);
+      const dateKey = formatVietnamDate(c.committed_at);
       if (!groups[dateKey]) groups[dateKey] = [];
       groups[dateKey].push(c);
     });
@@ -99,13 +97,25 @@ export default function GitlabCommits() {
                 {groupCommits.map((commit) => (
                   <div key={commit.id} className="gl-commit-item">
                     <div className="gl-commit-left">
-                      <div className="gl-commit-avatar">
-                        <i className="bi bi-person-fill" style={{ fontSize: '20px' }} />
-                      </div>
+                      {(() => {
+                        const author = commit.author;
+                        const avatarUrl = resolveAvatarUrl(author?.avatar_url ?? null);
+                        const displayName = author?.full_name || commit.author_name || commit.author_email || 'Unknown';
+
+                        return avatarUrl ? (
+                          <img className="gl-commit-avatar gl-avatar-image" src={avatarUrl} alt={displayName} />
+                        ) : (
+                          <div className="gl-commit-avatar gl-avatar-fallback" title={displayName}>
+                            {getAvatarInitials(displayName)}
+                          </div>
+                        );
+                      })()}
                       <div className="gl-commit-info">
                         <p className="gl-commit-message">{commit.message}</p>
                         <div className="gl-commit-meta">
-                          <span className="gl-commit-author">{commit.author_name || `User ${commit.author_id ?? 'Unknown'}`}</span>
+                          <span className="gl-commit-author">
+                            {commit.author?.full_name || commit.author_name || `User ${commit.author_id ?? 'Unknown'}`}
+                          </span>
                           <span>authored {getTimeAgo(commit.committed_at)}</span>
                         </div>
                       </div>
@@ -151,7 +161,7 @@ export default function GitlabCommits() {
               <div className="gl-commit-modal-meta">
                 <span>Author: {selectedCommit.author_name} ({selectedCommit.author_email})</span>
                 <span>Commit: {selectedCommit.short_id}</span>
-                <span>Date: {new Date(selectedCommit.committed_date).toLocaleString()}</span>
+                <span>Date: {formatVietnamDateTime(selectedCommit.committed_date)}</span>
                 {selectedCommit.web_url ? (
                   <a href={selectedCommit.web_url} target="_blank" rel="noreferrer">Open in GitLab</a>
                 ) : null}

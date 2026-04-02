@@ -11,6 +11,7 @@ import {
 import { GitlabConfig } from './gitlab-config.model';
 import { User } from './user.model';
 import { Task } from './task.model';
+import { PipelineStatus } from './gitlab-pipeline.model';
 
 export enum MergeRequestStatus {
   OPEN   = 'OPEN',
@@ -34,6 +35,21 @@ export class GitlabMergeRequest {
   @Column({ type: 'varchar', length: 500 })
   title: string;
 
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  author_name: string | null;
+
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  author_username: string | null;
+
+  @Column({ type: 'varchar', length: 1000, nullable: true })
+  author_avatar_url: string | null;
+
+  @Column({ type: 'int', default: 0 })
+  comment_count: number;
+
+  @Column({ type: 'enum', enum: PipelineStatus, nullable: true })
+  pipeline_status: PipelineStatus | null;
+
   @Column({ type: 'enum', enum: MergeRequestStatus, default: MergeRequestStatus.OPEN })
   status: MergeRequestStatus;
 
@@ -45,14 +61,14 @@ export class GitlabMergeRequest {
   @Column({ type: 'int', nullable: true })
   task_id: number | null;
 
-  @CreateDateColumn({ type: 'timestamp' })
+  @CreateDateColumn({ type: 'timestamptz' })
   created_at: Date;
 
   // NULL nếu chưa merge
-  @Column({ type: 'timestamp', nullable: true })
+  @Column({ type: 'timestamptz', nullable: true })
   merged_at: Date | null;
 
-  @UpdateDateColumn({ type: 'timestamp' })
+  @UpdateDateColumn({ type: 'timestamptz' })
   updated_at: Date;
 
   @ManyToOne(() => GitlabConfig)

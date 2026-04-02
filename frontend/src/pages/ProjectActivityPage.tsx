@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { projectService, type Project, type ProjectActivity } from '../services/project.service';
+import { formatVietnamDateTime } from '../utils/datetime';
 import {
   connectTeamRealtimeSocket,
   disconnectTeamRealtimeSocket,
@@ -157,7 +158,7 @@ export const ProjectActivityPage = () => {
                   ) : null}
                 </div>
                 <div className="project-activity-row__meta">
-                  <span>{new Date(activity.occurred_at).toLocaleString()}</span>
+                  <span>{formatVietnamDateTime(activity.occurred_at)}</span>
                 </div>
               </div>
             ))}

@@ -32,18 +32,18 @@ export class UserProvider {
   @Column({ type: 'varchar', nullable: true })
   access_token?: string;
 
-  @Column({ type: 'timestamp', nullable: true })
+  @Column({ type: 'timestamptz', nullable: true })
   access_token_expires_at?: Date;
 
   @Column({ type: 'varchar', nullable: true })
   refresh_token!: string | null;
 
-  @Column({ type: 'timestamp', nullable: true })
+  @Column({ type: 'timestamptz', nullable: true })
   token_expires_at!: Date | null;
 
-  @CreateDateColumn()
+  @CreateDateColumn({ type: 'timestamptz' })
   created_at!: Date;
 
-  @UpdateDateColumn()
+  @UpdateDateColumn({ type: 'timestamptz' })
   updated_at!: Date;
 }
