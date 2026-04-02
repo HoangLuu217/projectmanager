@@ -238,10 +238,13 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
     navigate(`/projects/${project.id}`);
   };
 
+  const hideBreadcrumbTitle = /^\/projects\/\d+\/teams(?:\/\d+)?(?:\/.*)?$/.test(location.pathname);
+  const breadcrumbTitle = hideBreadcrumbTitle ? '' : generateBreadcrumbs(location.pathname);
+
   return (
     <header className="topbar">
       <div className="topbar-left">
-        <h1 className="topbar-title">{generateBreadcrumbs(location.pathname)}</h1>
+        {breadcrumbTitle ? <h1 className="topbar-title">{breadcrumbTitle}</h1> : null}
       </div>
       <div className="topbar-actions">
         <div className="notification-shell">
