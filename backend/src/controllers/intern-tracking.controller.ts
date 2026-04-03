@@ -61,7 +61,7 @@ class InternTrackingController {
       }
 
       if (error.message === 'Forbidden') {
-        return res.status(403).json({ message: 'Only project owner can view intern tracking' });
+        return res.status(403).json({ message: 'Only project owner or mentor can view intern tracking' });
       }
 
       console.error('Get team intern performance error:', error);
@@ -110,7 +110,7 @@ class InternTrackingController {
       }
 
       if (error.message === 'Forbidden') {
-        return res.status(403).json({ message: 'Only project owner can view intern tracking' });
+        return res.status(403).json({ message: 'Only project owner or mentor can view intern tracking' });
       }
 
       if (error.message === 'Intern not found in this team') {
