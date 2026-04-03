@@ -223,7 +223,7 @@ export const ActivityTable = ({ activities }: ActivityTableProps) => {
         <div className="empty-card">
           <p>No recent activity.</p>
         </div>
-      ) : (
+      ) : ( 
         <div>
           <ul className="nav nav-pills flex-wrap gap-2 mb-3 activity-source-tabs">
             {sourceTabs.map((tab) => (

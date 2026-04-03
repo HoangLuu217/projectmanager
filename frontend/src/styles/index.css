@@ -478,6 +478,41 @@ body::before {
   white-space: nowrap;
 }
 
+.sidebar-favorites-section {
+  display: grid;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.sidebar-favorites-section__header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  color: var(--muted);
+  font-weight: 600;
+  cursor: default;
+}
+
+.sidebar-favorites-section__header-icon {
+  font-size: 14px;
+  line-height: 1;
+  opacity: 0.9;
+}
+
+.sidebar-favorites-section__list {
+  margin-left: 10px;
+  margin-right: 4px;
+  padding: 10px;
+  border-radius: 12px;
+  background: #f8fafc;
+  display: grid;
+  gap: 4px;
+  color: rgba(17, 24, 39, 1);
+}
+
 .sidebar-divider {
   height: 1px;
   background: var(--line);
