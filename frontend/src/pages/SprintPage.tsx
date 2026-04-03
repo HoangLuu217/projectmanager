@@ -330,18 +330,42 @@ export default function SprintPage() {
   };
 
   return (
-    <section className="dashboard-section projects-hub">
-      {/* BREADCRUMB */}
-      <p className="small text-muted mb-2">
-        Project Hub / Projects / <strong className="text-body">Sprints</strong>
-      </p>
+    <section className="dashboard-section projects-hub" style={{ backgroundColor: '#ffffff' }}>
+      {/* BREADCRUMB + FILTERS + BUTTONS */}
+      <div style={{ padding: '16px 0' }}>
+        <p className="small text-muted mb-2">
+          Project Hub / Projects / <strong className="text-body">Sprints</strong>
+        </p>
+      </div>
 
-      {/* HEADER */}
-      <div className="section-header">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div>
+      {/* FILTER PANEL WITH BUTTONS */}
+      <div className="table-shell" style={{ padding: '12px 16px', marginTop: 0 }}>
+        <div className="form-actions" style={{ alignItems: 'center', flexWrap: 'wrap', gap: '12px', justifyContent: 'space-between' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <label style={{ marginRight: 0, fontWeight: 500, fontSize: '14px' }}>Status</label>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as any)}
+              className="input-field"
+              style={{ width: 160 }}
+            >
+              <option value="ALL">All</option>
+              <option value="PLANNING">Planning</option>
+              <option value="ACTIVE">Active</option>
+              <option value="DONE">Done</option>
+            </select>
+
+            <input
+              className="input-field"
+              style={{ flex: 1, minWidth: 260 }}
+              placeholder="Search sprint name or goal"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
+
+            <span className="muted">{filteredSprints.length} sprints found</span>
           </div>
-          
+
           <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
             <button
               onClick={() => setShowCreateForm(!showCreateForm)}
@@ -363,128 +387,113 @@ export default function SprintPage() {
         </div>
       </div>
 
-      {/* FILTER PANEL */}
-      <div className="table-shell" style={{ padding: '12px 16px', marginTop: 16 }}>
-        <div className="form-actions" style={{ alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <label style={{ marginRight: 0, fontWeight: 500, fontSize: '14px' }}>Status</label>
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as any)}
-              className="input-field"
-              style={{ width: 160 }}
-            >
-              <option value="ALL">All</option>
-              <option value="PLANNING">Planning</option>
-              <option value="ACTIVE">Active</option>
-              <option value="DONE">Done</option>
-            </select>
-          </div>
-
-          <input
-            className="input-field"
-            style={{ flex: 1, minWidth: 260 }}
-            placeholder="Search sprint name or goal"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-          />
-
-          <span className="muted">{filteredSprints.length} sprints found</span>
-        </div>
-      </div>
-
-      {/* CREATE FORM */}
+      {/* CREATE FORM MODAL */}
       {showCreateForm && (
-        <div className="table-shell" style={{ 
-          padding: '20px', 
-          marginTop: 16, 
-          marginBottom: 16,
-          width: '100%',
-          boxSizing: 'border-box',
-          display: 'grid',
-          gridTemplateColumns: '1fr',
-          gap: '12px'
-        }}>
-          <div style={{ marginBottom: 8 }}>
-            <h3 style={{ margin: '0 0 12px 0', fontSize: '15px', fontWeight: '600' }}>Create New Sprint</h3>
-          </div>
-          <div style={{ 
-            display: 'grid', 
-            gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-            gap: '12px',
-            alignItems: 'end'
-          }}>
-            <input
-              className="input-field"
-              placeholder="Sprint name"
-              maxLength={255}
-              value={form.name}
-              onChange={(e) =>
-                setForm({ ...form, name: e.target.value })
-              }
-            />
+        <div className="modal-overlay" onClick={() => setShowCreateForm(false)}>
+          <div className="notification-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '600px' }}>
+            <div style={{ padding: '24px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+                <h2 style={{ margin: 0, fontSize: '18px' }}>Create New Sprint</h2>
+                <button
+                  onClick={() => setShowCreateForm(false)}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    fontSize: '24px',
+                    cursor: 'pointer',
+                    color: '#999',
+                  }}
+                >
+                  ×
+                </button>
+              </div>
 
-            <input
-              className="input-field"
-              placeholder="Goal"
-              maxLength={255}
-              value={form.goal}
-              onChange={(e) =>
-                setForm({ ...form, goal: e.target.value })
-              }
-            />
+              <div style={{ display: 'grid', gap: '16px' }}>
+                <div>
+                  <label style={{ fontSize: '12px', display: 'block', marginBottom: '6px', fontWeight: '600' }}>Sprint Name</label>
+                  <input
+                    className="input-field"
+                    placeholder="Sprint name"
+                    maxLength={255}
+                    value={form.name}
+                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                    style={{ width: '100%' }}
+                  />
+                </div>
 
-            <input
-              type="date"
-              className="input-field"
-              value={form.start_date}
-              onChange={(e) =>
-                setForm({ ...form, start_date: e.target.value })
-              }
-            />
+                <div>
+                  <label style={{ fontSize: '12px', display: 'block', marginBottom: '6px', fontWeight: '600' }}>Goal</label>
+                  <input
+                    className="input-field"
+                    placeholder="Goal"
+                    maxLength={255}
+                    value={form.goal}
+                    onChange={(e) => setForm({ ...form, goal: e.target.value })}
+                    style={{ width: '100%' }}
+                  />
+                </div>
 
-            <input
-              type="date"
-              className="input-field"
-              min={form.start_date}
-              value={form.end_date}
-              onChange={(e) =>
-                setForm({ ...form, end_date: e.target.value })
-              }
-            />
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                  <div>
+                    <label style={{ fontSize: '12px', display: 'block', marginBottom: '6px', fontWeight: '600' }}>Start Date</label>
+                    <input
+                      type="date"
+                      className="input-field"
+                      value={form.start_date}
+                      onChange={(e) => setForm({ ...form, start_date: e.target.value })}
+                      style={{ width: '100%' }}
+                    />
+                  </div>
 
-            {userTeams.length > 1 && (
-              <select
-                className="input-field"
-                value={form.team_id || ''}
-                onChange={(e) =>
-                  setForm({ ...form, team_id: e.target.value ? Number(e.target.value) : undefined })
-                }
-              >
-                <option value="">Select Team</option>
-                {userTeams.map((team) => (
-                  <option key={team.id} value={team.id}>
-                    {team.name}
-                  </option>
-                ))}
-              </select>
-            )}
+                  <div>
+                    <label style={{ fontSize: '12px', display: 'block', marginBottom: '6px', fontWeight: '600' }}>End Date</label>
+                    <input
+                      type="date"
+                      className="input-field"
+                      min={form.start_date}
+                      value={form.end_date}
+                      onChange={(e) => setForm({ ...form, end_date: e.target.value })}
+                      style={{ width: '100%' }}
+                    />
+                  </div>
+                </div>
 
-            <button 
-              onClick={handleCreate} 
-              className="btn btn-primary"
-              disabled={!permissionService.canCreateSprint(permissions) || loadingPermissions}
-              title={!permissionService.canCreateSprint(permissions) ? 'You do not have permission to create sprint' : 'Create new sprint'}
-            >
-              Create
-            </button>
+                {userTeams.length > 1 && (
+                  <div>
+                    <label style={{ fontSize: '12px', display: 'block', marginBottom: '6px', fontWeight: '600' }}>Team</label>
+                    <select
+                      className="input-field"
+                      value={form.team_id || ''}
+                      onChange={(e) => setForm({ ...form, team_id: e.target.value ? Number(e.target.value) : undefined })}
+                      style={{ width: '100%' }}
+                    >
+                      <option value="">Select Team</option>
+                      {userTeams.map((team) => (
+                        <option key={team.id} value={team.id}>
+                          {team.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
 
-            <button
-              onClick={() => setShowCreateForm(false)}
-              className="btn btn-secondary"
-            >
-              Cancel
-            </button>
+              <div style={{ display: 'flex', gap: '10px', marginTop: '24px', justifyContent: 'flex-end' }}>
+                <button
+                  onClick={() => setShowCreateForm(false)}
+                  className="btn btn-secondary"
+                >
+                  Cancel
+                </button>
+                <button 
+                  onClick={handleCreate} 
+                  className="btn btn-primary"
+                  disabled={!permissionService.canCreateSprint(permissions) || loadingPermissions}
+                >
+                  Create Sprint
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

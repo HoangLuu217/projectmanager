@@ -19,6 +19,7 @@ interface Task {
   due_date?: string;
   created_at: string;
   updated_at: string;
+  comments?: Comment[];
 }
 
 interface Comment {
@@ -28,6 +29,8 @@ interface Comment {
   content: string;
   authorName?: string;
   created_at: string;
+  reply_to?: number;
+  replies?: Comment[];
 }
 
 interface UserMap {
@@ -122,6 +125,8 @@ export default function TaskPage() {
     if (!userId) return 'Unassigned';
     return projectMembers[userId]?.name || projectMembers[userId]?.email || `User #${userId}`;
   };
+
+
 
   // Get comment author name helper
   const getCommentAuthorName = (userId: number, authorName?: string): string => {
@@ -410,17 +415,37 @@ export default function TaskPage() {
     }
   };
 
-  const handleAddComment = async (taskId: number, content: string) => {
+  const handleAddComment = async (taskId: number, content: string, replyToCommentId?: number) => {
     if (!content.trim()) {
       showToast('Comment is required', 'error');
       return;
     }
 
     try {
-      await commentService.create({
+      const commentData: any = {
         task_id: taskId,
         content,
-      });
+      };
+      
+      if (replyToCommentId) {
+        commentData.reply_to = replyToCommentId;
+      }
+
+      await commentService.create(commentData);
+
+      // Send email notification if replying
+      if (replyToCommentId && selectedTask) {
+        try {
+          // Your friend's email notification function (if available)
+          const repliedComment = comments.get(taskId)?.find((c) => c.id === replyToCommentId);
+          if (repliedComment) {
+            // You can call a notification service here if available
+            // await notificationService.sendCommentReplyNotification(repliedComment.user_id, selectedTask.id)
+          }
+        } catch (err) {
+          console.log('Email notification not sent');
+        }
+      }
 
       const commentsRes = await commentService.getByTask(taskId) as any;
       const newComments = new Map(comments);
@@ -428,9 +453,9 @@ export default function TaskPage() {
       setComments(newComments);
 
       if (selectedTask) {
-        setSelectedTask({ ...selectedTask });
+        setSelectedTask({ ...selectedTask, comments: commentsRes?.data || [] });
       }
-      showToast('Comment added', 'success');
+      showToast(replyToCommentId ? 'Reply sent' : 'Comment added', 'success');
     } catch (err) {
       showToast('Failed to add comment', 'error');
     }
@@ -506,37 +531,18 @@ export default function TaskPage() {
   }
 
   return (
-    <section className="dashboard-section projects-hub">
-      <div className="tasks-container" style={{ display: 'flex', flexDirection: 'column', gap: '0', width: '100%' }}>
-      {/* BREADCRUMB */}
-      <p className="small text-muted mb-2">
-        Project Hub / Projects / Sprints / <strong className="text-body">Tasks</strong>
-      </p>
+    <section className="dashboard-section projects-hub" style={{ backgroundColor: '#ffffff', minHeight: '100vh' }}>
+      <div className="tasks-container" style={{ display: 'flex', flexDirection: 'column', gap: '0', width: '100%', minHeight: '100%' }}>
+      {/* BREADCRUMB WITH SPRINT NAME */}
+      <div style={{ padding: '16px 0' }}>
+        <p className="small text-muted mb-2">
+          Project Hub / Projects / <strong className="text-body">{sprint?.name || 'Tasks'}</strong> / <strong className="text-body">Tasks</strong>
+        </p>
+      </div>
 
       {/* LEFT SIDE - KANBAN BOARD */}
-      <div className="tasks-board-wrapper" style={{ width: '100%', flex: '1', display: 'flex', flexDirection: 'column' }}>
+      <div className="tasks-board-wrapper" style={{ width: '100%', flex: '1', display: 'flex', flexDirection: 'column', minHeight: 'auto' }}>
         <div className="tasks-board-content" style={{ width: '100%', display: 'flex', flexDirection: 'column', flex: '1' }}>
-          {/* HEADER */}
-          <div className="section-header">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <button 
-                    className="btn btn-secondary" 
-                    onClick={() => navigate(`/projects/${projectId}/sprint`)}
-                    style={{ padding: '6px 12px', fontSize: '14px' }}
-                  >
-                    ← Back
-                  </button>
-                  <div>
-                    <h2 style={{ margin: 0 }}>{sprint.name}</h2>
-                    <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: '#6b7280', fontWeight: '500' }}></p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
           {/* TOAST */}
           {toast && <div className={`app-toast app-toast--${toast.type}`}>{toast.message}</div>}
 
@@ -560,115 +566,150 @@ export default function TaskPage() {
           )}
 
           {/* TOOLBAR */}
-          <div className="table-shell" style={{ padding: '12px 16px', marginBottom: '16px', marginTop: '16px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
-              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                <button
-                  onClick={() => setShowCreateForm(!showCreateForm)}
-                  className="btn btn-primary"
-                  disabled={!permissionService.canCreateTask(permissions) || loadingPermissions}
-                >
-                  {showCreateForm ? '✕ Close' : '+ New Task'}
-                </button>
-              </div>
+          <div className="table-shell" style={{ padding: '12px 16px', marginBottom: '16px', marginTop: '0px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+              <button
+                onClick={() => setShowKanban(!showKanban)}
+                className={`btn ${showKanban ? 'btn-primary' : 'btn-secondary'}`}
+                style={{ padding: '6px 12px', fontSize: '14px'}}
+              >
+                Board
+              </button>
 
-              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                <button
-                  onClick={() => setShowKanban(!showKanban)}
-                  className={`btn ${showKanban ? 'btn-primary' : 'btn-secondary'}`}
-                  style={{ padding: '6px 12px', fontSize: '14px'}}
-                >
-                  Board
-                </button>
-
-                <button
-                  onClick={() => setShowCalendar(!showCalendar)}
-                  className={`btn ${showCalendar ? 'btn-primary' : 'btn-secondary'}`}
-                  style={{ padding: '6px 12px', fontSize: '14px'}}
-                >
-                  Calendar
-                </button>
-              </div>
+              <button
+                onClick={() => setShowCalendar(!showCalendar)}
+                className={`btn ${showCalendar ? 'btn-primary' : 'btn-secondary'}`}
+                style={{ padding: '6px 12px', fontSize: '14px'}}
+              >
+                Calendar
+              </button>
             </div>
+
+            <button
+              onClick={() => setShowCreateForm(!showCreateForm)}
+              className="btn btn-primary"
+              disabled={!permissionService.canCreateTask(permissions) || loadingPermissions}
+            >
+              {showCreateForm ? '✕ Close' : '+ New Task'}
+            </button>
           </div>
 
-          {/* CREATE TASK FORM */}
+          {/* CREATE TASK MODAL */}
           {showCreateForm && (
-            <div className="table-shell tasks-create-form" style={{ overflow: 'hidden', marginBottom: '16px' }}>
-              <div style={{ marginBottom: '12px' }}>
-                <h3 style={{ marginBottom: '12px', fontSize: '14px' }}>Create Task</h3>
-              </div>
-              <div className="form-actions" style={{ overflowX: 'hidden', flexWrap: 'wrap' }}>
-                <input
-                  className="input-field tasks-create-input"
-                  placeholder="Task title"
-                  maxLength={255}
-                  value={taskForm.title}
-                  style={{ flex: '1 1 200px', minWidth: '150px' }}
-                  onChange={(e) => setTaskForm({ ...taskForm, title: e.target.value })}
-                />
-                <input
-                  className="input-field tasks-create-input"
-                  placeholder="Description"
-                  value={taskForm.description}
-                  style={{ flex: '1 1 200px', minWidth: '150px' }}
-                  onChange={(e) => setTaskForm({ ...taskForm, description: e.target.value })}
-                />
-                <select
-                  className="input-field tasks-create-select"
-                  value={taskForm.priority}
-                  style={{ flex: '0 1 120px', minWidth: '100px' }}
-                  onChange={(e) => setTaskForm({ ...taskForm, priority: e.target.value })}
-                >
-                  <option value="LOW">Low</option>
-                  <option value="MEDIUM">Medium</option>
-                  <option value="HIGH">High</option>
-                  <option value="CRITICAL">Critical</option>
-                </select>
-                <input
-                  type="date"
-                  className="input-field tasks-create-date"
-                  value={taskForm.due_date}
-                  style={{ flex: '0 1 130px', minWidth: '120px' }}
-                  onChange={(e) => setTaskForm({ ...taskForm, due_date: e.target.value })}
-                />
-                <select
-                  className="input-field tasks-create-assign"
-                  value={taskForm.assigned_to || ''}
-                  style={{ flex: '0 1 140px', minWidth: '120px' }}
-                  onChange={(e) => setTaskForm({ ...taskForm, assigned_to: e.target.value ? Number(e.target.value) : undefined })}
-                >
-                  <option value="">Unassigned</option>
-                  {Object.entries(projectMembers)
-                    .sort(([, a], [, b]) => (a.name || a.email || '').localeCompare(b.name || b.email || ''))
-                    .map(([userId, user]) => (
-                      <option key={userId} value={userId}>
-                        {user.name || user.email || `User #${userId}`}
-                      </option>
-                    ))}
-                </select>
-                <button
-                  onClick={handleCreateTask}
-                  className="btn btn-primary"
-                  disabled={!permissionService.canCreateTask(permissions) || loadingPermissions}
-                  style={{ whiteSpace: 'nowrap', flex: '0 1 auto', minWidth: '110px' }}
-                >
-                  Create
-                </button>
-                <button
-                  onClick={() => setShowCreateForm(false)}
-                  className="btn btn-secondary"
-                  style={{ whiteSpace: 'nowrap', flex: '0 1 auto', minWidth: '110px' }}
-                >
-                  Cancel
-                </button>
+            <div className="modal-overlay" onClick={() => setShowCreateForm(false)}>
+              <div className="notification-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '600px' }}>
+                <div style={{ padding: '24px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+                    <h2 style={{ margin: 0, fontSize: '18px' }}>Create New Task</h2>
+                    <button
+                      onClick={() => setShowCreateForm(false)}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        fontSize: '24px',
+                        cursor: 'pointer',
+                        color: '#999',
+                      }}
+                    >
+                      ×
+                    </button>
+                  </div>
+
+                  <div style={{ display: 'grid', gap: '16px' }}>
+                    <div>
+                      <label style={{ fontSize: '12px', display: 'block', marginBottom: '6px', fontWeight: '600' }}>Title</label>
+                      <input
+                        className="input-field"
+                        placeholder="Task title"
+                        maxLength={255}
+                        value={taskForm.title}
+                        onChange={(e) => setTaskForm({ ...taskForm, title: e.target.value })}
+                        style={{ width: '100%' }}
+                      />
+                    </div>
+
+                    <div>
+                      <label style={{ fontSize: '12px', display: 'block', marginBottom: '6px', fontWeight: '600' }}>Description</label>
+                      <textarea
+                        className="input-field"
+                        placeholder="Task description"
+                        value={taskForm.description}
+                        onChange={(e) => setTaskForm({ ...taskForm, description: e.target.value })}
+                        style={{ width: '100%', minHeight: '80px' }}
+                      />
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                      <div>
+                        <label style={{ fontSize: '12px', display: 'block', marginBottom: '6px', fontWeight: '600' }}>Priority</label>
+                        <select
+                          className="input-field"
+                          value={taskForm.priority}
+                          onChange={(e) => setTaskForm({ ...taskForm, priority: e.target.value })}
+                          style={{ width: '100%' }}
+                        >
+                          <option value="LOW">Low</option>
+                          <option value="MEDIUM">Medium</option>
+                          <option value="HIGH">High</option>
+                          <option value="CRITICAL">Critical</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label style={{ fontSize: '12px', display: 'block', marginBottom: '6px', fontWeight: '600' }}>Due Date</label>
+                        <input
+                          type="date"
+                          className="input-field"
+                          value={taskForm.due_date}
+                          onChange={(e) => setTaskForm({ ...taskForm, due_date: e.target.value })}
+                          style={{ width: '100%' }}
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label style={{ fontSize: '12px', display: 'block', marginBottom: '6px', fontWeight: '600' }}>Assign To</label>
+                      <select
+                        className="input-field"
+                        value={taskForm.assigned_to || ''}
+                        onChange={(e) => setTaskForm({ ...taskForm, assigned_to: e.target.value ? Number(e.target.value) : undefined })}
+                        style={{ width: '100%' }}
+                      >
+                        <option value="">Unassigned</option>
+                        {Object.entries(projectMembers)
+                          .sort(([, a], [, b]) => (a.name || a.email || '').localeCompare(b.name || b.email || ''))
+                          .map(([userId, user]) => (
+                            <option key={userId} value={userId}>
+                              {user.name || user.email || `User #${userId}`}
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: '10px', marginTop: '24px', justifyContent: 'flex-end' }}>
+                    <button
+                      onClick={() => setShowCreateForm(false)}
+                      className="btn btn-secondary"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      onClick={handleCreateTask}
+                      className="btn btn-primary"
+                      disabled={!permissionService.canCreateTask(permissions) || loadingPermissions}
+                    >
+                      Create Task
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           )}
 
           {/* KANBAN BOARD - WITH GRID */}
           {showKanban && (
-            <div className="kanban-grid">
+            <div className="kanban-grid" style={{ flex: 1, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px', padding: '0 16px 16px 16px', overflowY: 'auto', overflowX: 'hidden' }}>
                 {STATUS_COLUMNS.map((status) => {
                   const tasksInColumn = tasksByStatus[status] || [];
                   const taskCount = tasksInColumn.length;
@@ -677,6 +718,7 @@ export default function TaskPage() {
                     <div 
                       key={status} 
                       className={`kanban-column ${draggedTaskId !== null ? 'drag-active' : ''}`}
+                      style={{ minHeight: 'calc(100vh - 240px)' }}
                       onDragOver={(e) => {
                         e.preventDefault();
                         e.currentTarget.classList.add('drag-active');
@@ -723,12 +765,19 @@ export default function TaskPage() {
                               className={`task-card ${draggedTaskId === task.id ? 'dragging' : ''}`}
                               style={{
                                 cursor: 'pointer',
-                                borderLeft: `4px solid ${
-                                  status === 'NOT_STARTED' ? '#9ca3af' :
-                                  status === 'IN_PROGRESS' ? '#3b82f6' :
-                                  status === 'IN_CODE_REVIEW' ? '#f59e0b' :
-                                  status === 'IN_TEST' ? '#8b5cf6' :
-                                  status === 'DONE' ? '#10b981' : '#6b7280'
+                                borderLeft: `6px solid ${
+                                  status === 'NOT_STARTED' ? '#6b7280' :
+                                  status === 'IN_PROGRESS' ? '#0ea5e9' :
+                                  status === 'IN_CODE_REVIEW' ? '#f97316' :
+                                  status === 'IN_TEST' ? '#a855f7' :
+                                  status === 'DONE' ? '#22c55e' : '#64748b'
+                                }`,
+                                backgroundColor: `${
+                                  status === 'NOT_STARTED' ? '#f8fafc' :
+                                  status === 'IN_PROGRESS' ? '#e0f2fe' :
+                                  status === 'IN_CODE_REVIEW' ? '#fed7aa' :
+                                  status === 'IN_TEST' ? '#f3e8ff' :
+                                  status === 'DONE' ? '#dcfce7' : '#f1f5f9'
                                 }`,
                               }}
                             >
@@ -742,24 +791,45 @@ export default function TaskPage() {
                               {/* ASSIGNED USER AVATAR + NAME */}
                               <div className="task-assigned-user" style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: '#6b7280' }}>
                                 <div style={{
-                                  width: '24px',
-                                  height: '24px',
-                                  borderRadius: '50%',
-                                  backgroundColor: '#3b82f6',
                                   display: 'flex',
                                   alignItems: 'center',
-                                  justifyContent: 'center',
-                                  color: '#ffffff',
-                                  fontSize: '10px',
-                                  fontWeight: '600',
+                                  gap: '8px'
                                 }}>
                                   {task.assigned_to && projectMembers[task.assigned_to] ? (
-                                    projectMembers[task.assigned_to]?.name?.[0]?.toUpperCase() || 
-                                    projectMembers[task.assigned_to]?.email?.[0]?.toUpperCase()
-                                  ) : '?'}
+                                    <div style={{
+                                      width: '24px',
+                                      height: '24px',
+                                      borderRadius: '50%',
+                                      backgroundColor: '#3b82f6',
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      color: '#ffffff',
+                                      fontSize: '10px',
+                                      fontWeight: '600',
+                                    }}>
+                                      {projectMembers[task.assigned_to]?.name?.[0]?.toUpperCase() || 
+                                       projectMembers[task.assigned_to]?.email?.[0]?.toUpperCase()}
+                                    </div>
+                                  ) : (
+                                    <div style={{
+                                      width: '24px',
+                                      height: '24px',
+                                      borderRadius: '50%',
+                                      backgroundColor: '#d1d5db',
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      color: '#6b7280',
+                                      fontSize: '10px',
+                                      fontWeight: '600',
+                                    }}>
+                                      ?
+                                    </div>
+                                  )}
+                                  <span>{getUserName(task.assigned_to) || 'Unassigned'}</span>
                                 </div>
-                                <span>{getUserName(task.assigned_to) || 'Unassigned'}</span>
-                              </div>
+                            </div>
                             </div>
                           ))
                         )}
@@ -772,7 +842,7 @@ export default function TaskPage() {
 
       {/* CALENDAR/MONTH VIEW */}
       {showCalendar && (
-      <div className="tasks-calendar-wrapper" style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 1000, backgroundColor: '#ffffff', padding: '24px', overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
+      <div className="tasks-calendar-wrapper" style={{ position: 'relative', flex: 1, backgroundColor: '#ffffff', padding: '24px', overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
         <button
           onClick={() => setShowCalendar(false)}
           style={{
@@ -900,7 +970,7 @@ export default function TaskPage() {
                       
                       {tasksOnDate.length > 0 && (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                          {tasksOnDate.slice(0, 3).map((task) => (
+                          {tasksOnDate.slice(0, 2).map((task) => (
                             <div
                               key={task.id}
                               onClick={() => {
@@ -920,12 +990,12 @@ export default function TaskPage() {
                                 transition: 'all 0.2s',
                                 fontWeight: '500',
                               }}
-                              title={`${task.title} - ${getUserName(task.assigned_to)}`}
+                              title={`${task.title} - ${getUserName(task.assigned_to) || 'Unassigned'}`}
                             >
                               {task.title}
                             </div>
                           ))}
-                          {tasksOnDate.length > 3 && (
+                          {tasksOnDate.length > 2 && (
                             <button
                               onClick={() => setSelectedDateTasks({ date, tasks: tasksOnDate })}
                               style={{
@@ -941,7 +1011,7 @@ export default function TaskPage() {
                               }}
                               title="Click to view all tasks"
                             >
-                              +{tasksOnDate.length - 3} more
+                              +{tasksOnDate.length - 2} more
                             </button>
                           )}
                         </div>
@@ -1020,7 +1090,7 @@ export default function TaskPage() {
                     )}
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px', color: '#666', marginTop: '8px' }}>
                       <span> {STATUS_LABELS[task.status]}</span>
-                      <span> {getUserName(task.assigned_to)}</span>
+                      <span> {getUserName(task.assigned_to) || 'Unassigned'}</span>
                     </div>
                   </div>
                 ))}
@@ -1029,6 +1099,7 @@ export default function TaskPage() {
           </div>
         </div>
       )}
+      </div>
 
       {/* TASK DETAIL MODAL */}
       {showDetailModal && selectedTask && (
@@ -1142,7 +1213,7 @@ export default function TaskPage() {
                         width: '32px',
                         height: '32px',
                         borderRadius: '50%',
-                        backgroundColor: '#3b82f6',
+                        backgroundColor: selectedTask.assigned_to && projectMembers[selectedTask.assigned_to] ? '#3b82f6' : '#d1d5db',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
@@ -1162,8 +1233,8 @@ export default function TaskPage() {
                   </div>
 
                   {/* COMMENTS COUNT */}
-                  <div style={{ marginBottom: '16px' }}>
-                    <h3 style={{ fontSize: '12px', fontWeight: '600', color: '#6b7280', marginBottom: '8px', textTransform: 'uppercase' }}>Comments</h3>
+                  <div style={{ marginBottom: '16px', flex: 1 }}>
+                    <h3 style={{ fontSize: '14px', fontWeight: '700', color: '#1f2937', marginBottom: '12px', textTransform: 'uppercase' }}>Comments ({selectedTask.comments?.length || 0})</h3>
                     <button
                       onClick={() => {
                         setShowDetailModal(false);
@@ -1244,7 +1315,22 @@ export default function TaskPage() {
                         </div>
                       </div>
                       <p style={{ margin: '6px 0', fontSize: '13px', color: '#333', lineHeight: '1.5' }}>{comment.content}</p>
-                      <span style={{ fontSize: '11px', color: '#999' }}>{new Date(comment.created_at).toLocaleDateString('en-US')} {new Date(comment.created_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}</span>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px' }}>
+                        <span style={{ color: '#999' }}>{new Date(comment.created_at).toLocaleDateString('en-US')} {new Date(comment.created_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}</span>
+                        <button
+                          onClick={() => setEditingComment({ id: comment.id, replyTo: comment.id })}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            color: '#0284c7',
+                            cursor: 'pointer',
+                            fontWeight: '600',
+                            fontSize: '11px',
+                          }}
+                        >
+                          Reply
+                        </button>
+                      </div>
                     </div>
                   ))
                 )}
@@ -1263,7 +1349,51 @@ export default function TaskPage() {
               )}
 
               {/* ADD COMMENT */}
-              {!editingComment && <CommentInput onSubmit={(content) => handleAddComment(selectedTask.id, content)} />}
+              <div style={{ marginTop: '16px', paddingTop: '16px', borderTop: '1px solid #e5e7eb' }}>
+                {editingComment?.replyTo ? (
+                  <div style={{ marginBottom: '12px' }}>
+                    <p style={{ fontSize: '12px', color: '#6b7280', marginBottom: '8px' }}>Replying to comment...</p>
+                    <textarea
+                      placeholder="Write your reply..."
+                      value={editingComment.content || ''}
+                      onChange={(e) => setEditingComment({ ...editingComment, content: e.target.value })}
+                      style={{
+                        width: '100%',
+                        padding: '10px',
+                        borderRadius: '6px',
+                        border: '1px solid #d1d5db',
+                        fontSize: '13px',
+                        fontFamily: 'inherit',
+                        minHeight: '60px',
+                        marginBottom: '8px',
+                      }}
+                    />
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      <button
+                        onClick={async () => {
+                          if (editingComment.content?.trim()) {
+                            await handleAddComment(selectedTask.id, editingComment.content, editingComment.replyTo);
+                            setEditingComment(null);
+                          }
+                        }}
+                        className="btn btn-primary"
+                        style={{ fontSize: '13px', padding: '6px 12px' }}
+                      >
+                        Send Reply
+                      </button>
+                      <button
+                        onClick={() => setEditingComment(null)}
+                        className="btn btn-secondary"
+                        style={{ fontSize: '13px', padding: '6px 12px' }}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <CommentInput onSubmit={(content) => handleAddComment(selectedTask.id, content)} />
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -1409,10 +1539,9 @@ export default function TaskPage() {
           </div>
         </div>
       )}
-    </div>
-  </div>
-</div>
-  </section>
+        </div>
+      </div>
+    </section>
   );
 }
 
