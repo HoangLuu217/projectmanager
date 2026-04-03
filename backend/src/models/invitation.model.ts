@@ -48,10 +48,10 @@ export class Invitation {
   @Column({ name: 'token', type: 'varchar', length: 255 })
   token: string;
 
-  @Column({ type: 'timestamp', nullable: true })
+  @Column({ type: 'timestamptz', nullable: true })
   token_expired_at: Date | null;
 
-  @Column({ type: 'timestamp' })
+  @Column({ type: 'timestamptz' })
   expired_at: Date;
 
   @Column({ type: 'int' })
@@ -60,13 +60,13 @@ export class Invitation {
   @Column({ type: 'int', nullable: true })
   reviewed_by: number | null;
 
-  @Column({ type: 'timestamp', nullable: true })
+  @Column({ type: 'timestamptz', nullable: true })
   reviewed_at: Date | null;
 
-  @CreateDateColumn({ type: 'timestamp' })
+  @CreateDateColumn({ type: 'timestamptz' })
   created_at: Date;
 
-  @UpdateDateColumn({ type: 'timestamp' })
+  @UpdateDateColumn({ type: 'timestamptz' })
   updated_at: Date;
 
   @ManyToOne(() => User, { nullable: true })

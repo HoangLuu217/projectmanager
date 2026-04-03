@@ -46,7 +46,7 @@ export class GitlabPipeline {
   @Column({ type: 'int', nullable: true })
   duration_seconds: number | null;
 
-  @CreateDateColumn({ type: 'timestamp', name: 'ran_at' })
+  @CreateDateColumn({ type: 'timestamptz', name: 'ran_at' })
   ran_at: Date;
 
   @ManyToOne(() => GitlabConfig)

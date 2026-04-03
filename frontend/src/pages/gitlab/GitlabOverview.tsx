@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useGitlabContext } from './GitlabContext.ts';
+import { formatVietnamDateTime } from '../../utils/datetime';
 
 type KpiTone = 'good' | 'warn' | 'bad';
 
@@ -33,7 +34,7 @@ function toneText(tone: KpiTone): string {
 }
 
 export default function GitlabOverview() {
-  const { commits, mergeRequests, pipelines, vulnerabilities, configMissing } = useGitlabContext();
+  const { commits, mergeRequests, pipelines, vulnerabilities, configMissing, lastSyncedAt, isDataStale } = useGitlabContext();
 
   const kpis = useMemo(() => {
     const successPipelines = pipelines.filter((item) => item.status === 'SUCCESS').length;
@@ -104,9 +105,14 @@ export default function GitlabOverview() {
     <div className="gitlab-overview-wrap">
       <div className="gitlab-overview-topbar">
         <h3>Operational Snapshot</h3>
-        <div className="gitlab-overview-riskline">
-          <span className="risk-pill risk-warn">Open MRs: {kpis.openMrs}</span>
-          <span className="risk-pill risk-bad">Critical: {kpis.criticalOpen}</span>
+        <div className="gitlab-overview-topbar-right">
+          <div className={`gitlab-overview-sync ${isDataStale ? 'is-stale' : ''}`}>
+            {lastSyncedAt ? `Last sync: ${formatVietnamDateTime(lastSyncedAt)}` : 'No sync yet'}
+          </div>
+          <div className="gitlab-overview-riskline">
+            <span className="risk-pill risk-warn">Open MRs: {kpis.openMrs}</span>
+            <span className="risk-pill risk-bad">Critical: {kpis.criticalOpen}</span>
+          </div>
         </div>
       </div>
 

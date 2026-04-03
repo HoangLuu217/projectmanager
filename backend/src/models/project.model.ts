@@ -44,10 +44,10 @@ export class Project {
   @Column({ type: 'date', nullable: true })
   endDate?: Date;
 
-  @CreateDateColumn()
+  @CreateDateColumn({ type: 'timestamptz' })
   createdAt!: Date;
 
-  @UpdateDateColumn()
+  @UpdateDateColumn({ type: 'timestamptz' })
   updatedAt!: Date;
 
   @OneToMany(() => ProjectMember, (projectMember) => projectMember.project)

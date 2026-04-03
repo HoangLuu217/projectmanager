@@ -61,10 +61,10 @@ export class Notification {
   @Column({ type: 'enum', enum: NotificationRefTable, nullable: true })
   ref_table: NotificationRefTable | null;
 
-  @CreateDateColumn({ type: 'timestamp' })
+  @CreateDateColumn({ type: 'timestamptz' })
   created_at: Date;
 
-  @UpdateDateColumn({ type: 'timestamp' })
+  @UpdateDateColumn({ type: 'timestamptz' })
   updated_at: Date;
 
   @ManyToOne(() => User)

@@ -23,6 +23,12 @@ export type GitlabCommit = {
   author_id: number | null;
   task_id: number | null;
   committed_at: string;
+  author?: {
+    id: number;
+    full_name: string;
+    email?: string | null;
+    avatar_url?: string | null;
+  } | null;
 };
 
 export type GitlabCommitDetail = {
@@ -56,10 +62,21 @@ export type GitlabMergeRequest = {
   title: string;
   status: 'OPEN' | 'MERGED' | 'CLOSED';
   author_id: number | null;
+  author_name?: string | null;
+  author_username?: string | null;
+  author_avatar_url?: string | null;
+  comment_count?: number;
+  pipeline_status?: 'SUCCESS' | 'FAILED' | 'RUNNING' | null;
   task_id: number | null;
   created_at: string;
   merged_at: string | null;
   updated_at: string;
+  author?: {
+    id: number;
+    full_name: string;
+    email?: string | null;
+    avatar_url?: string | null;
+  } | null;
 };
 
 export type GitlabPipeline = {

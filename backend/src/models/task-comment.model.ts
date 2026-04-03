@@ -25,7 +25,7 @@ export class TaskComment {
   @Column("text")
   content: string;
 
-  @CreateDateColumn()
+  @CreateDateColumn({ type: 'timestamptz' })
   created_at: Date;
 
   @ManyToOne(() => Task)
