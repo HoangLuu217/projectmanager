@@ -1757,21 +1757,21 @@ body::before {
 }
 
 .kanban-column {
-  background: #ffffff;
-  border: 1px solid var(--line);
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
   border-radius: 8px;
   padding: 12px;
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  width: 260px;
+  width: 280px;
   overflow-y: auto;
   transition: border-color 0.2s, background-color 0.2s;
 }
 
 .kanban-column.drag-active {
   border-color: #3b82f6;
-  background-color: #f0f4f8;
+  background-color: #eff6ff;
 }
 
 .kanban-column-header {
@@ -1811,20 +1811,22 @@ body::before {
 
 .task-card {
   background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 6px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
   padding: 12px;
   cursor: grab;
-  transition: all 0.2s;
+  transition: all 0.2s ease;
   display: flex;
   flex-direction: column;
   min-height: auto;
   position: relative;
+  gap: 8px;
 }
 
 .task-card:hover {
-  box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.12);
   transform: translateY(-2px);
+  border-color: #d1d5db;
 }
 
 .task-card.dragging {

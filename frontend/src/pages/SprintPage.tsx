@@ -331,11 +331,15 @@ export default function SprintPage() {
 
   return (
     <section className="dashboard-section projects-hub">
+      {/* BREADCRUMB */}
+      <p className="small text-muted mb-2">
+        Project Hub / Projects / <strong className="text-body">Sprints</strong>
+      </p>
+
       {/* HEADER */}
       <div className="section-header">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
-            <h2>Sprints</h2>
           </div>
           
           <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
@@ -534,7 +538,7 @@ export default function SprintPage() {
                   value={editData.goal}
                   onChange={(e) =>
                     setEditData({
-                      ...editData,
+                      ...editData,  
                       goal: e.target.value,
                     })
                   }
