@@ -1,6 +1,6 @@
  import axios from 'axios';
 import { AppDataSource } from '../config/database';
-import { MoreThanOrEqual } from 'typeorm';
+import { IsNull, MoreThanOrEqual, Not } from 'typeorm';
 import { GitlabCommit } from '../models/gitlab-commit.model';
 import { GitlabConfig } from '../models/gitlab-config.model';
 import { GitlabMergeRequest, MergeRequestStatus } from '../models/gitlab-merge-request.model';
@@ -353,6 +353,64 @@ function getAxiosErrorMessage(error: unknown): string {
  }
  
  export const gitlabService = new GitlabService();
+
+async function resolveGitlabUser(options: { gitlabUserId?: number | null; email?: string | null }): Promise<User | null> {
+	const providerRepo = AppDataSource.getRepository(UserProvider);
+	const userRepo = AppDataSource.getRepository(User);
+
+	if (options.gitlabUserId !== undefined && options.gitlabUserId !== null) {
+		const provider = await providerRepo.findOne({
+			where: {
+				provider: AuthProvider.GITLAB,
+				provider_id: String(options.gitlabUserId),
+			},
+			relations: ['user'],
+		});
+
+		if (provider?.user) {
+			return provider.user;
+		}
+	}
+
+	if (options.email && options.email.trim()) {
+		const normalizedEmail = options.email.trim().toLowerCase();
+		const provider = await providerRepo.findOne({
+			where: {
+				provider: AuthProvider.GITLAB,
+				provider_email: normalizedEmail,
+			},
+			relations: ['user'],
+		});
+
+		if (provider?.user) {
+			return provider.user;
+		}
+
+		const user = await userRepo.findOne({ where: { email: normalizedEmail } });
+		if (user) {
+			return user;
+		}
+	}
+
+	return null;
+}
+
+async function resolvePipelineStatus(configId: number, sha?: string | null): Promise<PipelineStatus | null> {
+	if (!sha) {
+		return null;
+	}
+
+	const pipeline = await AppDataSource.getRepository(GitlabPipeline).findOne({
+		where: { gitlab_config_id: configId, sha },
+		order: { ran_at: 'DESC' },
+	});
+
+	return pipeline?.status ?? null;
+}
+
+async function markGitlabSynced(configId: number): Promise<void> {
+	await AppDataSource.getRepository(GitlabConfig).update({ id: configId }, { last_synced_at: new Date() });
+}
 
 const roleAccessLevelMap: Record<ProjectRole, number> = {
 	[ProjectRole.VIEWER]: 10,
@@ -782,6 +840,7 @@ export async function syncCommits(projectId: number): Promise<number> {
 	const repo = AppDataSource.getRepository(GitlabCommit);
 	let saved = 0;
 	for (const item of data) {
+		const resolvedUser = await resolveGitlabUser({ email: item.author_email ?? null });
 		const existing = await repo.findOneBy({ commit_hash: item.id });
 		if (existing) {
 			existing.gitlab_config_id = config.id;
@@ -791,6 +850,7 @@ export async function syncCommits(projectId: number): Promise<number> {
 			existing.author_name = item.author_name ?? existing.author_name;
 			existing.author_email = item.author_email ?? existing.author_email;
 			existing.web_url = item.web_url ?? existing.web_url;
+			existing.author_id = resolvedUser?.id ?? existing.author_id;
 			existing.committed_at = new Date(item.committed_date);
 			await repo.save(existing);
 			continue;
@@ -804,10 +864,12 @@ export async function syncCommits(projectId: number): Promise<number> {
 			author_name: item.author_name ?? null,
 			author_email: item.author_email ?? null,
 			web_url: item.web_url ?? null,
+			author_id: resolvedUser?.id ?? null,
 			committed_at: new Date(item.committed_date),
 		});
 		saved++;
 	}
+	await markGitlabSynced(config.id);
 	return saved;
 }
 
@@ -827,6 +889,13 @@ export async function syncMergeRequests(projectId: number): Promise<number> {
 	};
 
 	for (const item of data) {
+		const mrSha = item.sha ?? item.merge_commit_sha ?? item.diff_refs?.head_sha ?? item.head_pipeline?.sha ?? null;
+		const resolvedUser = await resolveGitlabUser({
+			gitlabUserId: item.author?.id ?? null,
+			email: item.author?.email ?? null,
+		});
+		const pipelineStatus = await resolvePipelineStatus(config.id, mrSha);
+		const commentCount = Number.isFinite(Number(item.user_notes_count)) ? Number(item.user_notes_count) : 0;
 		const existing = await repo.findOne({
 			where: {
 				gitlab_config_id: config.id,
@@ -836,6 +905,12 @@ export async function syncMergeRequests(projectId: number): Promise<number> {
 
 		if (existing) {
 			existing.title = item.title;
+			existing.author_id = resolvedUser?.id ?? existing.author_id;
+			existing.author_name = item.author?.name ?? existing.author_name;
+			existing.author_username = item.author?.username ?? existing.author_username;
+			existing.author_avatar_url = item.author?.avatar_url ?? resolvedUser?.avatar_url ?? existing.author_avatar_url;
+			existing.comment_count = commentCount;
+			existing.pipeline_status = pipelineStatus;
 			existing.status = statusMap[item.state] ?? MergeRequestStatus.OPEN;
 			existing.merged_at = item.merged_at ? new Date(item.merged_at) : null;
 			await repo.save(existing);
@@ -846,11 +921,18 @@ export async function syncMergeRequests(projectId: number): Promise<number> {
 			gitlab_config_id: config.id,
 			gitlab_mr_iid: item.iid,
 			title: item.title,
+			author_id: resolvedUser?.id ?? null,
+			author_name: item.author?.name ?? null,
+			author_username: item.author?.username ?? null,
+			author_avatar_url: item.author?.avatar_url ?? resolvedUser?.avatar_url ?? null,
+			comment_count: commentCount,
+			pipeline_status: pipelineStatus,
 			status: statusMap[item.state] ?? MergeRequestStatus.OPEN,
 			merged_at: item.merged_at ? new Date(item.merged_at) : null,
 		});
 		saved++;
 	}
+	await markGitlabSynced(config.id);
 	return saved;
 }
 
@@ -873,10 +955,12 @@ export async function syncPipelines(projectId: number): Promise<number> {
 		if (!statusMap[item.status]) {
 			continue;
 		}
+
+		const pipelineId = String(item.id);
 		const existing = await repo.findOne({
 			where: {
 				gitlab_config_id: config.id,
-				gitlab_pipeline_id: String(item.id),
+				gitlab_pipeline_id: pipelineId,
 			},
 		});
 
@@ -891,9 +975,32 @@ export async function syncPipelines(projectId: number): Promise<number> {
 			continue;
 		}
 
+		// Legacy cleanup path: older rows may have NULL gitlab_pipeline_id.
+		// Reuse one matching legacy row instead of inserting new duplicates.
+		const legacyRow = await repo.findOne({
+			where: {
+				gitlab_config_id: config.id,
+				gitlab_pipeline_id: IsNull(),
+				sha: item.sha ?? null,
+			},
+			order: { ran_at: 'DESC' },
+		});
+
+		if (legacyRow) {
+			legacyRow.gitlab_pipeline_id = pipelineId;
+			legacyRow.ref = item.ref ?? null;
+			legacyRow.sha = item.sha ?? null;
+			legacyRow.web_url = item.web_url ?? null;
+			legacyRow.status = statusMap[item.status];
+			legacyRow.coverage = item.coverage ? parseFloat(item.coverage) : null;
+			legacyRow.duration_seconds = item.duration ?? null;
+			await repo.save(legacyRow);
+			continue;
+		}
+
 		await repo.save({
 			gitlab_config_id: config.id,
-			gitlab_pipeline_id: String(item.id) ?? null,
+			gitlab_pipeline_id: pipelineId,
 			ref: item.ref ?? null,
 			sha: item.sha ?? null,
 			web_url: item.web_url ?? null,
@@ -903,6 +1010,7 @@ export async function syncPipelines(projectId: number): Promise<number> {
 		});
 		saved++;
 	}
+	await markGitlabSynced(config.id);
 	return saved;
 }
 
@@ -1536,21 +1644,42 @@ export async function updateGitlabIssue(
 		issue.priority = determinePriority(updateData.labels);
 	}
 	if (updateData.assignee_id !== undefined) {
-		console.log('[updateGitlabIssue] Updating assignee_id from', issue.assignee_id, 'to', updateData.assignee_id);
+		console.log('[updateGitlabIssue] Before update - issue object:', {
+			assignee_id: issue.assignee_id,
+			assignee: issue.assignee ? { id: issue.assignee.id, full_name: issue.assignee.full_name } : null,
+		});
 		issue.assignee_id = updateData.assignee_id ?? null;
+		// Clear the assignee relation object since we're changing the ID
+		issue.assignee = null;
+		console.log('[updateGitlabIssue] After update - issue object:', {
+			assignee_id: issue.assignee_id,
+			assignee: issue.assignee,
+		});
 	}
 	issue.updated_at = new Date();
 
-	const saved = await AppDataSource.getRepository(GitlabIssue).save(issue);
-	console.log('[updateGitlabIssue] Saved issue:', JSON.stringify(saved, null, 2));
+	const gitlabIssueRepo = AppDataSource.getRepository(GitlabIssue);
+	const saved = await gitlabIssueRepo.save(issue);
+	console.log('[updateGitlabIssue] Saved to DB - issue:', {
+		id: saved.id,
+		assignee_id: saved.assignee_id,
+		assignee: saved.assignee,
+	});
 	
-	// Reload issue with relations to return full object
-	const reloaded = await getIssueById(projectId, issueId);
-	console.log('[updateGitlabIssue] Reloaded issue with relations:', {
+	// Reload issue with fresh query to get updated assignee relation
+	const configForReload = await AppDataSource.getRepository(GitlabConfig).findOneBy({ project_id: projectId });
+	const reloaded = await gitlabIssueRepo.findOne({
+		where: { 
+			gitlab_config_id: configForReload?.id,
+			id: issueId
+		},
+		relations: ['assignee', 'author', 'task'],
+	});
+	console.log('[updateGitlabIssue] Reloaded from DB with relations:', {
 		id: reloaded?.id,
 		title: reloaded?.title,
 		assignee_id: reloaded?.assignee_id,
-		assignee: reloaded?.assignee,
+		assignee: reloaded?.assignee ? { id: reloaded.assignee.id, full_name: reloaded.assignee.full_name } : null,
 	});
 	
 	return reloaded;
@@ -1652,6 +1781,7 @@ export async function getCommits(projectId: number) {
 	const config = await getConfig(projectId);
 	return AppDataSource.getRepository(GitlabCommit).find({
 		where: { gitlab_config_id: config.id },
+		relations: ['author'],
 		order: { committed_at: 'DESC' },
 	});
 }
@@ -1733,46 +1863,44 @@ export async function getCommitDetails(projectId: number, sha: string) {
 
 export async function getMergeRequests(projectId: number) {
 	const config = await getConfig(projectId);
+	const repo = AppDataSource.getRepository(GitlabMergeRequest);
+	const reliableRows = await repo.find({
+		where: {
+			gitlab_config_id: config.id,
+			gitlab_mr_iid: Not(IsNull()),
+		},
+		relations: ['author'],
+		order: { created_at: 'DESC' },
+	});
 
-	const statusMap: Record<string, MergeRequestStatus> = {
-		opened: MergeRequestStatus.OPEN,
-		merged: MergeRequestStatus.MERGED,
-		closed: MergeRequestStatus.CLOSED,
-	};
-
-	try {
-		const { data } = await axios.get(
-			`${gitlabApiBaseUrl}/projects/${config.repo_id}/merge_requests`,
-			{ headers: { 'PRIVATE-TOKEN': config.access_token } },
-		);
-
-		if (Array.isArray(data)) {
-			return data.map((item: any) => ({
-				// IMPORTANT: use GitLab IID so frontend can call changed-files?mr_iid=<iid> correctly
-				id: Number(item.iid),
-				gitlab_config_id: config.id,
-				title: item.title,
-				status: statusMap[item.state] ?? MergeRequestStatus.OPEN,
-				author_id: null,
-				task_id: null,
-				created_at: item.created_at,
-				merged_at: item.merged_at,
-				updated_at: item.updated_at,
-			}));
-		}
-	} catch {
-		// Fallback to local DB cache if live GitLab request fails.
+	if (reliableRows.length > 0) {
+		return reliableRows;
 	}
 
-	return AppDataSource.getRepository(GitlabMergeRequest).find({
+	return repo.find({
 		where: { gitlab_config_id: config.id },
+		relations: ['author'],
 		order: { created_at: 'DESC' },
 	});
 }
 
 export async function getPipelines(projectId: number) {
 	const config = await getConfig(projectId);
-	return AppDataSource.getRepository(GitlabPipeline).find({
+	const repo = AppDataSource.getRepository(GitlabPipeline);
+
+	const reliableRows = await repo.find({
+		where: {
+			gitlab_config_id: config.id,
+			gitlab_pipeline_id: Not(IsNull()),
+		},
+		order: { ran_at: 'DESC' },
+	});
+
+	if (reliableRows.length > 0) {
+		return reliableRows;
+	}
+
+	return repo.find({
 		where: { gitlab_config_id: config.id },
 		order: { ran_at: 'DESC' },
 	});

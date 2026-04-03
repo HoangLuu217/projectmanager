@@ -4935,10 +4935,11 @@ textarea {
   border: 1px solid var(--line);
   border-radius: 20px;
   overflow-x: auto;
-  overflow-y: auto;
+  overflow-y: visible;
   -webkit-overflow-scrolling: touch;
   width: 100%;
   height: auto;
+  position: relative;
 }
 
 .sprint-table-content {
@@ -4946,17 +4947,20 @@ textarea {
   flex-direction: column;
   width: 100%;
   min-width: fit-content;
+  position: relative;
 }
 
 .sprint-table-row {
   display: grid;
-  grid-template-columns: 140px 70px 140px 180px 110px 320px;
-  gap: 0;
+  grid-template-columns: minmax(150px, 1fr) minmax(80px, 80px) minmax(180px, 1.5fr) minmax(200px, 2fr) minmax(120px, 1fr) minmax(60px, 1fr);
+  gap: 16px;
   padding: 14px 16px;
   align-items: center;
   width: 100%;
   min-width: fit-content;
   border-bottom: 1px solid var(--line);
+  position: relative;
+  overflow: visible;
 }
 
 .sprint-table-row:last-child {

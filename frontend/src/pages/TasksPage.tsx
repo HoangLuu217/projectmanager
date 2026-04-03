@@ -236,7 +236,7 @@ export default function TaskPage() {
           } else {
             console.error('Sprint has no team_id. This should not happen - sprints must be associated with a team');
             setProjectMembers({});
-            showToast('Lỗi: Sprint không được liên kết với team nào', 'error');
+            showToast('Error: Sprint is not associated with any team', 'error');
           }
         } catch (err) {
           console.error('Failed to load team members:', err);
@@ -276,7 +276,7 @@ export default function TaskPage() {
 
   const handleCreateTask = async () => {
     if (!permissionService.canCreateTask(permissions)) {
-      showToast('Bạn không có quyền tạo task', 'error');
+      showToast('You do not have permission to create a task', 'error');
       return;
     }
 
@@ -499,14 +499,22 @@ export default function TaskPage() {
         <div className="tasks-board-content" style={{ width: '100%', display: 'flex', flexDirection: 'column', flex: '1' }}>
           {/* HEADER */}
           <div className="section-header">
-            <div>
-              <div className="tasks-header-section">
-                <button className="btn btn-secondary" onClick={() => navigate(`/projects/${projectId}/sprint`)}>
-                  Back
-                </button>
-                <h2>{sprint.name} - Tasks</h2>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <button 
+                    className="btn btn-secondary" 
+                    onClick={() => navigate(`/projects/${projectId}/sprint`)}
+                    style={{ padding: '6px 12px', fontSize: '14px' }}
+                  >
+                    ← Back
+                  </button>
+                  <div>
+                    <h2 style={{ margin: 0 }}>{sprint.name}</h2>
+                    <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: '#6b7280', fontWeight: '500' }}>Tasks Management</p>
+                  </div>
+                </div>
               </div>
-              <p>Manage tasks and comments for this sprint</p>
             </div>
           </div>
 
@@ -533,29 +541,35 @@ export default function TaskPage() {
           )}
 
           {/* TOOLBAR */}
-          <div className="table-shell" style={{ padding: '12px 16px', marginBottom: '16px' }}>
-            <div className="form-actions" style={{ alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-              <button
-                onClick={() => setShowCreateForm(!showCreateForm)}
-                className="btn btn-primary"
-                disabled={!permissionService.canCreateTask(permissions) || loadingPermissions}
-              >
-                {showCreateForm ? '✕ Close' : '+ Add Task'}
-              </button>
+          <div className="table-shell" style={{ padding: '12px 16px', marginBottom: '16px', marginTop: '16px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                <button
+                  onClick={() => setShowCreateForm(!showCreateForm)}
+                  className="btn btn-primary"
+                  disabled={!permissionService.canCreateTask(permissions) || loadingPermissions}
+                >
+                  {showCreateForm ? '✕ Close' : '+ New Task'}
+                </button>
+              </div>
 
-              <button
-                onClick={() => setShowKanban(!showKanban)}
-                className={`btn ${showKanban ? 'btn-primary' : 'btn-secondary'}`}
-              >
-                📊 Tiến trình
-              </button>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                <button
+                  onClick={() => setShowKanban(!showKanban)}
+                  className={`btn ${showKanban ? 'btn-primary' : 'btn-secondary'}`}
+                  style={{ padding: '6px 12px', fontSize: '14px'}}
+                >
+                  Board
+                </button>
 
-              <button
-                onClick={() => setShowCalendar(!showCalendar)}
-                className={`btn ${showCalendar ? 'btn-primary' : 'btn-secondary'}`}
-              >
-                📅 Lịch
-              </button>
+                <button
+                  onClick={() => setShowCalendar(!showCalendar)}
+                  className={`btn ${showCalendar ? 'btn-primary' : 'btn-secondary'}`}
+                  style={{ padding: '6px 12px', fontSize: '14px'}}
+                >
+                  Calendar
+                </button>
+              </div>
             </div>
           </div>
 
@@ -725,7 +739,7 @@ export default function TaskPage() {
                                 {/* DUE DATE */}
                                 {task.due_date && (
                                   <span className={`task-due-date ${isDueSoon(task.due_date) ? 'task-due-soon' : ''}`}>
-                                    Due: {new Date(task.due_date).toLocaleDateString('vi-VN')}
+                                    Due: {new Date(task.due_date).toLocaleDateString('en-US')}
                                   </span>
                                 )}
                               </div>
@@ -760,7 +774,7 @@ export default function TaskPage() {
       {/* CALENDAR/MONTH VIEW */}
       {showCalendar && (
       <div className="tasks-calendar-wrapper">
-        <h3 style={{ marginBottom: '20px', fontSize: '16px', fontWeight: '600' }}>Monthly Task Calendar</h3>
+        <h3 style={{ marginBottom: '20px', fontSize: '16px', fontWeight: '600' }}>Calendar View</h3>
         
         {/* Month/Year Header and Navigation */}
         <div style={{ display: 'flex', gap: '16px', alignItems: 'center', justifyContent: 'space-between', marginBottom: '24px', paddingBottom: '16px', borderBottom: '1px solid #e5e7eb' }}>
@@ -953,7 +967,7 @@ export default function TaskPage() {
                         </div>
                       </div>
                       <p style={{ margin: '6px 0', fontSize: '13px', color: '#333', lineHeight: '1.5' }}>{comment.content}</p>
-                      <span style={{ fontSize: '11px', color: '#999' }}>{new Date(comment.created_at).toLocaleDateString('vi-VN')} {new Date(comment.created_at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</span>
+                      <span style={{ fontSize: '11px', color: '#999' }}>{new Date(comment.created_at).toLocaleDateString('en-US')} {new Date(comment.created_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}</span>
                     </div>
                   ))
                 )}

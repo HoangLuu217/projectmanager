@@ -23,6 +23,7 @@ export default function SprintPage() {
   const [taskCountBySprint, setTaskCountBySprint] = useState<Record<number, number>>({});
   const [permissions, setPermissions] = useState<string[]>([]);
   const [loadingPermissions, setLoadingPermissions] = useState(true);
+  const [selectedSprintForMenu, setSelectedSprintForMenu] = useState<any | null>(null);
 
   const defaultForm = {
     name: '',
@@ -331,62 +332,83 @@ export default function SprintPage() {
     <div className="content-area">
       {/* HEADER */}
       <div className="section-header">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
-            <h2>Project #{id} - Sprints</h2>
-            <p>Manage all sprints of your project</p>
+            <h2>Sprints</h2>
           </div>
           
-          {/* MEMBERS DISPLAY */}
-          {members.length > 0 && (
-            <div style={{ textAlign: 'right' }}>
-              <p style={{ fontSize: '12px', fontWeight: 600, color: '#666', marginBottom: '8px', textTransform: 'uppercase' }}>
-                Members ({members.length})
-              </p>
-              <div style={{ display: 'flex', gap: '4px', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-                {members.map((m) => (
-                  <div
-                    key={m.user_id}
-                    style={{
-                      width: '36px',
-                      height: '36px',
-                      borderRadius: '50%',
-                      backgroundColor: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      cursor: 'pointer',
-                      fontWeight: 'bold',
-                      color: 'white',
-                      fontSize: '12px',
-                      position: 'relative',
-                      overflow: 'hidden',
-                      backgroundImage: m.user?.avatar_url 
-                        ? `url('${m.user.avatar_url}')`
-                        : 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-                      backgroundSize: 'cover',
-                      backgroundPosition: 'center',
-                    }}
-                    title={`${m.user?.full_name || 'Unknown'} (${m.role})`}
-                  >
-                    {!m.user?.avatar_url && (
-                      <span>{m.user?.full_name?.charAt(0).toUpperCase() || '?'}</span>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+            <button
+              onClick={() => setShowCreateForm(!showCreateForm)}
+              className="btn btn-primary"
+              disabled={!permissionService.canCreateSprint(permissions) || loadingPermissions}
+              title={!permissionService.canCreateSprint(permissions) ? 'You do not have permission to create sprint' : 'Create new sprint'}
+            >
+              {showCreateForm ? '✕ Close' : '+ Add Sprint'}
+            </button>
+
+            <button 
+              onClick={() => navigate(`/projects/${id}/gitlab/issues`)}
+              className="btn btn-info"
+              title="View and manage GitLab Issues"
+            >
+              Issues
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* FILTER PANEL */}
+      <div className="table-shell" style={{ padding: '12px 16px', marginTop: 16 }}>
+        <div className="form-actions" style={{ alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <label style={{ marginRight: 0, fontWeight: 500, fontSize: '14px' }}>Status</label>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as any)}
+              className="input-field"
+              style={{ width: 160 }}
+            >
+              <option value="ALL">All</option>
+              <option value="PLANNING">Planning</option>
+              <option value="ACTIVE">Active</option>
+              <option value="DONE">Done</option>
+            </select>
+          </div>
+
+          <input
+            className="input-field"
+            style={{ flex: 1, minWidth: 260 }}
+            placeholder="Search sprint name or goal"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+          />
+
+          <span className="muted">{filteredSprints.length} sprints found</span>
         </div>
       </div>
 
       {/* CREATE FORM */}
       {showCreateForm && (
-        <div className="table-shell" style={{ padding: 16, marginBottom: 16 }}>
-          <div style={{ marginBottom: 16 }}>
-            <h3 style={{ margin: '0 0 16px 0', fontSize: '14px', fontWeight: '600' }}>Create New Sprint</h3>
+        <div className="table-shell" style={{ 
+          padding: '20px', 
+          marginTop: 16, 
+          marginBottom: 16,
+          width: '100%',
+          boxSizing: 'border-box',
+          display: 'grid',
+          gridTemplateColumns: '1fr',
+          gap: '12px'
+        }}>
+          <div style={{ marginBottom: 8 }}>
+            <h3 style={{ margin: '0 0 12px 0', fontSize: '15px', fontWeight: '600' }}>Create New Sprint</h3>
           </div>
-          <div className="form-actions" style={{ flexWrap: 'wrap' }}>
+          <div style={{ 
+            display: 'grid', 
+            gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+            gap: '12px',
+            alignItems: 'end'
+          }}>
             <input
               className="input-field"
               placeholder="Sprint name"
@@ -447,7 +469,7 @@ export default function SprintPage() {
               onClick={handleCreate} 
               className="btn btn-primary"
               disabled={!permissionService.canCreateSprint(permissions) || loadingPermissions}
-              title={!permissionService.canCreateSprint(permissions) ? 'Bạn không có quyền tạo sprint' : 'Tạo sprint mới'}
+              title={!permissionService.canCreateSprint(permissions) ? 'You do not have permission to create sprint' : 'Create new sprint'}
             >
               Create
             </button>
@@ -462,69 +484,16 @@ export default function SprintPage() {
         </div>
       )}
 
-      {/* FILTER PANEL */}
-      <div className="table-shell" style={{ padding: '12px 16px' }}>
-        <div className="form-actions" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
-          <div>
-            <label style={{ marginRight: 8 }}>Status</label>
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as any)}
-              className="input-field"
-              style={{ width: 160 }}
-            >
-              <option value="ALL">All</option>
-              <option value="PLANNING">Planning</option>
-              <option value="ACTIVE">Active</option>
-              <option value="DONE">Done</option>
-            </select>
-          </div>
-
-          <div>
-            <input
-              className="input-field"
-              style={{ width: 260 }}
-              placeholder="Search sprint name or goal"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-            />
-          </div>
-
-          <div>
-            <span className="muted">{filteredSprints.length} sprints found</span>
-          </div>
-
-          <button
-            onClick={() => setShowCreateForm(!showCreateForm)}
-            className="btn btn-primary"
-            disabled={!permissionService.canCreateSprint(permissions) || loadingPermissions}
-            style={{ marginLeft: 'auto' }}
-            title={!permissionService.canCreateSprint(permissions) ? 'Bạn không có quyền tạo sprint' : 'Tạo sprint mới'}
-          >
-            {showCreateForm ? '✕ Close' : '+ Add Sprint'}
-          </button>
-
-          <button 
-            onClick={() => navigate(`/projects/${id}/gitlab/issues`)}
-            className="btn btn-info"
-            title="Xem và quản lý GitLab Issues"
-            style={{ marginLeft: '8px' }}
-          >
-            Issues
-          </button>
-        </div>
-      </div>
-
       {/* TABLE */}
       <div className="sprint-table-wrapper" style={{ marginTop: 16 }}>
         <div className="sprint-table-content">
           <div className="sprint-table-row table-header">
-            <div>Name</div>
-            <div style={{ textAlign: 'center' }}>Tasks</div>
-            <div>Goal</div>
-            <div>Start - End</div>
-            <div style={{ textAlign: 'center' }}>Status</div>
-            <div>Actions</div>
+            <div style={{ minWidth: '150px' }}>Name</div>
+            <div style={{ textAlign: 'center', minWidth: '80px' }}>Tasks</div>
+            <div style={{ minWidth: '180px' }}>Goal</div>
+            <div style={{ minWidth: '200px' }}>Start - End</div>
+            <div style={{ textAlign: 'center', minWidth: '120px' }}>Status</div>
+            <div style={{ minWidth: '60px' }}>Actions</div>
           </div>
 
         {filteredSprints.map((s) => (
@@ -637,7 +606,7 @@ export default function SprintPage() {
             </div>
 
             {/* ACTIONS */}
-            <div className="flex gap-2 flex-wrap">
+            <div className="flex gap-2 flex-wrap" style={{ position: 'relative', alignItems: 'center', justifyContent: 'center' }}>
               {editingId === s.id ? (
                 <>
                   <button
@@ -665,46 +634,12 @@ export default function SprintPage() {
                   </button>
 
                   <button
-                    onClick={() => startEditing(s)}
+                    onClick={() => setSelectedSprintForMenu(s)}
                     className="btn btn-secondary"
-                    disabled={!permissionService.canUpdateSprint(permissions)}
+                    title="More options"
+                    style={{ padding: '6px 12px', minWidth: '40px' }}
                   >
-                    Edit
-                  </button>
-
-                  {s.status === 'PLANNING' && (
-                    <button
-                      onClick={() => handleStart(s.id)}
-                      className="btn btn-primary"
-                      disabled={!permissionService.canUpdateSprint(permissions)}
-                    >
-                      Start
-                    </button>
-                  )}
-
-                  {s.status === 'ACTIVE' && (
-                    <button
-                      onClick={() => handleComplete(s.id)}
-                      className="btn btn-primary"
-                      disabled={!permissionService.canUpdateSprint(permissions)}
-                    >
-                      Done
-                    </button>
-                  )}
-
-                  <button
-                    onClick={() => {
-                      if (!permissionService.canUpdateSprint(permissions)) {
-                        showToast('Bạn không có quyền xóa sprint', 'error');
-                        return;
-                      }
-                      handleDelete(s.id);
-                    }}
-                    className="btn btn-secondary"
-                    disabled={!permissionService.canUpdateSprint(permissions)}
-                    title="Delete sprint"
-                  >
-                    Delete
+                    ⋮
                   </button>
                 </>
               )}
@@ -733,6 +668,187 @@ export default function SprintPage() {
                 </button>
                 <button className="btn btn-primary" onClick={() => confirmDialog.onConfirm()}>
                   Delete
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SPRINT MENU MODAL */}
+      {selectedSprintForMenu && (
+        <div className="modal-overlay" onClick={() => setSelectedSprintForMenu(null)}>
+          <div className="notification-modal" onClick={(e) => e.stopPropagation()} style={{ minWidth: '400px', maxWidth: '500px' }}>
+            <div style={{ padding: '24px' }}>
+              <h3 style={{ margin: '0 0 24px 0', fontSize: '16px', fontWeight: '600' }}>
+                {selectedSprintForMenu.name}
+              </h3>
+              
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                {/* EDIT BUTTON */}
+                <button
+                  onClick={() => {
+                    if (!permissionService.canUpdateSprint(permissions)) {
+                      showToast('You do not have permission to edit', 'error');
+                      setSelectedSprintForMenu(null);
+                      return;
+                    }
+                    startEditing(selectedSprintForMenu);
+                    setSelectedSprintForMenu(null);
+                  }}
+                  disabled={!permissionService.canUpdateSprint(permissions)}
+                  style={{
+                    padding: '12px 16px',
+                    backgroundColor: permissionService.canUpdateSprint(permissions) ? '#f0f9ff' : '#f3f4f6',
+                    border: '1px solid #e0e7ff',
+                    borderRadius: '8px',
+                    cursor: permissionService.canUpdateSprint(permissions) ? 'pointer' : 'not-allowed',
+                    fontSize: '14px',
+                    fontWeight: '500',
+                    textAlign: 'left',
+                    opacity: permissionService.canUpdateSprint(permissions) ? 1 : 0.5,
+                    transition: 'background-color 0.2s'
+                  }}
+                  onMouseEnter={(e) => {
+                    if (permissionService.canUpdateSprint(permissions)) {
+                      e.currentTarget.style.backgroundColor = '#e0e7ff';
+                    }
+                  }}
+                  onMouseLeave={(e) => {
+                    if (permissionService.canUpdateSprint(permissions)) {
+                      e.currentTarget.style.backgroundColor = '#f0f9ff';
+                    }
+                  }}
+                >
+                   Edit
+                </button>
+
+                {/* START BUTTON - only for PLANNING status */}
+                {selectedSprintForMenu.status === 'PLANNING' && (
+                  <button
+                    onClick={() => {
+                      if (!permissionService.canUpdateSprint(permissions)) {
+                        showToast('You do not have permission to start', 'error');
+                        setSelectedSprintForMenu(null);
+                        return;
+                      }
+                      handleStart(selectedSprintForMenu.id);
+                      setSelectedSprintForMenu(null);
+                    }}
+                    disabled={!permissionService.canUpdateSprint(permissions)}
+                    style={{
+                      padding: '12px 16px',
+                      backgroundColor: permissionService.canUpdateSprint(permissions) ? '#f0fdf4' : '#f3f4f6',
+                      border: '1px solid #dcfce7',
+                      borderRadius: '8px',
+                      cursor: permissionService.canUpdateSprint(permissions) ? 'pointer' : 'not-allowed',
+                      fontSize: '14px',
+                      fontWeight: '500',
+                      textAlign: 'left',
+                      opacity: permissionService.canUpdateSprint(permissions) ? 1 : 0.5,
+                      transition: 'background-color 0.2s'
+                    }}
+                    onMouseEnter={(e) => {
+                      if (permissionService.canUpdateSprint(permissions)) {
+                        e.currentTarget.style.backgroundColor = '#dcfce7';
+                      }
+                    }}
+                    onMouseLeave={(e) => {
+                      if (permissionService.canUpdateSprint(permissions)) {
+                        e.currentTarget.style.backgroundColor = '#f0fdf4';
+                      }
+                    }}
+                  >
+                     Start
+                  </button>
+                )}
+
+                {/* DONE BUTTON - only for ACTIVE status */}
+                {selectedSprintForMenu.status === 'ACTIVE' && (
+                  <button
+                    onClick={() => {
+                      if (!permissionService.canUpdateSprint(permissions)) {
+                        showToast('You do not have permission to complete', 'error');
+                        setSelectedSprintForMenu(null);
+                        return;
+                      }
+                      handleComplete(selectedSprintForMenu.id);
+                      setSelectedSprintForMenu(null);
+                    }}
+                    disabled={!permissionService.canUpdateSprint(permissions)}
+                    style={{
+                      padding: '12px 16px',
+                      backgroundColor: permissionService.canUpdateSprint(permissions) ? '#fef3c7' : '#f3f4f6',
+                      border: '1px solid #fde68a',
+                      borderRadius: '8px',
+                      cursor: permissionService.canUpdateSprint(permissions) ? 'pointer' : 'not-allowed',
+                      fontSize: '14px',
+                      fontWeight: '500',
+                      textAlign: 'left',
+                      opacity: permissionService.canUpdateSprint(permissions) ? 1 : 0.5,
+                      transition: 'background-color 0.2s'
+                    }}
+                    onMouseEnter={(e) => {
+                      if (permissionService.canUpdateSprint(permissions)) {
+                        e.currentTarget.style.backgroundColor = '#fde68a';
+                      }
+                    }}
+                    onMouseLeave={(e) => {
+                      if (permissionService.canUpdateSprint(permissions)) {
+                        e.currentTarget.style.backgroundColor = '#fef3c7';
+                      }
+                    }}
+                  >
+                     Done
+                  </button>
+                )}
+
+                {/* DELETE BUTTON */}
+                <button
+                  onClick={() => {
+                    if (!permissionService.canUpdateSprint(permissions)) {
+                      showToast('You do not have permission to delete', 'error');
+                      setSelectedSprintForMenu(null);
+                      return;
+                    }
+                    handleDelete(selectedSprintForMenu.id);
+                    setSelectedSprintForMenu(null);
+                  }}
+                  disabled={!permissionService.canUpdateSprint(permissions)}
+                  style={{
+                    padding: '12px 16px',
+                    backgroundColor: permissionService.canUpdateSprint(permissions) ? '#fef2f2' : '#f3f4f6',
+                    border: '1px solid #fee2e2',
+                    borderRadius: '8px',
+                    cursor: permissionService.canUpdateSprint(permissions) ? 'pointer' : 'not-allowed',
+                    fontSize: '14px',
+                    fontWeight: '500',
+                    textAlign: 'left',
+                    color: '#dc2626',
+                    opacity: permissionService.canUpdateSprint(permissions) ? 1 : 0.5,
+                    transition: 'background-color 0.2s'
+                  }}
+                  onMouseEnter={(e) => {
+                    if (permissionService.canUpdateSprint(permissions)) {
+                      e.currentTarget.style.backgroundColor = '#fee2e2';
+                    }
+                  }}
+                  onMouseLeave={(e) => {
+                    if (permissionService.canUpdateSprint(permissions)) {
+                      e.currentTarget.style.backgroundColor = '#fef2f2';
+                    }
+                  }}
+                >
+                   Delete
+                </button>
+              </div>
+
+              <div style={{ marginTop: '24px', textAlign: 'center' }}>
+                <button 
+                  onClick={() => setSelectedSprintForMenu(null)}
+                  className="btn btn-secondary"
+                >
+                  Close
                 </button>
               </div>
             </div>

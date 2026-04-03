@@ -1070,14 +1070,22 @@ async createIssue(req: Request, res: Response): Promise<Response> {
 async updateIssue(req: Request, res: Response): Promise<Response> {
   try {
     const { title, description, labels, assignee_id } = req.body;
+    console.log('[updateIssue Controller] Request body:', { title, description, labels, assignee_id });
     const issue = await gitlabService.updateGitlabIssue(
       Number(req.params.projectId),
       Number(req.params.issueId),
       { title, description, labels, assignee_id }
     );
+    console.log('[updateIssue Controller] Response issue:', {
+      id: issue?.id,
+      title: issue?.title,
+      assignee_id: issue?.assignee_id,
+      assignee: issue?.assignee ? { id: issue.assignee.id, full_name: issue.assignee.full_name } : null,
+    });
     return res.status(200).json(issue);
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Lỗi cập nhật issue';
+    console.error('[updateIssue Controller] Error:', message);
     return res.status(500).json({ message });
   }
 }
