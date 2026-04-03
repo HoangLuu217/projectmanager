@@ -77,8 +77,8 @@
 }
 
 .team-list-controls {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) auto auto auto;
   align-items: center;
   gap: 10px;
 }
@@ -97,8 +97,7 @@
 }
 
 .team-list-search {
-  min-width: 260px;
-  flex: 1 1 280px;
+  min-width: 0;
 }
 
 .team-list-search input,
@@ -114,7 +113,6 @@
 
 .team-list-filter {
   min-width: 170px;
-  flex: 0 1 210px;
 }
 
 .team-list-create-btn {
@@ -126,6 +124,7 @@
   gap: 8px;
   border-radius: 12px;
   box-shadow: 0 10px 20px rgba(16, 185, 129, 0.24);
+  justify-self: end;
 }
 
 .team-list-grid {
@@ -1057,6 +1056,7 @@
 
 @media (max-width: 1120px) {
   .team-list-controls {
+    grid-template-columns: minmax(220px, 1fr) auto auto auto;
     gap: 8px;
   }
 
@@ -1093,6 +1093,8 @@
   }
 
   .team-list-controls {
+    display: flex;
+    flex-wrap: wrap;
     align-items: stretch;
   }
 
