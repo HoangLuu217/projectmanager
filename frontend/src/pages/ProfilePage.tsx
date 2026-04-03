@@ -2,12 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { ProfileHeader } from '../components/profile/ProfileHeader';
 import { ProfileInfo } from '../components/profile/ProfileInfo';
 import { ProfileEditForm } from '../components/profile/ProfileEditForm';
-import { ActivityTable } from '../components/profile/ActivityTable';
-import { userService, type UserInfo, type UserActivity } from '../services/user.service';
+import { userService, type UserInfo } from '../services/user.service';
 
 type ProfileCache = {
   user: UserInfo | null;
-  activities: UserActivity[];
   savedAt: number;
 };
 
@@ -15,9 +13,7 @@ let profileCache: ProfileCache | null = null;
 
 export const ProfilePage = () => {
   const [user, setUser] = useState<UserInfo | null>(profileCache?.user ?? null);
-  const [activities, setActivities] = useState<UserActivity[]>(profileCache?.activities ?? []);
   const [loading, setLoading] = useState(!profileCache);
-  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -26,24 +22,14 @@ export const ProfilePage = () => {
 
   const loadProfile = async (background = false) => {
     try {
-      if (background) {
-        setRefreshing(true);
-      } else {
-        setLoading(true);
-      }
+      if (!background) setLoading(true);
       setError(null);
-
-      const [currentUser, userActivities] = await Promise.all([
-        userService.getCurrentUser(),
-        userService.getUserActivities(50),
-      ]);
+      const currentUser = await userService.getCurrentUser();
 
       setUser(currentUser);
-      setActivities(userActivities);
 
       profileCache = {
         user: currentUser,
-        activities: userActivities,
         savedAt: Date.now(),
       };
     } catch (err) {
@@ -51,7 +37,6 @@ export const ProfilePage = () => {
       setError('Unable to load profile.');
     } finally {
       setLoading(false);
-      setRefreshing(false);
     }
   };
 
@@ -107,17 +92,7 @@ export const ProfilePage = () => {
 
       {user ? <ProfileEditForm initialName={user.full_name} onProfileUpdated={loadProfile} /> : null}
 
-      {loading ? (
-        <section className="dashboard-section">
-          <div className="empty-card">
-            <p>Loading recent activity...</p>
-          </div>
-        </section>
-      ) : (
-        <ActivityTable activities={activities} />
-      )}
-
-      {refreshing ? <div className="helper-text">Refreshing profile...</div> : null}
+      {loading ? <div className="helper-text">Refreshing profile...</div> : null}
     </>
   );
 };

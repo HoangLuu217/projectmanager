@@ -62,6 +62,24 @@ router.get(
 );
 
 router.get(
+  "/favorites",
+  authenticateAccessToken,
+  controller.getFavoriteProjects.bind(controller)
+);
+
+router.post(
+  "/:id/favorite",
+  authenticateAccessToken,
+  controller.addFavoriteProject.bind(controller)
+);
+
+router.delete(
+  "/:id/favorite",
+  authenticateAccessToken,
+  controller.removeFavoriteProject.bind(controller)
+);
+
+router.get(
   "/:id",
   authenticateAccessToken,
   requireProjectPermission(ProjectPermission.VIEW_PROJECT),
