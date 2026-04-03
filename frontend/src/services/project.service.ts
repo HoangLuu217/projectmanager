@@ -112,6 +112,8 @@ export type ProjectActivity = {
   action: string;
   entity_type: string;
   entity_id: string;
+  target_iid?: string | null;
+  target_title?: string | null;
   occurred_at: string;
   actor: ProjectActivityActor;
   commit?: ProjectActivityCommit;
