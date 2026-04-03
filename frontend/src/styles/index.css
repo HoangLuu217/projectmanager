@@ -352,10 +352,13 @@ body::before {
 }
 
 .brand-dot {
-  width: 36px;
-  height: 36px;
+  width: 52px;
+  height: 52px;
   border-radius: 10px;
-  background: var(--accent);
+  object-fit: cover;
+  display: block;
+  background: #fff;
+  border: 1px solid rgba(15, 23, 42, 0.1);
 }
 
 .brand-title {
@@ -483,17 +486,13 @@ body::before {
 .topbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   padding: 16px 28px;
   border-bottom: 1px solid var(--line);
   background: #ffffff;
   position: sticky;
   top: 0;
   z-index: 5;
-}
-
-.topbar-left {
-  flex: 1;
 }
 
 .topbar-title {
@@ -2830,10 +2829,6 @@ body::before {
   align-content: start;
 }
 
-.project-overview-activity-panel {
-  align-content: start;
-}
-
 .project-overview-settings-actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2882,59 +2877,6 @@ body::before {
     opacity: 1;
     transform: translateY(0);
   }
-}
-
-.project-activity-list {
-  display: grid;
-  gap: 8px;
-}
-
-.project-activity-row {
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 10px 12px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  background: rgba(248, 250, 252, 0.66);
-}
-
-.project-activity-row__main {
-  display: grid;
-  gap: 3px;
-}
-
-.project-activity-row__main strong {
-  font-size: 14px;
-  color: #0f172a;
-}
-
-.project-activity-row__main span {
-  color: #64748b;
-  font-size: 12px;
-}
-
-.project-activity-row__commit {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 2px;
-}
-
-.project-activity-row__commit span {
-  color: #334155;
-  font-size: 11px;
-  border: 1px solid rgba(15, 23, 42, 0.1);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.85);
-  padding: 2px 8px;
-}
-
-.project-activity-row__meta {
-  color: #475569;
-  font-size: 12px;
-  white-space: nowrap;
 }
 
 .project-webhook-trigger-grid {
@@ -4835,13 +4777,47 @@ textarea {
 
 /* Content Area - Ensure proper overflow handling */
 .content-area {
-  padding: 28px;
+  padding: 10px;
   display: flex;
   flex-direction: column;
   gap: 24px;
+  overflow-x: hidden;
   overflow-y: auto;
   min-height: 0;
   width: 100%;
+}
+
+.activity-source-tabs .nav-link {
+  color: #1f2937;
+  background: #d1d5db;
+  border: 1px solid #9ca3af;
+  font-weight: 600;
+}
+
+.activity-source-tabs .nav-link:hover {
+  color: #111827;
+  background: #c4cad3;
+}
+
+.activity-source-tabs .nav-link.active {
+  color: #ffffff;
+  background: #374151;
+  border-color: #374151;
+}
+
+.activity-event-tabs .nav-link {
+  color: #374151;
+  font-weight: 600;
+}
+
+.activity-event-tabs .nav-link:hover {
+  color: #1f2937;
+}
+
+.activity-event-tabs .nav-link.active {
+  color: #111827;
+  border-color: #9ca3af #9ca3af #ffffff;
+  background: #e5e7eb;
 }
 
 @media (max-width: 768px) {
@@ -5815,4 +5791,101 @@ textarea {
 
 .cursor-pointer {
   cursor: pointer;
+}
+
+.activity-feed {
+  position: relative;
+  display: grid;
+  gap: 2px;
+}
+
+.activity-feed::before {
+  content: '';
+  position: absolute;
+  left: 18px;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  background: #d9dee7;
+}
+
+.activity-entry {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+}
+
+.activity-entry__main {
+  display: flex;
+  gap: 10px;
+  min-width: 0;
+}
+
+.activity-entry__avatar {
+  border-radius: 999px;
+  border: 1px solid #d3dbe8;
+  background: #fff;
+  position: relative;
+  z-index: 1;
+}
+
+.activity-entry__avatar--fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  color: #546174;
+  background: #edf1f8;
+}
+
+.activity-entry__body {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.activity-entry__line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.activity-entry__summary {
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+
+.activity-entry__icon {
+  color: #2563eb;
+  font-size: 12px;
+  flex: 0 0 auto;
+}
+
+.activity-entry__line-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 0 1 auto;
+}
+
+.activity-entry__actor strong {
+  color: #1f2937;
+}
+
+.activity-entry__time {
+  white-space: nowrap;
+}
+
+.activity-link {
+  color: #1d4ed8;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.activity-link:hover {
+  color: #1e3a8a;
+  text-decoration: underline;
 }

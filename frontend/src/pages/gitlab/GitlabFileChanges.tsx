@@ -1,12 +1,118 @@
-import { useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { gitlabService, type GitlabChangedFile } from '../../services/gitlab.service';
+import { useGitlabContext } from './GitlabContext.ts';
 import '../../styles/gitlab/GitlabFileChanges.css';
 
 type DiffLine = {
   type: 'add' | 'remove' | 'context';
   content: string;
 };
+
+const KEYWORDS = new Set([
+  'const',
+  'let',
+  'var',
+  'return',
+  'function',
+  'if',
+  'else',
+  'for',
+  'while',
+  'switch',
+  'case',
+  'break',
+  'continue',
+  'import',
+  'from',
+  'export',
+  'default',
+  'new',
+  'class',
+  'extends',
+  'try',
+  'catch',
+  'finally',
+  'async',
+  'await',
+  'typeof',
+]);
+
+function renderHighlightedCode(content: string, lineIndex: number): ReactNode[] {
+  const firstChar = content.charAt(0);
+  const hasDiffSign = firstChar === '+' || firstChar === '-' || firstChar === ' ';
+  const sign = hasDiffSign ? firstChar : '';
+  const rawCode = hasDiffSign ? content.slice(1) : content;
+
+  const tokenRegex =
+    /("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|(<\/?[A-Za-z][\w:-]*\/?|\/?>)|([A-Za-z_][\w-]*=)|\b([A-Za-z_$][\w$]*)\b/g;
+
+  const nodes: ReactNode[] = [];
+  let cursor = 0;
+  let tokenIndex = 0;
+  let match = tokenRegex.exec(rawCode);
+
+  if (hasDiffSign) {
+    nodes.push(
+      <span key={`sign-${lineIndex}`} className="gl-code-sign" aria-hidden="true">
+        {sign}
+      </span>,
+    );
+  }
+
+  while (match) {
+    const matchStart = match.index;
+    const matchText = match[0];
+
+    if (matchStart > cursor) {
+      nodes.push(
+        <span key={`plain-${lineIndex}-${tokenIndex}`} className="gl-code-plain">
+          {rawCode.slice(cursor, matchStart)}
+        </span>,
+      );
+      tokenIndex += 1;
+    }
+
+    let className = 'gl-code-var';
+    if (match[1]) {
+      className = 'gl-code-string';
+    } else if (match[2]) {
+      className = 'gl-code-tag';
+    } else if (match[3]) {
+      className = 'gl-code-attr';
+    } else if (match[4] && KEYWORDS.has(match[4])) {
+      className = 'gl-code-keyword';
+    }
+
+    nodes.push(
+      <span key={`token-${lineIndex}-${tokenIndex}`} className={className}>
+        {matchText}
+      </span>,
+    );
+
+    tokenIndex += 1;
+    cursor = matchStart + matchText.length;
+    match = tokenRegex.exec(rawCode);
+  }
+
+  if (cursor < rawCode.length) {
+    nodes.push(
+      <span key={`tail-${lineIndex}`} className="gl-code-plain">
+        {rawCode.slice(cursor)}
+      </span>,
+    );
+  }
+
+  if (!hasDiffSign && nodes.length === 0) {
+    nodes.push(
+      <span key={`line-${lineIndex}`} className="gl-code-plain">
+        {rawCode || ' '}
+      </span>,
+    );
+  }
+
+  return nodes;
+}
 
 function mapDiffLines(diff?: string): DiffLine[] {
   if (!diff) return [];
@@ -34,9 +140,41 @@ function getFileStatusLabel(file: GitlabChangedFile): string {
   return 'modified';
 }
 
+function getFileStatusIcon(file: GitlabChangedFile): { iconClass: string; tone: string; label: string } {
+  if (file.new_file) {
+    return { iconClass: 'bi-file-earmark-plus-fill', tone: 'new', label: 'new file' };
+  }
+
+  if (file.deleted_file) {
+    return { iconClass: 'bi-file-earmark-x-fill', tone: 'deleted', label: 'deleted file' };
+  }
+
+  if (file.renamed_file) {
+    return { iconClass: 'bi-arrow-left-right', tone: 'modified', label: 'renamed file' };
+  }
+
+  return { iconClass: 'bi-pencil-square', tone: 'modified', label: 'modified file' };
+}
+
+const getTimeAgo = (dateString?: string | null) => {
+  if (!dateString) return '';
+  const date = new Date(dateString);
+  const now = new Date();
+  const seconds = Math.floor((now.getTime() - date.getTime()) / 1000);
+  if (seconds < 60) return `${Math.max(0, seconds)} seconds ago`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} minutes ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} hours ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `${days} days ago`;
+  return `${Math.floor(days / 30)} months ago`;
+};
+
 export default function GitlabFileChanges() {
   const { projectId, mrId } = useParams();
   const numericProjectId = Number(projectId);
+  const { mergeRequests } = useGitlabContext();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [files, setFiles] = useState<GitlabChangedFile[]>([]);
@@ -84,11 +222,41 @@ export default function GitlabFileChanges() {
   const safeIndex = filteredFiles.length === 0 ? -1 : Math.min(activeIndex, filteredFiles.length - 1);
   const selectedFile = safeIndex >= 0 ? filteredFiles[safeIndex] : null;
   const diffLines = mapDiffLines(selectedFile?.diff);
+  const selectedMergeRequest = useMemo(
+    () => mergeRequests.find((mr) => String(mr.gitlab_mr_iid ?? mr.id) === String(mrId)),
+    [mergeRequests, mrId],
+  );
+  const mergeRequestTitle = selectedMergeRequest?.title || `Merge request !${mrId}`;
+  const mergeRequestStatus = String(selectedMergeRequest?.status || 'OPEN').toLowerCase();
 
   return (
     <section className="gl-changes-container">
       <div className="gl-page-path">
         Project Hub / Projects / [ID: {projectId}] / Gitlab / Merge Requests / !{mrId} / Changes
+      </div>
+
+      <div className="gl-mr-detail-head">
+        <h2>{mergeRequestTitle}</h2>
+        <div className="gl-mr-detail-meta">
+          <span className={`gl-mr-state ${mergeRequestStatus}`}>{mergeRequestStatus}</span>
+          <span>!{mrId}</span>
+          <span>updated {getTimeAgo(selectedMergeRequest?.updated_at)}</span>
+        </div>
+
+        <div className="gl-mr-detail-tabs" role="tablist" aria-label="Merge request tabs">
+          <button type="button" className="gl-mr-detail-tab" disabled title="Coming soon">
+            Overview
+          </button>
+          <button type="button" className="gl-mr-detail-tab" disabled title="Coming soon">
+            Commits
+          </button>
+          <button type="button" className="gl-mr-detail-tab" disabled title="Coming soon">
+            Pipelines
+          </button>
+          <button type="button" className="gl-mr-detail-tab active" aria-current="page">
+            Changes
+          </button>
+        </div>
       </div>
 
       <div className="gl-changes-toolbar">
@@ -126,6 +294,7 @@ export default function GitlabFileChanges() {
                 {filteredFiles.map((file, index) => {
                   const filePath = file.new_path || file.old_path;
                   const isActive = index === safeIndex;
+                  const statusIcon = getFileStatusIcon(file);
                   return (
                     <button
                       type="button"
@@ -133,8 +302,14 @@ export default function GitlabFileChanges() {
                       className={`gl-file-item ${isActive ? 'active' : ''}`}
                       onClick={() => setActiveIndex(index)}
                     >
-                      <span className={`gl-file-status ${getFileStatusLabel(file)}`}>{getFileStatusLabel(file)}</span>
-                      <span className="gl-file-path" title={filePath}>{filePath}</span>
+                      <span className="gl-file-item__main">
+                        <span className="gl-file-path" title={filePath}>{filePath}</span>
+                        <i
+                          className={`bi ${statusIcon.iconClass} gl-file-status-icon ${statusIcon.tone}`}
+                          aria-label={statusIcon.label}
+                          title={statusIcon.label}
+                        />
+                      </span>
                     </button>
                   );
                 })}
@@ -162,7 +337,7 @@ export default function GitlabFileChanges() {
                   <pre className="gl-diff-code" aria-label="Diff content">
                     {diffLines.map((line, idx) => (
                       <div key={`${line.content}-${idx}`} className={`gl-diff-line ${line.type}`}>
-                        {line.content || ' '}
+                        {renderHighlightedCode(line.content || ' ', idx)}
                       </div>
                     ))}
                   </pre>
