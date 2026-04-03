@@ -299,7 +299,28 @@ export class TeamService {
       throw new Error('Only project owner or mentor can remove team members');
     }
 
-    // 4. Tìm team member active
+    // 4. Mentor bắt buộc phải là thành viên active trong chính team này.
+    // Owner có thể xóa member dù không tham gia team.
+    if (actorMembership.role === ProjectRole.MENTOR) {
+      const actorTeamMembership = await this.teamMemberRepository.findOne({
+        where: {
+          team_id: teamId,
+          user_id: actorUserId,
+          status: TeamMemberStatus.ACTIVE,
+        },
+      });
+
+      if (!actorTeamMembership) {
+        throw new Error('Only active team members can remove members from this team');
+      }
+    }
+
+    // 5. Không cho tự xóa chính mình
+    if (actorUserId === userId) {
+      throw new Error('You cannot remove yourself from team');
+    }
+
+    // 6. Tìm team member active cần bị remove
     const teamMember = await this.teamMemberRepository.findOne({
       where: {
         team_id: teamId,
@@ -310,6 +331,48 @@ export class TeamService {
 
     if (!teamMember) {
       throw new Error('Active team member not found');
+    }
+
+    // 7. Áp dụng hierarchy role khi remove
+    const targetMembership = await this.projectMemberRepository.findOne({
+      where: {
+        projectId,
+        userId,
+      },
+    });
+
+    if (!targetMembership) {
+      throw new Error('Target user is not a project member');
+    }
+
+    if (actorMembership.role === ProjectRole.MENTOR) {
+      if (targetMembership.role === ProjectRole.MENTOR || targetMembership.role === ProjectRole.OWNER) {
+        throw new Error('Mentor cannot remove mentor or owner');
+      }
+    }
+
+    if (actorMembership.role === ProjectRole.OWNER && targetMembership.role === ProjectRole.OWNER) {
+      throw new Error('Owner cannot remove owner');
+    }
+
+    // 8. Owner cannot remove the last mentor in a team
+    if (targetMembership.role === ProjectRole.MENTOR) {
+      const activeMentorCountInTeam = await this.teamMemberRepository
+        .createQueryBuilder('team_member')
+        .innerJoin(
+          ProjectMember,
+          'project_member',
+          'project_member.projectId = :projectId AND project_member.userId = team_member.user_id',
+          { projectId },
+        )
+        .where('team_member.team_id = :teamId', { teamId })
+        .andWhere('team_member.status = :activeStatus', { activeStatus: TeamMemberStatus.ACTIVE })
+        .andWhere('project_member.role = :mentorRole', { mentorRole: ProjectRole.MENTOR })
+        .getCount();
+
+      if (activeMentorCountInTeam <= 1) {
+        throw new Error('Cannot remove the last mentor from this team');
+      }
     }
 
     teamMember.status = TeamMemberStatus.REMOVED;

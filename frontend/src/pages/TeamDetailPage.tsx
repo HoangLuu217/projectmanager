@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
 import { projectService, type ProjectMember } from '../services/project.service';
 import { userService, type UserInfo } from '../services/user.service';
 import { useAuth } from '../auth/AuthContext';
@@ -16,8 +17,35 @@ import {
   disconnectTeamRealtimeSocket,
   subscribeTeamRealtime,
 } from '../services/team-realtime-socket.service';
+import '../styles/team.css';
 
 type TeamDetailTab = 'members' | 'intern-tracking';
+
+const ROLE_TONE: Record<string, 'owner' | 'mentor' | 'developer' | 'viewer' | 'default'> = {
+  owner: 'owner',
+  mentor: 'mentor',
+  developer: 'developer',
+  viewer: 'viewer',
+};
+
+const getMemberInitials = (fullName?: string, email?: string, userId?: number): string => {
+  const source = (fullName || email || `User ${userId || ''}`).trim();
+  const words = source.split(/\s+/).filter(Boolean);
+  const first = words[0]?.charAt(0) || 'U';
+  const second = words.length > 1 ? words[1].charAt(0) : words[0]?.charAt(1) || '';
+  return `${first}${second}`.toUpperCase();
+};
+
+const fadeInUp = {
+  initial: { opacity: 0, y: 14 },
+  animate: { opacity: 1, y: 0 },
+  exit: { opacity: 0, y: -10 },
+};
+
+const sectionTransition = {
+  duration: 0.24,
+  ease: 'easeOut' as const,
+};
 
 export const TeamDetailPage = () => {
   const { projectId, teamId } = useParams();
@@ -37,6 +65,9 @@ export const TeamDetailPage = () => {
   const [confirmRemoveUserId, setConfirmRemoveUserId] = useState<number | null>(null);
   const [confirmDeleteTeam, setConfirmDeleteTeam] = useState(false);
   const [deletingTeam, setDeletingTeam] = useState(false);
+  const [isRenameTeamModalOpen, setIsRenameTeamModalOpen] = useState(false);
+  const [renamingTeam, setRenamingTeam] = useState(false);
+  const [renameTeamValue, setRenameTeamValue] = useState('');
   const [addMemberNotice, setAddMemberNotice] = useState<string | null>(null);
   const [isAddMemberModalOpen, setIsAddMemberModalOpen] = useState(false);
   const [memberSearchQuery, setMemberSearchQuery] = useState('');
@@ -50,6 +81,8 @@ export const TeamDetailPage = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const loadRequestSeqRef = useRef(0);
+  const actionMenuRef = useRef<HTMLDivElement | null>(null);
+  const [isActionMenuOpen, setIsActionMenuOpen] = useState(false);
 
   const canManageTeam = useMemo(() => {
     if (!user) {
@@ -204,7 +237,9 @@ export const TeamDetailPage = () => {
       setTeam(teams.find((item) => item.id === parsedTeamId) ?? null);
       setMembers(teamMembers);
       setProjectMembers(membersOfProject);
-      await loadInternTracking(requesterCanManage);
+
+      // Load intern tracking in background so Team Detail content can appear immediately.
+      void loadInternTracking(requesterCanManage);
 
       if (requestSeq !== loadRequestSeqRef.current) {
         return;
@@ -232,31 +267,31 @@ export const TeamDetailPage = () => {
     }
 
     if (normalized.includes('only project owner or mentor')) {
-      return 'Chỉ owner hoặc mentor của project mới được thực hiện thao tác này.';
+      return 'Only the project owner or mentor can perform this action.';
     }
 
     if (normalized.includes('must be a project member')) {
-      return 'Không thể thêm người dùng vào team vì người dùng chưa là thành viên của project.';
+      return 'Cannot add user to team because the user is not a project member yet.';
     }
 
     if (normalized.includes('already an active member of another team')) {
-      return 'Người dùng đang thuộc một team khác.';
+      return 'This user is already in another team.';
     }
 
     if (normalized.includes('already an active member of this team') || normalized.includes('already a member')) {
-      return 'Người dùng đã ở trong team này.';
+      return 'This user is already in this team.';
     }
 
     if (normalized.includes('team does not belong to this project')) {
-      return 'Team không thuộc project hiện tại.';
+      return 'This team does not belong to the current project.';
     }
 
     if (normalized.includes('team not found')) {
-      return 'Không tìm thấy team.';
+      return 'Team not found.';
     }
 
     if (normalized.includes('active team member not found') || normalized.includes('team member not found')) {
-      return 'Không tìm thấy thành viên đang hoạt động trong team.';
+      return 'Active team member not found.';
     }
 
     return apiMessage;
@@ -299,14 +334,23 @@ export const TeamDetailPage = () => {
       .slice(0, 8);
   }, [memberSearchQuery, members, projectMembers]);
 
+  const confirmRemoveUserName = useMemo(() => {
+    if (confirmRemoveUserId === null) {
+      return '';
+    }
+
+    const targetMember = members.find((member) => member.user_id === confirmRemoveUserId);
+    return targetMember?.user?.full_name || targetMember?.user?.email || `User #${confirmRemoveUserId}`;
+  }, [confirmRemoveUserId, members]);
+
   const handleRemoveMember = async (userId: number) => {
     if (!canManageTeam) {
-      setAddMemberNotice('Chỉ owner hoặc mentor của project mới được xóa thành viên khỏi team.');
+      setAddMemberNotice('Only the project owner or mentor can remove members from this team.');
       return;
     }
 
     if (user?.id === userId) {
-      setAddMemberNotice('Bạn không thể tự xóa chính mình khỏi team.');
+      setAddMemberNotice('You cannot remove yourself from the team.');
       return;
     }
 
@@ -325,12 +369,12 @@ export const TeamDetailPage = () => {
 
       setRemovingUserId(confirmRemoveUserId);
       await teamService.removeTeamMember(parsedProjectId, parsedTeamId, confirmRemoveUserId);
+      setMembers((prev) => prev.filter((member) => member.user_id !== confirmRemoveUserId));
       setConfirmRemoveUserId(null);
-      setAddMemberNotice('Đã xóa thành viên khỏi team thành công.');
-      await loadData();
+      setAddMemberNotice('Team member removed successfully.');
     } catch (err) {
       console.error('Failed to remove team member:', err);
-      setAddMemberNotice(getTeamMemberErrorNotice(err, 'Không thể xóa thành viên khỏi team.'));
+      setAddMemberNotice(getTeamMemberErrorNotice(err, 'Unable to remove team member from this team.'));
     } finally {
       setRemovingUserId(null);
     }
@@ -339,7 +383,7 @@ export const TeamDetailPage = () => {
   const handleAddMember = async (targetUserId?: number) => {
     try {
       if (!canManageTeam) {
-        setAddMemberNotice('Chỉ owner hoặc mentor của project mới được thêm thành viên vào team.');
+        setAddMemberNotice('Only the project owner or mentor can add members to this team.');
         return;
       }
 
@@ -349,25 +393,31 @@ export const TeamDetailPage = () => {
 
       const parsedUserId = Number(targetUserId ?? selectedProjectMember?.userId);
       if (Number.isNaN(parsedUserId) || parsedUserId <= 0) {
-        setAddMemberNotice('Vui lòng chọn người dùng hợp lệ để thêm vào team.');
+        setAddMemberNotice('Please select a valid user to add to the team.');
         return;
       }
 
       if (members.some((member) => member.user_id === parsedUserId)) {
-        setAddMemberNotice('Người dùng đã ở trong team này.');
+        setAddMemberNotice('This user is already in this team.');
         return;
       }
 
       setAddingMember(true);
-      await teamService.addTeamMember(parsedProjectId, parsedTeamId, parsedUserId);
+      const createdMember = await teamService.addTeamMember(parsedProjectId, parsedTeamId, parsedUserId);
+      setMembers((prev) => {
+        if (prev.some((member) => member.user_id === createdMember.user_id)) {
+          return prev;
+        }
+
+        return [...prev, createdMember];
+      });
       setMemberSearchQuery('');
       setSelectedProjectMember(null);
       setIsAddMemberModalOpen(false);
-      setAddMemberNotice('Thêm người dùng vào team thành công.');
-      await loadData();
+      setAddMemberNotice('User added to team successfully.');
     } catch (err) {
       console.error('Failed to add team member:', err);
-      setAddMemberNotice(getTeamMemberErrorNotice(err, 'Không thể thêm người dùng vào team.'));
+      setAddMemberNotice(getTeamMemberErrorNotice(err, 'Unable to add user to this team.'));
     } finally {
       setAddingMember(false);
     }
@@ -378,19 +428,19 @@ export const TeamDetailPage = () => {
     const normalized = apiMessage.toLowerCase();
 
     if (!apiMessage) {
-      return 'Không thể xóa team. Vui lòng thử lại.';
+      return 'Unable to delete team. Please try again.';
     }
 
     if (normalized.includes('only project owner')) {
-      return 'Chỉ owner của project mới được xóa team.';
+      return 'Only the project owner can delete this team.';
     }
 
     if (normalized.includes('team not found')) {
-      return 'Không tìm thấy team cần xóa.';
+      return 'Team to delete was not found.';
     }
 
     if (normalized.includes('team does not belong to this project')) {
-      return 'Team không thuộc project hiện tại.';
+      return 'This team does not belong to the current project.';
     }
 
     return apiMessage;
@@ -399,7 +449,7 @@ export const TeamDetailPage = () => {
   const handleDeleteTeam = async () => {
     try {
       if (!canManageTeam) {
-        setAddMemberNotice('Chỉ owner hoặc mentor của project mới được xóa team.');
+        setAddMemberNotice('Only the project owner or mentor can delete this team.');
         return;
       }
 
@@ -417,6 +467,36 @@ export const TeamDetailPage = () => {
       setAddMemberNotice(getDeleteTeamErrorNotice(err));
     } finally {
       setDeletingTeam(false);
+    }
+  };
+
+  const handleUpdateTeamName = async () => {
+    try {
+      if (!canManageTeam) {
+        setAddMemberNotice('Only the project owner or mentor can update team name.');
+        return;
+      }
+
+      if (Number.isNaN(parsedProjectId) || Number.isNaN(parsedTeamId)) {
+        return;
+      }
+
+      const nextName = renameTeamValue.trim();
+      if (!nextName) {
+        setAddMemberNotice('Team name is required.');
+        return;
+      }
+
+      setRenamingTeam(true);
+      const updatedTeam = await teamService.updateTeam(parsedProjectId, parsedTeamId, nextName);
+      setTeam((prev) => (prev ? { ...prev, name: updatedTeam.name, updated_at: updatedTeam.updated_at } : updatedTeam));
+      setIsRenameTeamModalOpen(false);
+      setAddMemberNotice('Team name updated successfully.');
+    } catch (err: any) {
+      const message = String(err?.response?.data?.error || err?.message || '').trim();
+      setAddMemberNotice(message || 'Unable to update team name.');
+    } finally {
+      setRenamingTeam(false);
     }
   };
 
@@ -495,26 +575,26 @@ export const TeamDetailPage = () => {
   const handleSendInternWarning = async (row: (typeof redAlertRows)[number]) => {
     try {
       if (!canManageTeam) {
-        setAddMemberNotice('Chỉ owner hoặc mentor của project mới được gửi cảnh báo.');
+        setAddMemberNotice('Only the project owner or mentor can send warnings.');
         return;
       }
 
       setWarningUserId(row.user_id);
       const internName = row.intern.full_name || row.intern.email || `User #${row.user_id}`;
-      const warningContent = `Bạn đang ở mức cảnh báo đỏ trong team ${team?.name ?? parsedTeamId}.\nCác vấn đề cần chú ý: ${row.criticalAlerts.join(', ')}.`;
+      const warningContent = `You are currently at red alert level in team ${team?.name ?? parsedTeamId}.\nPlease pay attention to: ${row.criticalAlerts.join(', ')}.`;
 
       await notificationService.create({
         user_id: row.user_id,
         type: 'SPRINT_DEADLINE',
-        title: 'Canh bao hieu suat team',
+        title: 'Team performance warning',
         content: warningContent,
         ref_id: String(parsedTeamId),
       });
 
-      setAddMemberNotice(`Đã gửi cảnh báo tới ${internName}.`);
+      setAddMemberNotice(`Warning sent to ${internName}.`);
     } catch (err) {
       console.error('Failed to send intern warning:', err);
-      setAddMemberNotice('Không thể gửi cảnh báo. Vui lòng thử lại.');
+      setAddMemberNotice('Unable to send warning. Please try again.');
     } finally {
       setWarningUserId(null);
     }
@@ -526,11 +606,47 @@ export const TeamDetailPage = () => {
     }
   }, [activeTab, canManageTeam]);
 
+  useEffect(() => {
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (!actionMenuRef.current) {
+        return;
+      }
+
+      if (!actionMenuRef.current.contains(event.target as Node)) {
+        setIsActionMenuOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, []);
+
   if (loading) {
     return (
-      <div className="page-shell">
-        <p>Loading team details...</p>
-      </div>
+      <section className="dashboard-section team-detail-layout">
+        <div className="panel-card team-detail-top team-detail-skeleton">
+          <div className="team-skeleton-line team-skeleton-line--title" />
+          <div className="team-skeleton-line team-skeleton-line--meta" />
+          <div className="team-detail-skeleton__actions">
+            <div className="team-skeleton-line team-skeleton-line--buttons" />
+            <div className="team-skeleton-line team-skeleton-line--buttons" />
+          </div>
+          <div className="team-detail-skeleton__tabs">
+            <div className="team-skeleton-line team-skeleton-line--buttons" />
+            <div className="team-skeleton-line team-skeleton-line--buttons" />
+          </div>
+        </div>
+
+        <div className="panel-card team-members-panel team-detail-skeleton">
+          <div className="team-skeleton-line team-skeleton-line--buttons" />
+          <div className="team-members-table-wrap">
+            <div className="team-table-skeleton-row" />
+            <div className="team-table-skeleton-row" />
+            <div className="team-table-skeleton-row" />
+            <div className="team-table-skeleton-row" />
+          </div>
+        </div>
+      </section>
     );
   }
 
@@ -548,54 +664,108 @@ export const TeamDetailPage = () => {
   return (
     <>
       <section className="dashboard-section team-detail-layout">
-        <div className="panel-card team-detail-top">
+        <p className="team-detail-breadcrumb">
+          Project Hub / Projects / Teams / <strong>Team</strong>
+        </p>
+
+        <motion.div
+          className="panel-card team-detail-top"
+          initial={fadeInUp.initial}
+          animate={fadeInUp.animate}
+          transition={sectionTransition}
+        >
           <div className="section-header">
             <h2>{team?.name ?? `Team #${parsedTeamId}`}</h2>
-            <p>
-              Project #{parsedProjectId} · Team #{parsedTeamId}
-            </p>
           </div>
 
           <div className="project-actions team-detail-actions">
             <Link className="btn btn-secondary" to={`/projects/${parsedProjectId}/teams`}>
               Back to Team List
             </Link>
-            {canManageTeam && (
+
+            <div className="team-hamburger" ref={actionMenuRef}>
               <button
                 type="button"
-                className="btn btn-secondary"
-                onClick={() => setConfirmDeleteTeam(true)}
-                disabled={deletingTeam}
+                className="btn btn-secondary team-hamburger__trigger"
+                aria-haspopup="menu"
+                aria-expanded={isActionMenuOpen}
+                aria-label="Open team options"
+                title="Team options"
+                onClick={() => setIsActionMenuOpen((prev) => !prev)}
               >
-                {deletingTeam ? 'Deleting...' : 'Delete Team'}
+                <i className="bi bi-list" aria-hidden="true" />
               </button>
-            )}
-          </div>
 
-          <div className="team-tabs">
-            <button
-              type="button"
-              className={`team-tab ${activeTab === 'members' ? 'active' : ''}`}
-              onClick={() => setActiveTab('members')}
+              {isActionMenuOpen ? (
+                <div className="team-hamburger__menu" role="menu" aria-label="Team actions">
+                  <button
+                    type="button"
+                    className={`team-hamburger__item ${activeTab === 'members' ? 'active' : ''}`}
+                    onClick={() => {
+                      setActiveTab('members');
+                      setIsActionMenuOpen(false);
+                    }}
+                  >
+                    Members
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`team-hamburger__item ${activeTab === 'intern-tracking' ? 'active' : ''}`}
+                    onClick={() => {
+                      setActiveTab('intern-tracking');
+                      setIsActionMenuOpen(false);
+                    }}
+                    disabled={!canManageTeam}
+                    title={!canManageTeam ? 'Only owner/mentor can view intern tracking.' : undefined}
+                  >
+                    Intern Tracking
+                  </button>
+
+                  <button
+                    type="button"
+                    className="team-hamburger__item"
+                    onClick={() => {
+                      setRenameTeamValue(team?.name || '');
+                      setIsRenameTeamModalOpen(true);
+                      setIsActionMenuOpen(false);
+                    }}
+                    disabled={!canManageTeam}
+                    title={!canManageTeam ? 'Only owner/mentor can update team name.' : undefined}
+                  >
+                    Update Team Name
+                  </button>
+
+                  <button
+                    type="button"
+                    className="team-hamburger__item team-hamburger__item--danger"
+                    onClick={() => {
+                      setConfirmDeleteTeam(true);
+                      setIsActionMenuOpen(false);
+                    }}
+                    disabled={!canManageTeam || deletingTeam}
+                    title={!canManageTeam ? 'Only owner/mentor can delete team.' : undefined}
+                  >
+                    {deletingTeam ? 'Deleting...' : 'Delete Team'}
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </motion.div>
+
+        <AnimatePresence mode="wait">
+          {activeTab === 'members' && (
+            <motion.div
+              key="members-tab"
+              className="panel-card team-members-panel"
+              initial={fadeInUp.initial}
+              animate={fadeInUp.animate}
+              exit={fadeInUp.exit}
+              transition={sectionTransition}
             >
-              Members
-            </button>
-            {canManageTeam && (
-              <button
-                type="button"
-                className={`team-tab ${activeTab === 'intern-tracking' ? 'active' : ''}`}
-                onClick={() => setActiveTab('intern-tracking')}
-              >
-                Intern Tracking
-              </button>
-            )}
-          </div>
-        </div>
-
-        {activeTab === 'members' && (
-          <div className="panel-card">
             {canManageTeam ? (
-              <div className="project-actions" style={{ marginBottom: '12px' }}>
+              <div className="project-actions team-members-actions">
                 <button
                   type="button"
                   className="btn btn-primary"
@@ -613,59 +783,77 @@ export const TeamDetailPage = () => {
             {members.length === 0 ? (
               <p className="muted">No members found in this team.</p>
             ) : (
-              <table className="simple-table">
-                <thead>
-                  <tr>
-                    <th>User ID</th>
-                    <th>Name</th>
-                    <th>Status</th>
-                    <th>Joined At</th>
-                    {canManageTeam ? <th>Action</th> : null}
-                  </tr>
-                </thead>
-                <tbody>
-                  {members.map((member) => (
-                    <tr key={member.id}>
-                      <td>{member.user_id}</td>
-                      <td>
-                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                          <span>{member.user?.full_name || member.user?.email || `User #${member.user_id}`}</span>
-                          {memberRoleByUserId.get(member.user_id) ? (
-                            <span className="role-pill">{memberRoleByUserId.get(member.user_id)}</span>
-                          ) : null}
-                        </div>
-                      </td>
-                      <td>{member.status}</td>
-                      <td>{new Date(member.joined_at).toLocaleString()}</td>
-                      {canManageTeam ? (
-                        <td>
-                          <button
-                            type="button"
-                            className="btn btn-secondary"
-                            onClick={() => void handleRemoveMember(member.user_id)}
-                            disabled={
-                              removingUserId === member.user_id ||
-                              user?.id === member.user_id
-                            }
-                          >
-                            {user?.id === member.user_id
-                              ? 'Current User'
-                              : removingUserId === member.user_id
-                                ? 'Removing...'
-                                : 'Remove'}
-                          </button>
-                        </td>
-                      ) : null}
+              <div className="team-members-table-wrap">
+                <table className="simple-table team-members-table">
+                  <thead>
+                    <tr>
+                      <th>User ID</th>
+                      <th>Name</th>
+                      <th>Status</th>
+                      <th>Joined At</th>
+                      {canManageTeam ? <th>Action</th> : null}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {members.map((member) => {
+                      const roleKey = String(memberRoleByUserId.get(member.user_id) || '').toLowerCase();
+                      const roleTone = ROLE_TONE[roleKey] || 'default';
+                      const roleLabel = roleKey || 'member';
+                      const isCurrentUser = user?.id === member.user_id;
+                      return (
+                        <tr key={member.id}>
+                          <td>{member.user_id}</td>
+                          <td>
+                            <div className="team-member-name-cell">
+                              <span className="team-member-avatar" aria-hidden="true">
+                                {getMemberInitials(member.user?.full_name, member.user?.email, member.user_id)}
+                              </span>
+                              <span className="team-member-name">{member.user?.full_name || member.user?.email || `User #${member.user_id}`}</span>
+                              <span className={`role-pill role-pill--${roleTone}`}>{roleLabel}</span>
+                            </div>
+                          </td>
+                          <td>
+                            <span className="team-member-status">
+                              <span className="team-member-status-dot" aria-hidden="true" />
+                              Active
+                            </span>
+                          </td>
+                          <td className="team-joined-at">{new Date(member.joined_at).toLocaleString()}</td>
+                          {canManageTeam ? (
+                            <td>
+                              {isCurrentUser ? (
+                                <span className="team-current-user-badge">Current User</span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="team-remove-btn"
+                                  onClick={() => void handleRemoveMember(member.user_id)}
+                                  disabled={removingUserId === member.user_id}
+                                >
+                                  {removingUserId === member.user_id ? 'Removing...' : 'Remove'}
+                                </button>
+                              )}
+                            </td>
+                          ) : null}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             )}
-          </div>
-        )}
+            </motion.div>
+          )}
 
-        {activeTab === 'intern-tracking' && (
-          <div className="team-detail-stack">
+          {activeTab === 'intern-tracking' && (
+            <motion.div
+              key="intern-tracking-tab"
+              className="team-detail-stack"
+              initial={fadeInUp.initial}
+              animate={fadeInUp.animate}
+              exit={fadeInUp.exit}
+              transition={sectionTransition}
+            >
             {internError && (
               <div className="panel-card">
                 <p className="muted">{internError}</p>
@@ -682,17 +870,46 @@ export const TeamDetailPage = () => {
               </div>
             )}
 
-            {!internPerformance && !internError && (
+            {!internPerformance && !internError && !internLoading && (
               <div className="panel-card">
-                <p className="muted">{internLoading ? 'Loading intern tracking...' : 'No intern data.'}</p>
+                <p className="muted">No intern data.</p>
               </div>
+            )}
+
+            {internLoading && !internPerformance && !internError && (
+              <>
+                <div className="panel-card team-tracking-filter-card team-detail-skeleton">
+                  <div className="team-skeleton-line team-skeleton-line--title" />
+                  <div className="team-tracking-filters">
+                    <div className="team-skeleton-line team-skeleton-line--buttons" />
+                    <div className="team-skeleton-line team-skeleton-line--buttons" />
+                    <div className="team-skeleton-line team-skeleton-line--buttons" />
+                    <div className="team-skeleton-line team-skeleton-line--buttons" />
+                  </div>
+                </div>
+
+                <div className="stats-grid intern-kpi-grid">
+                  {[...Array(9)].map((_, index) => (
+                    <motion.div
+                      key={`intern-kpi-skeleton-${index}`}
+                      className="stat-card intern-kpi-card team-detail-skeleton"
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.2, delay: index * 0.03 }}
+                    >
+                      <div className="team-skeleton-line team-skeleton-line--meta" />
+                      <div className="team-skeleton-line team-skeleton-line--title" />
+                    </motion.div>
+                  ))}
+                </div>
+              </>
             )}
 
             {internPerformance && (
               <>
-                <div className="panel-card">
+                <div className="panel-card team-tracking-filter-card">
                   <h3 className="panel-title">Tracking Filters</h3>
-                  <div className="project-actions" style={{ alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <div className="team-tracking-filters">
                     <input
                       type="date"
                       className="role-select"
@@ -729,47 +946,43 @@ export const TeamDetailPage = () => {
                   )}
                 </div>
 
-                <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
-                  <div className="stat-card">
+                <div className="stats-grid intern-kpi-grid">
+                  <motion.div className="stat-card intern-kpi-card" whileHover={{ y: -4 }} transition={{ duration: 0.18 }}>
                     <span className="muted">Active Interns</span>
                     <strong>{internPerformance.summary.active_interns}</strong>
-                  </div>
-                  <div className="stat-card">
+                  </motion.div>
+                  <motion.div className="stat-card intern-kpi-card" whileHover={{ y: -4 }} transition={{ duration: 0.18 }}>
                     <span className="muted">Assigned Tasks</span>
                     <strong>{internPerformance.summary.assigned_task_count}</strong>
-                  </div>
-                  <div className="stat-card">
+                  </motion.div>
+                  <motion.div className="stat-card intern-kpi-card" whileHover={{ y: -4 }} transition={{ duration: 0.18 }}>
                     <span className="muted">Done Tasks</span>
                     <strong>{internPerformance.summary.done_task_count}</strong>
-                  </div>
-                  <div className="stat-card">
+                  </motion.div>
+                  <motion.div className="stat-card intern-kpi-card" whileHover={{ y: -4 }} transition={{ duration: 0.18 }}>
                     <span className="muted">In Progress</span>
                     <strong>{internPerformance.summary.in_progress_task_count}</strong>
-                  </div>
-                  <div className="stat-card">
+                  </motion.div>
+                  <motion.div className="stat-card intern-kpi-card" whileHover={{ y: -4 }} transition={{ duration: 0.18 }}>
                     <span className="muted">Overdue</span>
                     <strong>{internPerformance.summary.delayed_task_count}</strong>
-                  </div>
-                  <div className="stat-card">
-                    <span className="muted">On-time %</span>
-                    <strong>{internPerformance.summary.on_time_completion_rate_percent}%</strong>
-                  </div>
-                  <div className="stat-card">
+                  </motion.div>
+                  <motion.div className="stat-card intern-kpi-card" whileHover={{ y: -4 }} transition={{ duration: 0.18 }}>
                     <span className="muted">Updates</span>
                     <strong>{internPerformance.summary.update_count}</strong>
-                  </div>
-                  <div className="stat-card">
+                  </motion.div>
+                  <motion.div className="stat-card intern-kpi-card" whileHover={{ y: -4 }} transition={{ duration: 0.18 }}>
                     <span className="muted">Status Changes</span>
                     <strong>{internPerformance.summary.status_change_count}</strong>
-                  </div>
-                  <div className="stat-card">
+                  </motion.div>
+                  <motion.div className="stat-card intern-kpi-card" whileHover={{ y: -4 }} transition={{ duration: 0.18 }}>
                     <span className="muted">Done Transitions</span>
                     <strong>{internPerformance.summary.done_transition_count}</strong>
-                  </div>
-                  <div className="stat-card">
+                  </motion.div>
+                  <motion.div className="stat-card intern-kpi-card" whileHover={{ y: -4 }} transition={{ duration: 0.18 }}>
                     <span className="muted">Avg Completion (h)</span>
                     <strong>{internPerformance.summary.avg_completion_time_hours}</strong>
-                  </div>
+                  </motion.div>
                 </div>
 
                 <div className="panel-card">
@@ -819,7 +1032,7 @@ export const TeamDetailPage = () => {
                               <span
                                 className={`movement-action ${movement.action === 'JOIN' ? 'join' : 'leave'}`}
                               >
-                                {movement.action === 'JOIN' ? 'Vào team' : 'Rời team'}
+                                {movement.action === 'JOIN' ? 'Joined team' : 'Left team'}
                               </span>
                             </td>
                             <td>{new Date(movement.occurred_at).toLocaleString()}</td>
@@ -962,7 +1175,7 @@ export const TeamDetailPage = () => {
                 <div className="panel-card">
                   <h3 className="panel-title">Red Alert List</h3>
                   {redAlertRows.length === 0 ? (
-                    <p className="muted">Không có intern nào ở mức cảnh báo đỏ.</p>
+                    <p className="muted">No intern is currently at red alert level.</p>
                   ) : (
                     <table className="simple-table">
                       <thead>
@@ -1003,8 +1216,9 @@ export const TeamDetailPage = () => {
                 </div>
               </>
             )}
-          </div>
-        )}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </section>
 
       {isAddMemberModalOpen && (
@@ -1104,7 +1318,7 @@ export const TeamDetailPage = () => {
               <h3>Confirm Remove Member</h3>
             </div>
             <p className="notification-modal__content">
-              Remove user #{confirmRemoveUserId} from this team?
+              Remove {confirmRemoveUserName} from this team?
             </p>
             <div className="notification-modal__actions">
               <button
@@ -1132,7 +1346,7 @@ export const TeamDetailPage = () => {
         <div className="modal-overlay" onClick={() => setAddMemberNotice(null)}>
           <div className="notification-modal" onClick={(event) => event.stopPropagation()}>
             <div className="notification-modal__header">
-              <h3>Thông báo</h3>
+              <h3>Notification</h3>
             </div>
             <p className="notification-modal__content">{addMemberNotice}</p>
             <div className="notification-modal__actions">
@@ -1152,10 +1366,10 @@ export const TeamDetailPage = () => {
         <div className="modal-overlay" onClick={() => !deletingTeam && setConfirmDeleteTeam(false)}>
           <div className="notification-modal" onClick={(event) => event.stopPropagation()}>
             <div className="notification-modal__header">
-              <h3>Xác nhận xóa team</h3>
+              <h3>Confirm Team Deletion</h3>
             </div>
             <p className="notification-modal__content">
-              Bạn có chắc muốn xóa team này không? Hành động này không thể hoàn tác.
+              Are you sure you want to delete this team? This action cannot be undone.
             </p>
             <div className="notification-modal__actions">
               <button
@@ -1164,7 +1378,7 @@ export const TeamDetailPage = () => {
                 onClick={() => setConfirmDeleteTeam(false)}
                 disabled={deletingTeam}
               >
-                Hủy
+                Cancel
               </button>
               <button
                 type="button"
@@ -1172,7 +1386,47 @@ export const TeamDetailPage = () => {
                 onClick={() => void handleDeleteTeam()}
                 disabled={deletingTeam}
               >
-                {deletingTeam ? 'Đang xóa...' : 'Xóa team'}
+                {deletingTeam ? 'Deleting...' : 'Delete Team'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {isRenameTeamModalOpen && (
+        <div className="modal-overlay" onClick={() => !renamingTeam && setIsRenameTeamModalOpen(false)}>
+          <div className="notification-modal" onClick={(event) => event.stopPropagation()}>
+            <div className="notification-modal__header">
+              <h3>Update Team Name</h3>
+            </div>
+            <div className="notification-modal__content">
+              <input
+                type="text"
+                className="role-select"
+                placeholder="Team name"
+                value={renameTeamValue}
+                onChange={(event) => setRenameTeamValue(event.target.value)}
+                maxLength={255}
+                autoFocus
+                disabled={renamingTeam}
+              />
+            </div>
+            <div className="notification-modal__actions">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setIsRenameTeamModalOpen(false)}
+                disabled={renamingTeam}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => void handleUpdateTeamName()}
+                disabled={renamingTeam}
+              >
+                {renamingTeam ? 'Updating...' : 'Save'}
               </button>
             </div>
           </div>

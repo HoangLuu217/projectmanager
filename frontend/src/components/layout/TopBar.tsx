@@ -311,7 +311,7 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
             setIsNotificationOpen(false);
           }}
         >
-          {liveAvatarUrl ? <img src={liveAvatarUrl} alt={user?.full_name} /> : <span>{initials}</span>}
+          {liveAvatarUrl ? <img src={liveAvatarUrl} alt={user?.full_name ?? 'User avatar'} /> : <span>{initials}</span>}
         </button>
         {isAvatarMenuOpen && (
           <div className="dropdown-menu">
@@ -325,13 +325,13 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
         <div className="modal-overlay" onClick={() => setDetailModalItem(null)}>
           <div className="notification-modal" onClick={(event) => event.stopPropagation()}>
             <div className="notification-modal__header">
-              <h3>{detailModalItem.title}</h3>
+              <h3>{detailModalItem?.title}</h3>
               <button type="button" className="icon-button" onClick={() => setDetailModalItem(null)} aria-label="Close modal">
                 <i className="bi bi-x-lg" aria-hidden="true" />
               </button>
             </div>
-            <p className="notification-modal__meta">{new Date(detailModalItem.created_at).toLocaleString()}</p>
-            <p className="notification-modal__content">{detailModalItem.content}</p>
+            <p className="notification-modal__meta">{new Date(detailModalItem?.created_at || Date.now()).toLocaleString()}</p>
+            <p className="notification-modal__content">{detailModalItem?.content}</p>
           </div>
         </div>
       )}
