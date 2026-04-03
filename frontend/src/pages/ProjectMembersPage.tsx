@@ -647,7 +647,7 @@ export const ProjectMembersPage = () => {
               <p className="project-detail-hero__eyebrow">Project management</p>
               <h1>Members</h1>
             </div>
-            <div className="project-detail-hero__actions">
+            <div className="project-detail-hero__actions" style={{ marginLeft: 'auto' }}>
               {canManageMembers ? (
                 <button
                   type="button"
