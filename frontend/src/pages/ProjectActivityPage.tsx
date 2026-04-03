@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuth } from '../auth/AuthContext';
 import { projectService, type Project, type ProjectActivity } from '../services/project.service';
+import { formatVietnamDateTime } from '../utils/datetime';
 import { gitlabService } from '../services/gitlab.service';
 import {
   connectTeamRealtimeSocket,
@@ -503,8 +504,10 @@ export const ProjectActivityPage = () => {
                     </div>
                   </div>
                 </div>
-
-                <time className="small text-muted activity-entry__time">{formatTimeAgo(activity.occurred_at)}</time>
+                <div className="project-activity-row__meta d-flex flex-column align-items-end gap-1">
+                  <span>{formatVietnamDateTime(activity.occurred_at)}</span>
+                  <time className="small text-muted activity-entry__time">{formatTimeAgo(activity.occurred_at)}</time>
+                </div>
               </article>
             ))}
           </div>

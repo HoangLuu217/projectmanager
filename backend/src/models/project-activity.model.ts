@@ -44,7 +44,7 @@ export class ProjectActivity {
   @Column({ type: "bigint", nullable: true })
   gitlab_author_id: string | null;
 
-  @Column({ type: "timestamp", nullable: true })
+  @Column({ type: "timestamptz", nullable: true })
   gitlab_created_at: Date | null;
 
   // Store full GitLab event payload
@@ -63,7 +63,7 @@ export class ProjectActivity {
   @Column({ type: 'text', nullable: true })
   description: string | null;
 
-  @CreateDateColumn({ type: 'timestamp', name: 'created_at' })
+  @CreateDateColumn({ type: 'timestamptz', name: 'created_at' })
   created_at: Date;
 
   @ManyToOne(() => Project)

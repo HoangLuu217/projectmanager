@@ -8,11 +8,15 @@ export type GitlabOutletContext = {
   pipelines: GitlabPipeline[];
   vulnerabilities: Vulnerability[];
   projectMembers: ProjectMember[];
+  lastSyncedAt: string | null;
+  isDataStale: boolean;
   canUpdateVulnerability: boolean;
   canManageVulnerabilityPlanning: boolean;
   canSync: boolean;
   syncing: boolean;
   configMissing: boolean;
+  handleRefreshGitlabData: () => Promise<void>;
+  handleSyncAll: () => Promise<void>;
   handleUpdateVulnerabilityStatus: (id: number, status: VulnerabilityStatus) => Promise<void>;
   handleUpdateVulnerability: (id: number, payload: {
     status?: VulnerabilityStatus;
