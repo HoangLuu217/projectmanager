@@ -43,6 +43,7 @@ export default function GitlabSecurity() {
     canSync,
     syncing,
     canUpdateVulnerability,
+    canManageVulnerabilityPlanning,
     handleUpdateVulnerability,
     handleSyncVulnerabilities,
   } = useGitlabContext();
@@ -115,9 +116,36 @@ export default function GitlabSecurity() {
   const persistEvidence = async (vulnId: number, type: 'fix' | 'verify') => {
     const draft = evidenceDrafts[vulnId]?.[type];
     if (draft === undefined) return;
-    await handleUpdateVulnerability(vulnId, {
+    const saved = await handleUpdateVulnerability(vulnId, {
       [type === 'fix' ? 'fix_evidence_url' : 'verify_evidence_url']: draft.trim() || null,
     });
+
+    if (!saved) {
+      const serverValue = vulnerabilities.find((v) => v.id === vulnId)?.[type === 'fix' ? 'fix_evidence_url' : 'verify_evidence_url'];
+      setEvidenceDraftValue(vulnId, type, serverValue ?? '');
+    }
+  };
+
+  // Helper: Khi ở FIXED/VERIFIED, thêm evidence URLs vào payload
+  const addEvidenceIfFixed = (vulnId: number, payload: any) => {
+    const vuln = vulnerabilities.find((v) => v.id === vulnId);
+    if (!vuln) return payload;
+
+    const isFixed = vuln.status === 'FIXED' || vuln.status === 'VERIFIED';
+    if (!isFixed) return payload;
+
+    const fixEvidenceUrl = getEvidenceDraftValue(vulnId, 'fix', vuln.fix_evidence_url).trim();
+    const verifyEvidenceUrl = getEvidenceDraftValue(vulnId, 'verify', vuln.verify_evidence_url).trim();
+
+    return {
+      ...payload,
+      fix_evidence_url: Object.prototype.hasOwnProperty.call(payload, 'fix_evidence_url')
+        ? payload.fix_evidence_url
+        : fixEvidenceUrl || null,
+      verify_evidence_url: Object.prototype.hasOwnProperty.call(payload, 'verify_evidence_url')
+        ? payload.verify_evidence_url
+        : verifyEvidenceUrl || null,
+    };
   };
 
   if (configMissing) return null;
@@ -131,8 +159,6 @@ export default function GitlabSecurity() {
 
   return (
     <div className="gl-sec-container">
-      <div className="gl-page-path">Project Hub / Projects / [ID: {projectId}] / Gitlab / Security</div>
-
       <div className="gl-sec-header">
         <h3><i className="bi bi-shield-check"></i> Vulnerability Report</h3>
         <div className="gl-pipeline-actions">
@@ -223,17 +249,23 @@ export default function GitlabSecurity() {
                       status: nextStatus,
                     };
 
-                    if (nextStatus === 'FIXED') {
+                    // Nếu hiện tại hoặc tiếp theo là FIXED/VERIFIED, phải gửi evidence URLs
+                    const isCurFixed = item.status === 'FIXED' || item.status === 'VERIFIED';
+                    const isNextFixed = nextStatus === 'FIXED' || nextStatus === 'VERIFIED';
+                    const isNextVerified = nextStatus === 'VERIFIED';
+
+                    if (isCurFixed || isNextFixed) {
                       payload.fix_evidence_url = fixEvidenceUrl || null;
                     }
 
-                    if (nextStatus === 'VERIFIED') {
+                    if (isCurFixed || isNextVerified) {
                       payload.verify_evidence_url = verifyEvidenceUrl || null;
                     }
 
                     void handleUpdateVulnerability(item.id, payload);
                   }}
-                  disabled={!canUpdateVulnerability}
+                  disabled={!canUpdateVulnerability || !item.assigned_to}
+                  title={!item.assigned_to ? 'Owner can set assignee before changing status' : undefined}
                 >
                   <option value="OPEN">Open</option>
                   <option value="ACKNOWLEDGED">Acknowledged</option>
@@ -247,11 +279,24 @@ export default function GitlabSecurity() {
                   value={item.assigned_to ?? ''}
                   onChange={(e) => {
                     const value = e.target.value;
-                    void handleUpdateVulnerability(item.id, {
-                      assigned_to: value ? Number(value) : null,
-                    });
+                    void handleUpdateVulnerability(
+                      item.id,
+                      addEvidenceIfFixed(item.id, {
+                        assigned_to: value ? Number(value) : null,
+                      }),
+                    );
                   }}
-                  disabled={!canUpdateVulnerability}
+                  disabled={
+                    !canManageVulnerabilityPlanning ||
+                    item.status === 'IN_PROGRESS' ||
+                    item.status === 'FIXED' ||
+                    item.status === 'VERIFIED'
+                  }
+                  title={
+                    item.status === 'IN_PROGRESS' || item.status === 'FIXED' || item.status === 'VERIFIED'
+                      ? 'Assignee is locked after IN_PROGRESS'
+                      : undefined
+                  }
                 >
                   <option value="">Unassigned</option>
                   {projectMembers.map((member) => (
@@ -266,11 +311,14 @@ export default function GitlabSecurity() {
                   className="gl-sec-select gl-due-date-input"
                   value={formatDueDateInput(item.due_date)}
                   onChange={(e) => {
-                    void handleUpdateVulnerability(item.id, {
-                      due_date: e.target.value || null,
-                    });
+                    void handleUpdateVulnerability(
+                      item.id,
+                      addEvidenceIfFixed(item.id, {
+                        due_date: e.target.value || null,
+                      }),
+                    );
                   }}
-                  disabled={!canUpdateVulnerability}
+                  disabled={!canManageVulnerabilityPlanning}
                 />
 
                 <input

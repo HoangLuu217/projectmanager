@@ -174,7 +174,7 @@ export const Sidebar = () => {
                   to={`/projects/${projectId}?settings=token#project-settings`}
                   className="sidebar-sub-link"
                   role="menuitem"
-                  onClick={() => setSettingsPinned(false)}
+                  onClick={() => setSettingsPinned(true)}
                 >
                   Project Access Token
                 </Link>
@@ -182,7 +182,7 @@ export const Sidebar = () => {
                   to={`/projects/${projectId}?settings=repository#project-settings`}
                   className="sidebar-sub-link"
                   role="menuitem"
-                  onClick={() => setSettingsPinned(false)}
+                  onClick={() => setSettingsPinned(true)}
                 >
                   Repository
                 </Link>
@@ -190,7 +190,7 @@ export const Sidebar = () => {
                   to={`/projects/${projectId}?settings=edit#project-settings`}
                   className="sidebar-sub-link"
                   role="menuitem"
-                  onClick={() => setSettingsPinned(false)}
+                  onClick={() => setSettingsPinned(true)}
                 >
                   Edit project
                 </Link>
@@ -198,7 +198,7 @@ export const Sidebar = () => {
                   to={`/projects/${projectId}/webhook`}
                   className={({ isActive }) => `sidebar-sub-link${isActive ? ' active' : ''}`}
                   role="menuitem"
-                  onClick={() => setSettingsPinned(false)}
+                  onClick={() => setSettingsPinned(true)}
                 >
                   Webhook
                 </NavLink>
@@ -206,7 +206,7 @@ export const Sidebar = () => {
                   to={`/projects/${projectId}?settings=delete#project-settings`}
                   className="sidebar-sub-link danger"
                   role="menuitem"
-                  onClick={() => setSettingsPinned(false)}
+                  onClick={() => setSettingsPinned(true)}
                 >
                   Delete project
                 </Link>

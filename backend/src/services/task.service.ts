@@ -5,6 +5,8 @@ import { TaskHistoryService } from "./taskHistory.service";
 import { TaskHistoryField } from "../models/task-history.model";
 import { ProjectMember } from "../models/project-member.model";
 import { ProjectMemberPermission, ProjectPermission } from "../models/project-member-permission.model";
+import { TeamMember, TeamMemberStatus } from "../models/team-member.model";
+import { Sprint } from "../models/sprint.model";
 
 export class TaskService {
 
@@ -12,6 +14,8 @@ export class TaskService {
   private historyService = new TaskHistoryService();
   private memberRepo = AppDataSource.getRepository(ProjectMember);
   private permissionRepo = AppDataSource.getRepository(ProjectMemberPermission);
+  private teamMemberRepo = AppDataSource.getRepository(TeamMember);
+  private sprintRepo = AppDataSource.getRepository(Sprint);
 
   async checkProjectMember(projectId: number, userId: number) {
 
@@ -38,6 +42,44 @@ export class TaskService {
       throw new Error("No permission");
   }
 
+  async checkTeamMember(teamId: number, userId: number) {
+    const teamMember = await this.teamMemberRepo.findOne({
+      where: { 
+        team_id: teamId, 
+        user_id: userId,
+        status: TeamMemberStatus.ACTIVE
+      }
+    });
+
+    if (!teamMember)
+      throw new Error("User is not an active member of this team");
+
+    return teamMember;
+  }
+
+  async checkTeamAccessForTask(taskId: number, userId: number) {
+    const task = await this.repo.findOne({
+      where: { id: taskId },
+      relations: ['sprint']
+    });
+
+    if (!task)
+      throw new Error("Task not found");
+
+    // If task has a sprint with a team, verify user is a member of that team
+    if (task.sprint_id) {
+      const sprint = await this.sprintRepo.findOne({
+        where: { id: task.sprint_id }
+      });
+
+      if (sprint && sprint.team_id) {
+        await this.checkTeamMember(sprint.team_id, userId);
+      }
+    }
+
+    return task;
+  }
+
   async create(userId: number, data: CreateTaskDto) {
     const projectId = Number(data.project_id);
     const sprintId = data.sprint_id != null ? Number(data.sprint_id) : null;
@@ -51,6 +93,17 @@ export class TaskService {
     const member = await this.checkProjectMember(projectId, userId);
 
     await this.checkPermission(member.id, ProjectPermission.CREATE_TASK);
+
+    // If sprint_id is provided and sprint belongs to a team, verify user is a member of that team
+    if (sprintId) {
+      const sprint = await this.sprintRepo.findOne({
+        where: { id: sprintId }
+      });
+
+      if (sprint && sprint.team_id) {
+        await this.checkTeamMember(sprint.team_id, userId);
+      }
+    }
 
     const task = this.repo.create({
       project_id: projectId,
@@ -78,6 +131,17 @@ export class TaskService {
     const member = await this.checkProjectMember(task.project_id, userId);
 
     await this.checkPermission(member.id, ProjectPermission.UPDATE_TASK);
+
+    // If task has a sprint with a team, verify user is a member of that team
+    if (task.sprint_id) {
+      const sprint = await this.sprintRepo.findOne({
+        where: { id: task.sprint_id }
+      });
+
+      if (sprint && sprint.team_id) {
+        await this.checkTeamMember(sprint.team_id, userId);
+      }
+    }
 
     // Only update and log if status actually changed
     if (oldStatus !== status) {
@@ -111,6 +175,28 @@ export class TaskService {
     const member = await this.checkProjectMember(task.project_id, userId);
 
     await this.checkPermission(member.id, ProjectPermission.DELETE_TASK);
+
+    // If moving to a sprint with a team, verify user is a member of that team
+    if (sprintId) {
+      const sprint = await this.sprintRepo.findOne({
+        where: { id: sprintId }
+      });
+
+      if (sprint && sprint.team_id) {
+        await this.checkTeamMember(sprint.team_id, userId);
+      }
+    }
+
+    // If task currently has a sprint with a team, verify user is a member of that team
+    if (task.sprint_id) {
+      const oldSprint = await this.sprintRepo.findOne({
+        where: { id: task.sprint_id }
+      });
+
+      if (oldSprint && oldSprint.team_id) {
+        await this.checkTeamMember(oldSprint.team_id, userId);
+      }
+    }
 
     task.sprint_id = sprintId;
 
@@ -153,6 +239,17 @@ export class TaskService {
     const member = await this.checkProjectMember(task.project_id, userId);
 
     await this.checkPermission(member.id, ProjectPermission.UPDATE_TASK);
+
+    // If task has a sprint with a team, verify user is a member of that team
+    if (task.sprint_id) {
+      const sprint = await this.sprintRepo.findOne({
+        where: { id: task.sprint_id }
+      });
+
+      if (sprint && sprint.team_id) {
+        await this.checkTeamMember(sprint.team_id, userId);
+      }
+    }
 
     // Track changes and log history
     const changes: Array<{field: TaskHistoryField, oldValue: string | null, newValue: string | null}> = [];
@@ -241,6 +338,17 @@ export class TaskService {
 
   await this.checkProjectMember(task.project_id, userId);
 
+  // If task has a sprint with a team, verify user is a member of that team
+  if (task.sprint_id) {
+    const sprint = await this.sprintRepo.findOne({
+      where: { id: task.sprint_id }
+    });
+
+    if (sprint && sprint.team_id) {
+      await this.checkTeamMember(sprint.team_id, userId);
+    }
+  }
+
   return task;
 }
 
@@ -253,6 +361,17 @@ async delete(id: number, userId: number) {
 
   const member = await this.checkProjectMember(task.project_id, userId);
 
+  // If task has a sprint with a team, verify user is a member of that team
+  if (task.sprint_id) {
+    const sprint = await this.sprintRepo.findOne({
+      where: { id: task.sprint_id }
+    });
+
+    if (sprint && sprint.team_id) {
+      await this.checkTeamMember(sprint.team_id, userId);
+    }
+  }
+
   // Chỉ tác giả hoặc người có quyền DELETE_TASK mới được xoá task
   if (task.created_by !== userId) {
     await this.checkPermission(member.id, ProjectPermission.DELETE_TASK);
@@ -263,14 +382,23 @@ async delete(id: number, userId: number) {
 
 async getBySprint(sprintId: number, userId: number) {
 
+  const sprint = await this.sprintRepo.findOne({
+    where: { id: sprintId }
+  });
+
+  if (!sprint)
+    throw new Error("Sprint not found");
+
+  await this.checkProjectMember(sprint.project_id, userId);
+
+  // If sprint belongs to a team, verify user is a member of that team
+  if (sprint.team_id) {
+    await this.checkTeamMember(sprint.team_id, userId);
+  }
+
   const tasks = await this.repo.find({
     where: { sprint_id: sprintId }
   });
-
-  if (tasks.length === 0)
-    return [];
-
-  await this.checkProjectMember(tasks[0].project_id, userId);
 
   return tasks;
 }

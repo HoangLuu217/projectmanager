@@ -36,6 +36,21 @@ export class SprintController {
     }
   }
 
+  async getByTeam(req: AuthenticatedRequest, res: Response) {
+    try {
+
+      const sprints = await service.getByTeam(
+        Number(req.params.teamId),
+        req.user.sub
+      );
+
+      res.json(sprints);
+
+    } catch (err: any) {
+      res.status(400).json({ message: err.message });
+    }
+  }
+
   async getById(req: AuthenticatedRequest, res: Response) {
     try {
 

@@ -66,8 +66,6 @@ export default function GitlabCommits() {
 
   return (
     <section className="gl-commits-container">
-      <div className="gl-page-path">Project Hub / Projects / [ID: {projectId}] / Gitlab / Commits</div>
-
       <div className="gl-commits-toolbar">
         <div className="gl-toolbar-left">
           <button className="gl-branch-selector" title="Select branch">

@@ -39,7 +39,7 @@ const resolveAvatarUrl = (avatarUrl?: string | null): string | null => {
   return `${apiOrigin}/${avatarUrl}`;
 };
 
-const roleOptions: ProjectRole[] = ['viewer', 'developer', 'mentor', 'owner'];
+const roleOptions: ProjectRole[] = ['viewer', 'developer', 'mentor'];
 const inviteRoleOptions: ProjectRole[] = ['viewer', 'developer', 'mentor'];
 
 const buildRoleDraftMap = (memberData: ProjectMember[]): Record<number, ProjectRole> => {
@@ -565,6 +565,11 @@ export const ProjectMembersPage = () => {
 
   const handleUpdateRole = async (member: ProjectMember) => {
     const nextRole = roleDraftByUserId[member.userId] || member.role;
+    if (nextRole === 'owner' && !isOwnerRole(member.role)) {
+      showMemberMessage('Owner role cannot be assigned from member actions.', 'error');
+      return;
+    }
+
     try {
       setUpdatingUserId(member.userId);
       clearMemberMessage();
@@ -730,6 +735,7 @@ export const ProjectMembersPage = () => {
                     <div className="project-member-row__actions">
                       {canManageMembers ? (
                         <>
+                          {/** Keep owner visible but non-editable; others cannot be promoted to owner here. */}
                           <select
                             className="input-field"
                             value={roleDraftByUserId[member.userId] || member.role}
@@ -742,7 +748,7 @@ export const ProjectMembersPage = () => {
                             disabled={isOwnerRole(member.role)}
                             title={isOwnerRole(member.role) ? 'Owner role cannot be changed' : ''}
                           >
-                            {roleOptions.map((role) => (
+                            {(isOwnerRole(member.role) ? (['owner'] as ProjectRole[]) : roleOptions).map((role) => (
                               <option key={role} value={role}>
                                 {role}
                               </option>

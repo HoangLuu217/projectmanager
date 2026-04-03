@@ -25,7 +25,8 @@ export class TaskCommentController {
     try {
 
       const comments = await service.getTaskComments(
-        Number(req.params.taskId)
+        Number(req.params.taskId),
+        req.user.sub
       );
 
       res.json(comments);

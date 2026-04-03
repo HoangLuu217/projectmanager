@@ -1,7 +1,9 @@
 import { Router, Request, Response } from 'express';
 import { GitlabController } from '../controllers/gitlab.controller';
 import { authenticateAccessToken } from '../middlewares/auth.middleware';
+import { requireProjectPermission } from '../middlewares/permission.middleware';
 import { validateGitlabWebhook } from '../middlewares/webhook.middleware';
+import { ProjectPermission } from '../models/project-member-permission.model';
 import { syncVulnerabilitiesFromReport } from '../services/gitlab-sast-parser';
 const router = Router();
 const controller = new GitlabController();
@@ -50,9 +52,11 @@ router.delete('/webhook/:projectId/:hookId', (req, res) => controller.deleteProj
 router.post('/webhook/:projectId/:hookId/test', (req, res) => controller.testProjectWebhook(req, res));
 
 router.post('/sync/:projectId', (req, res) => controller.syncAll(req, res));
+router.post('/sync/:projectId/reset', (req, res) => controller.resetAndSync(req, res));
 router.post('/sync/:projectId/commits', (req, res) => controller.syncCommits(req, res));
 router.post('/sync/:projectId/merge-requests', (req, res) => controller.syncMergeRequests(req, res));
 router.post('/sync/:projectId/pipelines', (req, res) => controller.syncPipelines(req, res));
+router.post('/sync/:projectId/pipelines/backfill', (req, res) => controller.backfillPipelineData(req, res));
 router.post('/sync/:projectId/events', (req, res) => controller.syncProjectEvents(req, res));
 router.post('/sync/:projectId/issues', (req, res) => controller.syncIssues(req, res));
 
@@ -71,8 +75,8 @@ router.delete('/:projectId/issues/:issueId', (req, res) => controller.deleteIssu
 router.post('/:projectId/issues/:issueId/close', (req, res) => controller.closeIssue(req, res));
 router.post('/:projectId/issues/:issueId/reopen', (req, res) => controller.reopenIssue(req, res));
 
-router.get('/:projectId/vulnerabilities', (req, res) => controller.getVulnerabilities(req, res));
-router.post('/sync/:projectId/vulnerabilities', (req, res) => controller.syncVulnerabilities(req, res));
+router.get('/:projectId/vulnerabilities', requireProjectPermission(ProjectPermission.VIEW_SECURITY), (req, res) => controller.getVulnerabilities(req, res));
+router.post('/sync/:projectId/vulnerabilities', requireProjectPermission(ProjectPermission.MANAGE_PERMISSIONS), (req, res) => controller.syncVulnerabilities(req, res));
 router.patch('/vulnerabilities/:id', (req, res) => controller.updateVulnerability(req, res));
 
 export default router;
