@@ -9,6 +9,12 @@ type DiffLine = {
   content: string;
 };
 
+type DiffSummary = {
+  filesChanged: number;
+  additions: number;
+  deletions: number;
+};
+
 const KEYWORDS = new Set([
   'const',
   'let',
@@ -156,6 +162,30 @@ function getFileStatusIcon(file: GitlabChangedFile): { iconClass: string; tone: 
   return { iconClass: 'bi-pencil-square', tone: 'modified', label: 'modified file' };
 }
 
+function getDiffSummary(files: GitlabChangedFile[]): DiffSummary {
+  return files.reduce<DiffSummary>((acc, file) => {
+    acc.filesChanged += 1;
+
+    if (!file.diff) {
+      return acc;
+    }
+
+    file.diff.split('\n').forEach((line) => {
+      if (line.startsWith('+++') || line.startsWith('---') || line.startsWith('@@')) {
+        return;
+      }
+
+      if (line.startsWith('+')) {
+        acc.additions += 1;
+      } else if (line.startsWith('-')) {
+        acc.deletions += 1;
+      }
+    });
+
+    return acc;
+  }, { filesChanged: 0, additions: 0, deletions: 0 });
+}
+
 export default function GitlabCommitChanges() {
   const { projectId, commitSha } = useParams();
   const numericProjectId = Number(projectId);
@@ -213,6 +243,7 @@ export default function GitlabCommitChanges() {
   const safeIndex = filteredFiles.length === 0 ? -1 : Math.min(activeIndex, filteredFiles.length - 1);
   const selectedFile = safeIndex >= 0 ? filteredFiles[safeIndex] : null;
   const diffLines = mapDiffLines(selectedFile?.diff);
+  const summary = useMemo(() => getDiffSummary(files), [files]);
   const commitLabel = selectedCommit?.message || commitSha || 'Commit';
 
   return (
@@ -227,19 +258,11 @@ export default function GitlabCommitChanges() {
           <span className="gl-changes-summary" title={commitLabel}>
             Commit: {commitLabel}
           </span>
-          <span className="gl-changes-summary">{files.length} files changed</span>
         </div>
-        <div className="gl-search-box">
-          <i className="bi bi-search" />
-          <input
-            type="text"
-            placeholder="Search files..."
-            value={searchQuery}
-            onChange={(e) => {
-              setSearchQuery(e.target.value);
-              setActiveIndex(0);
-            }}
-          />
+        <div className="gl-diff-counters gl-commit-diff-counters" aria-label="Diff summary">
+          <span className="gl-diff-counter files">{summary.filesChanged} files</span>
+          <span className="gl-diff-counter additions">+{summary.additions}</span>
+          <span className="gl-diff-counter deletions">-{summary.deletions}</span>
         </div>
       </div>
 
@@ -249,7 +272,21 @@ export default function GitlabCommitChanges() {
       {!loading && !error ? (
         <div className="gl-changes-content">
           <aside className="gl-files-panel">
-            <div className="gl-files-panel-header">Files</div>
+            <div className="gl-files-panel-header gl-files-panel-header-row">
+              <span>Files</span>
+              <div className="gl-search-box gl-files-search-box">
+                <i className="bi bi-search" />
+                <input
+                  type="text"
+                  placeholder="Search files..."
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setActiveIndex(0);
+                  }}
+                />
+              </div>
+            </div>
             {filteredFiles.length === 0 ? (
               <div className="gl-changes-empty">No files found.</div>
             ) : (

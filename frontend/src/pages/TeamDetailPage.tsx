@@ -20,6 +20,21 @@ import '../styles/team.css';
 
 type TeamDetailTab = 'members' | 'intern-tracking';
 
+const ROLE_TONE: Record<string, 'owner' | 'mentor' | 'developer' | 'viewer' | 'default'> = {
+  owner: 'owner',
+  mentor: 'mentor',
+  developer: 'developer',
+  viewer: 'viewer',
+};
+
+const getMemberInitials = (fullName?: string, email?: string, userId?: number): string => {
+  const source = (fullName || email || `User ${userId || ''}`).trim();
+  const words = source.split(/\s+/).filter(Boolean);
+  const first = words[0]?.charAt(0) || 'U';
+  const second = words.length > 1 ? words[1].charAt(0) : words[0]?.charAt(1) || '';
+  return `${first}${second}`.toUpperCase();
+};
+
 export const TeamDetailPage = () => {
   const { projectId, teamId } = useParams();
   const navigate = useNavigate();
@@ -572,7 +587,7 @@ export const TeamDetailPage = () => {
             {canManageTeam && (
               <button
                 type="button"
-                className="btn btn-secondary"
+                className="btn btn-secondary team-danger-btn"
                 onClick={() => setConfirmDeleteTeam(true)}
                 disabled={deletingTeam}
               >
@@ -589,22 +604,22 @@ export const TeamDetailPage = () => {
             >
               Members
             </button>
-            {canManageTeam && (
-              <button
-                type="button"
-                className={`team-tab ${activeTab === 'intern-tracking' ? 'active' : ''}`}
-                onClick={() => setActiveTab('intern-tracking')}
-              >
-                Intern Tracking
-              </button>
-            )}
+            <button
+              type="button"
+              className={`team-tab ${activeTab === 'intern-tracking' ? 'active' : ''}`}
+              onClick={() => setActiveTab('intern-tracking')}
+              disabled={!canManageTeam}
+              title={!canManageTeam ? 'Only owner/mentor can view intern tracking.' : undefined}
+            >
+              Intern Tracking
+            </button>
           </div>
         </div>
 
         {activeTab === 'members' && (
-          <div className="panel-card">
+          <div className="panel-card team-members-panel">
             {canManageTeam ? (
-              <div className="project-actions" style={{ marginBottom: '12px' }}>
+              <div className="project-actions team-members-actions">
                 <button
                   type="button"
                   className="btn btn-primary"
@@ -622,53 +637,64 @@ export const TeamDetailPage = () => {
             {members.length === 0 ? (
               <p className="muted">No members found in this team.</p>
             ) : (
-              <table className="simple-table">
-                <thead>
-                  <tr>
-                    <th>User ID</th>
-                    <th>Name</th>
-                    <th>Status</th>
-                    <th>Joined At</th>
-                    {canManageTeam ? <th>Action</th> : null}
-                  </tr>
-                </thead>
-                <tbody>
-                  {members.map((member) => (
-                    <tr key={member.id}>
-                      <td>{member.user_id}</td>
-                      <td>
-                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                          <span>{member.user?.full_name || member.user?.email || `User #${member.user_id}`}</span>
-                          {memberRoleByUserId.get(member.user_id) ? (
-                            <span className="role-pill">{memberRoleByUserId.get(member.user_id)}</span>
-                          ) : null}
-                        </div>
-                      </td>
-                      <td>{member.status}</td>
-                      <td>{new Date(member.joined_at).toLocaleString()}</td>
-                      {canManageTeam ? (
-                        <td>
-                          <button
-                            type="button"
-                            className="btn btn-secondary"
-                            onClick={() => void handleRemoveMember(member.user_id)}
-                            disabled={
-                              removingUserId === member.user_id ||
-                              user?.id === member.user_id
-                            }
-                          >
-                            {user?.id === member.user_id
-                              ? 'Current User'
-                              : removingUserId === member.user_id
-                                ? 'Removing...'
-                                : 'Remove'}
-                          </button>
-                        </td>
-                      ) : null}
+              <div className="team-members-table-wrap">
+                <table className="simple-table team-members-table">
+                  <thead>
+                    <tr>
+                      <th>User ID</th>
+                      <th>Name</th>
+                      <th>Status</th>
+                      <th>Joined At</th>
+                      {canManageTeam ? <th>Action</th> : null}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {members.map((member) => {
+                      const roleKey = String(memberRoleByUserId.get(member.user_id) || '').toLowerCase();
+                      const roleTone = ROLE_TONE[roleKey] || 'default';
+                      const roleLabel = roleKey || 'member';
+                      const isCurrentUser = user?.id === member.user_id;
+                      return (
+                        <tr key={member.id}>
+                          <td>{member.user_id}</td>
+                          <td>
+                            <div className="team-member-name-cell">
+                              <span className="team-member-avatar" aria-hidden="true">
+                                {getMemberInitials(member.user?.full_name, member.user?.email, member.user_id)}
+                              </span>
+                              <span className="team-member-name">{member.user?.full_name || member.user?.email || `User #${member.user_id}`}</span>
+                              <span className={`role-pill role-pill--${roleTone}`}>{roleLabel}</span>
+                            </div>
+                          </td>
+                          <td>
+                            <span className="team-member-status">
+                              <span className="team-member-status-dot" aria-hidden="true" />
+                              Active
+                            </span>
+                          </td>
+                          <td>{new Date(member.joined_at).toLocaleString()}</td>
+                          {canManageTeam ? (
+                            <td>
+                              {isCurrentUser ? (
+                                <span className="team-current-user-badge">Current User</span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="team-remove-btn"
+                                  onClick={() => void handleRemoveMember(member.user_id)}
+                                  disabled={removingUserId === member.user_id}
+                                >
+                                  {removingUserId === member.user_id ? 'Removing...' : 'Remove'}
+                                </button>
+                              )}
+                            </td>
+                          ) : null}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             )}
           </div>
         )}
@@ -699,9 +725,9 @@ export const TeamDetailPage = () => {
 
             {internPerformance && (
               <>
-                <div className="panel-card">
+                <div className="panel-card team-tracking-filter-card">
                   <h3 className="panel-title">Tracking Filters</h3>
-                  <div className="project-actions" style={{ alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <div className="team-tracking-filters">
                     <input
                       type="date"
                       className="role-select"
@@ -738,44 +764,40 @@ export const TeamDetailPage = () => {
                   )}
                 </div>
 
-                <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
-                  <div className="stat-card">
+                <div className="stats-grid intern-kpi-grid">
+                  <div className="stat-card intern-kpi-card">
                     <span className="muted">Active Interns</span>
                     <strong>{internPerformance.summary.active_interns}</strong>
                   </div>
-                  <div className="stat-card">
+                  <div className="stat-card intern-kpi-card">
                     <span className="muted">Assigned Tasks</span>
                     <strong>{internPerformance.summary.assigned_task_count}</strong>
                   </div>
-                  <div className="stat-card">
+                  <div className="stat-card intern-kpi-card">
                     <span className="muted">Done Tasks</span>
                     <strong>{internPerformance.summary.done_task_count}</strong>
                   </div>
-                  <div className="stat-card">
+                  <div className="stat-card intern-kpi-card">
                     <span className="muted">In Progress</span>
                     <strong>{internPerformance.summary.in_progress_task_count}</strong>
                   </div>
-                  <div className="stat-card">
+                  <div className="stat-card intern-kpi-card">
                     <span className="muted">Overdue</span>
                     <strong>{internPerformance.summary.delayed_task_count}</strong>
                   </div>
-                  <div className="stat-card">
-                    <span className="muted">On-time %</span>
-                    <strong>{internPerformance.summary.on_time_completion_rate_percent}%</strong>
-                  </div>
-                  <div className="stat-card">
+                  <div className="stat-card intern-kpi-card">
                     <span className="muted">Updates</span>
                     <strong>{internPerformance.summary.update_count}</strong>
                   </div>
-                  <div className="stat-card">
+                  <div className="stat-card intern-kpi-card">
                     <span className="muted">Status Changes</span>
                     <strong>{internPerformance.summary.status_change_count}</strong>
                   </div>
-                  <div className="stat-card">
+                  <div className="stat-card intern-kpi-card">
                     <span className="muted">Done Transitions</span>
                     <strong>{internPerformance.summary.done_transition_count}</strong>
                   </div>
-                  <div className="stat-card">
+                  <div className="stat-card intern-kpi-card">
                     <span className="muted">Avg Completion (h)</span>
                     <strong>{internPerformance.summary.avg_completion_time_hours}</strong>
                   </div>

@@ -9,6 +9,12 @@ type DiffLine = {
   content: string;
 };
 
+type DiffSummary = {
+  filesChanged: number;
+  additions: number;
+  deletions: number;
+};
+
 const KEYWORDS = new Set([
   'const',
   'let',
@@ -156,6 +162,30 @@ function getFileStatusIcon(file: GitlabChangedFile): { iconClass: string; tone: 
   return { iconClass: 'bi-pencil-square', tone: 'modified', label: 'modified file' };
 }
 
+function getDiffSummary(files: GitlabChangedFile[]): DiffSummary {
+  return files.reduce<DiffSummary>((acc, file) => {
+    acc.filesChanged += 1;
+
+    if (!file.diff) {
+      return acc;
+    }
+
+    file.diff.split('\n').forEach((line) => {
+      if (line.startsWith('+++') || line.startsWith('---') || line.startsWith('@@')) {
+        return;
+      }
+
+      if (line.startsWith('+')) {
+        acc.additions += 1;
+      } else if (line.startsWith('-')) {
+        acc.deletions += 1;
+      }
+    });
+
+    return acc;
+  }, { filesChanged: 0, additions: 0, deletions: 0 });
+}
+
 const getTimeAgo = (dateString?: string | null) => {
   if (!dateString) return '';
   const date = new Date(dateString);
@@ -226,6 +256,7 @@ export default function GitlabFileChanges() {
     () => mergeRequests.find((mr) => String(mr.gitlab_mr_iid ?? mr.id) === String(mrId)),
     [mergeRequests, mrId],
   );
+  const summary = useMemo(() => getDiffSummary(files), [files]);
   const mergeRequestTitle = selectedMergeRequest?.title || `Merge request !${mrId}`;
   const mergeRequestStatus = String(selectedMergeRequest?.status || 'OPEN').toLowerCase();
 
@@ -243,40 +274,27 @@ export default function GitlabFileChanges() {
           <span>updated {getTimeAgo(selectedMergeRequest?.updated_at)}</span>
         </div>
 
-        <div className="gl-mr-detail-tabs" role="tablist" aria-label="Merge request tabs">
-          <button type="button" className="gl-mr-detail-tab" disabled title="Coming soon">
-            Overview
-          </button>
-          <button type="button" className="gl-mr-detail-tab" disabled title="Coming soon">
-            Commits
-          </button>
-          <button type="button" className="gl-mr-detail-tab" disabled title="Coming soon">
-            Pipelines
-          </button>
-          <button type="button" className="gl-mr-detail-tab active" aria-current="page">
-            Changes
-          </button>
-        </div>
-      </div>
+        <div className="gl-mr-detail-tabs-row">
+          <div className="gl-mr-detail-tabs" role="tablist" aria-label="Merge request tabs">
+            <button type="button" className="gl-mr-detail-tab" disabled title="Coming soon">
+              Overview
+            </button>
+            <button type="button" className="gl-mr-detail-tab" disabled title="Coming soon">
+              Commits
+            </button>
+            <button type="button" className="gl-mr-detail-tab" disabled title="Coming soon">
+              Pipelines
+            </button>
+            <button type="button" className="gl-mr-detail-tab active" aria-current="page">
+              Changes
+            </button>
+          </div>
 
-      <div className="gl-changes-toolbar">
-        <div className="gl-changes-toolbar-left">
-          <Link to={`/projects/${projectId}/gitlab/merge-requests`} className="gl-control-btn">
-            Back to Merge Requests
-          </Link>
-          <span className="gl-changes-summary">{files.length} files changed</span>
-        </div>
-        <div className="gl-search-box">
-          <i className="bi bi-search" />
-          <input
-            type="text"
-            placeholder="Search files..."
-            value={searchQuery}
-            onChange={(e) => {
-              setSearchQuery(e.target.value);
-              setActiveIndex(0);
-            }}
-          />
+          <div className="gl-diff-counters gl-mr-diff-counters" aria-label="Diff summary">
+            <span className="gl-diff-counter files">{summary.filesChanged} files</span>
+            <span className="gl-diff-counter additions">+{summary.additions}</span>
+            <span className="gl-diff-counter deletions">-{summary.deletions}</span>
+          </div>
         </div>
       </div>
 
@@ -286,7 +304,21 @@ export default function GitlabFileChanges() {
       {!loading && !error ? (
         <div className="gl-changes-content">
           <aside className="gl-files-panel">
-            <div className="gl-files-panel-header">Files</div>
+            <div className="gl-files-panel-header gl-files-panel-header-row">
+              <span>Files</span>
+              <div className="gl-search-box gl-files-search-box">
+                <i className="bi bi-search" />
+                <input
+                  type="text"
+                  placeholder="Search files..."
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setActiveIndex(0);
+                  }}
+                />
+              </div>
+            </div>
             {filteredFiles.length === 0 ? (
               <div className="gl-changes-empty">No files found.</div>
             ) : (

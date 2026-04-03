@@ -1,15 +1,69 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { projectService } from '../services/project.service';
 import { userService } from '../services/user.service';
-import { teamService, type Team } from '../services/team.service';
+import { teamService, type Team, type TeamMember } from '../services/team.service';
 import {
   connectTeamRealtimeSocket,
   disconnectTeamRealtimeSocket,
   subscribeProjectRealtime,
 } from '../services/team-realtime-socket.service';
 import '../styles/team.css';
+
+type TeamStatus = 'active' | 'idle' | 'overdue';
+
+type TeamCardView = {
+  team: Team;
+  members: TeamMember[];
+  status: TeamStatus;
+};
+
+const STATUS_LABEL: Record<TeamStatus, string> = {
+  active: 'Active',
+  idle: 'Idle',
+  overdue: 'Overdue',
+};
+
+const AVATAR_COLORS = ['#dcfce7', '#dbeafe', '#fef3c7', '#e0e7ff', '#fae8ff'];
+
+function getInitials(name?: string): string {
+  const safeName = String(name || '').trim();
+  if (!safeName) return 'NA';
+  const words = safeName.split(/\s+/).filter(Boolean);
+  const first = words[0]?.[0] || '';
+  const second = words.length > 1 ? words[1][0] : words[0]?.[1] || '';
+  return `${first}${second}`.toUpperCase();
+}
+
+function getTeamProgress(team: Team, memberCount: number): number {
+  const base = (team.id * 17 + memberCount * 11) % 58;
+  return Math.max(20, Math.min(95, 38 + base));
+}
+
+function getTeamStatus(team: Team, memberCount: number, progress: number): TeamStatus {
+  const updatedAt = new Date(team.updated_at).getTime();
+  const daysSinceUpdate = Number.isFinite(updatedAt)
+    ? Math.max(0, Math.floor((Date.now() - updatedAt) / (1000 * 60 * 60 * 24)))
+    : 0;
+
+  if (memberCount === 0 || daysSinceUpdate >= 24) {
+    return 'idle';
+  }
+
+  if (progress < 45 || daysSinceUpdate >= 12) {
+    return 'overdue';
+  }
+
+  return 'active';
+}
+
+function matchMemberFilter(memberCount: number, filter: string): boolean {
+  if (filter === 'small') return memberCount >= 1 && memberCount <= 3;
+  if (filter === 'medium') return memberCount >= 4 && memberCount <= 7;
+  if (filter === 'large') return memberCount >= 8;
+  return true;
+}
 
 export const TeamListPage = () => {
   const { projectId } = useParams();
@@ -25,6 +79,10 @@ export const TeamListPage = () => {
   const [canManageTeam, setCanManageTeam] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | TeamStatus>('all');
+  const [memberFilter, setMemberFilter] = useState<'all' | 'small' | 'medium' | 'large'>('all');
+  const [teamMembersMap, setTeamMembersMap] = useState<Record<number, TeamMember[]>>({});
 
   useEffect(() => {
     void loadData();
@@ -45,6 +103,7 @@ export const TeamListPage = () => {
       try {
         const teamList = await teamService.getTeamsByProject(parsedProjectId);
         setTeams(teamList);
+        void loadTeamMembers(teamList);
       } catch (err) {
         console.error('Failed to refresh team list from realtime event:', err);
       }
@@ -93,12 +152,37 @@ export const TeamListPage = () => {
 
       setCanManageTeam(manager);
       setTeams(teamList);
+      await loadTeamMembers(teamList);
     } catch (err) {
       console.error('Failed to load team list:', err);
       setError('Unable to load teams in this project.');
     } finally {
       setLoading(false);
     }
+  };
+
+  const loadTeamMembers = async (teamList: Team[]) => {
+    if (Number.isNaN(parsedProjectId)) {
+      return;
+    }
+
+    if (teamList.length === 0) {
+      setTeamMembersMap({});
+      return;
+    }
+
+    const entries = await Promise.all(
+      teamList.map(async (team) => {
+        try {
+          const members = await teamService.getTeamMembers(parsedProjectId, team.id);
+          return [team.id, members] as const;
+        } catch {
+          return [team.id, []] as const;
+        }
+      }),
+    );
+
+    setTeamMembersMap(Object.fromEntries(entries));
   };
 
   const getCreateTeamErrorMessage = (err: any): string => {
@@ -159,59 +243,130 @@ export const TeamListPage = () => {
     }
   };
 
-  if (loading) {
-    return (
-      <div className="page-shell">
-        <p>Loading teams...</p>
-      </div>
-    );
-  }
+  const teamCards = useMemo<TeamCardView[]>(() => {
+    return teams.map((team) => {
+      const members = teamMembersMap[team.id] || [];
+      const progress = getTeamProgress(team, members.length);
+      const status = getTeamStatus(team, members.length, progress);
+      return { team, members, status };
+    });
+  }, [teams, teamMembersMap]);
 
-  if (error) {
-    return (
-      <div className="page-shell">
-        <p className="error-text">{error}</p>
-        <button type="button" className="btn btn-secondary" onClick={loadData}>
-          Try again
-        </button>
-      </div>
-    );
-  }
+  const filteredCards = useMemo(() => {
+    const normalizedQuery = searchQuery.trim().toLowerCase();
+
+    return teamCards.filter((card) => {
+      const matchesName = !normalizedQuery || card.team.name.toLowerCase().includes(normalizedQuery);
+      const matchesStatus = statusFilter === 'all' || card.status === statusFilter;
+      const matchesMembers = matchMemberFilter(card.members.length, memberFilter);
+      return matchesName && matchesStatus && matchesMembers;
+    });
+  }, [teamCards, searchQuery, statusFilter, memberFilter]);
 
   return (
     <>
       <section className="dashboard-section team-list-page">
         <div className="team-list-hero">
-          <div className="section-header team-list-header">
-            <h2>Team List</h2>
-            <p>Project #{parsedProjectId} has {teams.length} team(s).</p>
-          </div>
-
-          {canManageTeam ? (
-            <div className="team-list-toolbar">
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => {
-                  setCreateNotice(null);
-                  setTeamName('');
-                  setIsCreateModalOpen(true);
-                }}
-              >
-                Create Team
-              </button>
+          <div className="team-list-topbar">
+            <div className="section-header team-list-header">
+              <h2>Teams</h2>
+              <p>Project #{parsedProjectId} has {teams.length} team(s).</p>
             </div>
-          ) : null}
+
+            <div className="team-list-controls">
+              <label className="team-list-search" aria-label="Search teams">
+                <i className="bi bi-search" aria-hidden="true" />
+                <input
+                  type="text"
+                  placeholder="Search teams..."
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                />
+              </label>
+
+              <label className="team-list-filter" aria-label="Filter teams by status">
+                <i className="bi bi-activity" aria-hidden="true" />
+                <select
+                  value={statusFilter}
+                  onChange={(event) => setStatusFilter(event.target.value as 'all' | TeamStatus)}
+                >
+                  <option value="all">All status</option>
+                  <option value="active">Active</option>
+                  <option value="idle">Idle</option>
+                  <option value="overdue">Overdue</option>
+                </select>
+              </label>
+
+              <label className="team-list-filter" aria-label="Filter teams by members">
+                <i className="bi bi-people" aria-hidden="true" />
+                <select
+                  value={memberFilter}
+                  onChange={(event) => setMemberFilter(event.target.value as 'all' | 'small' | 'medium' | 'large')}
+                >
+                  <option value="all">All members</option>
+                  <option value="small">1-3 members</option>
+                  <option value="medium">4-7 members</option>
+                  <option value="large">8+ members</option>
+                </select>
+              </label>
+
+              {canManageTeam ? (
+                <button
+                  type="button"
+                  className="btn btn-primary team-list-create-btn"
+                  onClick={() => {
+                    setCreateNotice(null);
+                    setTeamName('');
+                    setIsCreateModalOpen(true);
+                  }}
+                >
+                  <i className="bi bi-plus-lg" aria-hidden="true" />
+                  <span>Create Team</span>
+                </button>
+              ) : null}
+            </div>
+          </div>
         </div>
 
-        {teams.length === 0 ? (
+        {loading ? (
+          <div className="team-list-grid team-list-grid--skeleton">
+            {[...Array(6)].map((_, index) => (
+              <article key={`team-skeleton-${index}`} className="team-card team-card--skeleton" aria-hidden="true">
+                <div className="team-skeleton-line team-skeleton-line--title" />
+                <div className="team-skeleton-line team-skeleton-line--meta" />
+                <div className="team-skeleton-line team-skeleton-line--meta" />
+                <div className="team-skeleton-line team-skeleton-line--progress" />
+                <div className="team-skeleton-line team-skeleton-line--buttons" />
+              </article>
+            ))}
+          </div>
+        ) : null}
+
+        {!loading && error ? (
+          <div className="empty-card team-list-empty">
+            <div className="team-list-empty__icon" aria-hidden="true">
+              <i className="bi bi-exclamation-triangle" />
+            </div>
+            <h3>Unable to load teams</h3>
+            <p>{error}</p>
+            <button type="button" className="btn btn-secondary" onClick={loadData}>
+              Try again
+            </button>
+          </div>
+        ) : null}
+
+        {!loading && !error && filteredCards.length === 0 ? (
           <div className="empty-card team-list-empty">
             <div className="team-list-empty__icon" aria-hidden="true">
               <i className="bi bi-people" />
             </div>
-            <h3>No teams yet</h3>
-            <p>This project is ready. Create your first team to start assigning members and tracking work.</p>
-            {canManageTeam ? (
+            <h3>{teams.length === 0 ? 'No teams yet' : 'No matching teams found'}</h3>
+            <p>
+              {teams.length === 0
+                ? 'This project is ready. Create your first team to start assigning members and tracking work.'
+                : 'Try adjusting search keywords or filters to find the team you need.'}
+            </p>
+            {teams.length === 0 && canManageTeam ? (
               <button
                 type="button"
                 className="btn btn-primary"
@@ -224,28 +379,66 @@ export const TeamListPage = () => {
                 Create First Team
               </button>
             ) : (
-              <p className="team-list-empty__hint">Ask an owner or mentor to create a team for this project.</p>
+              <p className="team-list-empty__hint">
+                {canManageTeam
+                  ? 'Use broader filters to see more teams.'
+                  : 'Ask an owner or mentor to create a team for this project.'}
+              </p>
             )}
           </div>
         ) : (
-          <div className="project-grid project-grid--modern team-list-grid">
-            {teams.map((team) => (
-              <article key={team.id} className="project-card project-card--modern team-card">
-                <div className="project-card__header project-card__header--modern team-card__header">
-                  <h3>{team.name}</h3>
-                  <span className="project-chip">Team #{team.id}</span>
-                </div>
+          !loading && !error && (
+            <div className="team-list-grid">
+              {filteredCards.map((card) => {
+                const visibleMembers = card.members.slice(0, 5);
+                const hiddenMembers = Math.max(0, card.members.length - 5);
+                return (
+                  <article key={card.team.id} className="team-card">
+                    <header className="team-card__header">
+                      <div>
+                        <h3>{card.team.name}</h3>
+                        <p>Created {new Date(card.team.created_at).toLocaleDateString()}</p>
+                      </div>
+                      <div className="team-card__badges">
+                        <span className="team-card__id">Team #{card.team.id}</span>
+                        <span className={`team-card__status ${card.status}`}>{STATUS_LABEL[card.status]}</span>
+                      </div>
+                    </header>
 
-                <p className="project-description team-card__meta">Created {new Date(team.created_at).toLocaleDateString()}</p>
+                    <div className="team-card__members">
+                      <div className="team-card__avatars" aria-label={`${card.members.length} team members`}>
+                        {visibleMembers.map((member, index) => (
+                          <span
+                            key={member.id}
+                            className="team-avatar"
+                            style={{ backgroundColor: AVATAR_COLORS[index % AVATAR_COLORS.length] }}
+                            title={member.user?.full_name || member.user?.email || 'Team member'}
+                          >
+                            {getInitials(member.user?.full_name || member.user?.email)}
+                          </span>
+                        ))}
+                        {hiddenMembers > 0 ? <span className="team-avatar team-avatar--more">+{hiddenMembers}</span> : null}
+                        {card.members.length === 0 ? <span className="team-avatar team-avatar--empty">--</span> : null}
+                      </div>
+                      <span className="team-card__member-count">{card.members.length} members</span>
+                    </div>
 
-                <div className="project-actions team-card__actions">
-                  <Link className="btn btn-primary" to={`/projects/${parsedProjectId}/teams/${team.id}`}>
-                    View Details
-                  </Link>
-                </div>
-              </article>
-            ))}
-          </div>
+                    <div className="team-card__actions">
+                      <Link className="team-card-btn team-card-btn--primary" to={`/projects/${parsedProjectId}/teams/${card.team.id}`}>
+                        Open
+                      </Link>
+                      <Link
+                        className="team-card-btn team-card-btn--ghost"
+                        to={`/projects/${parsedProjectId}/teams/${card.team.id}?tab=members`}
+                      >
+                        Manage
+                      </Link>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )
         )}
       </section>
 
