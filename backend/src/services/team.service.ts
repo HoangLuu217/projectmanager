@@ -8,7 +8,6 @@ import {
   AddTeamMemberDto
 } from '../dtos/team.dto';
 import {
-  emitInternTrackingChanged,
   emitTeamMemberUpdated,
   emitTeamUpdated,
 } from '../socket/team-realtime.socket';
@@ -256,18 +255,6 @@ export class TeamService {
       },
     });
 
-    emitInternTrackingChanged({
-      type: 'changed',
-      team_id: teamId,
-      project_id: team.project_id,
-      source: 'intern-tracking',
-      occurred_at: new Date().toISOString(),
-      data: {
-        reason: 'team-member-added',
-        user_id: data.user_id,
-      },
-    });
-
     return created;
   }
 
@@ -390,18 +377,6 @@ export class TeamService {
       },
     });
 
-    emitInternTrackingChanged({
-      type: 'changed',
-      team_id: teamId,
-      project_id: team.project_id,
-      source: 'intern-tracking',
-      occurred_at: new Date().toISOString(),
-      data: {
-        reason: 'team-member-removed',
-        user_id: userId,
-      },
-    });
-
     return updated;
   }
 
@@ -443,6 +418,47 @@ export class TeamService {
       relations: ['user'],
       order: { joined_at: 'ASC' },
     });
+  }
+
+  async leaveTeam(projectId: number, teamId: number, actorUserId: number): Promise<TeamMember> {
+    const team = await this.teamRepository.findOne({ where: { id: teamId } });
+    if (!team) {
+      throw new Error('Team not found');
+    }
+
+    if (team.project_id !== projectId) {
+      throw new Error('Team does not belong to this project');
+    }
+
+    const actorMembership = await this.teamMemberRepository.findOne({
+      where: {
+        team_id: teamId,
+        user_id: actorUserId,
+        status: TeamMemberStatus.ACTIVE,
+      },
+    });
+
+    if (!actorMembership) {
+      throw new Error('Active team member not found');
+    }
+
+    actorMembership.status = TeamMemberStatus.REMOVED;
+    actorMembership.left_at = new Date();
+    const updated = await this.teamMemberRepository.save(actorMembership);
+
+    emitTeamMemberUpdated({
+      type: 'removed',
+      team_id: teamId,
+      project_id: team.project_id,
+      source: 'team-member',
+      occurred_at: new Date().toISOString(),
+      data: {
+        user_id: actorUserId,
+        reason: 'self-leave',
+      },
+    });
+
+    return updated;
   }
 
   async getTeamMemberById(teamMemberId: number): Promise<TeamMember | null> {
