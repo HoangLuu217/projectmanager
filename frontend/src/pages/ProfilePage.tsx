@@ -3,7 +3,6 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { ProfileHeader } from '../components/profile/ProfileHeader';
 import { ProfileInfo } from '../components/profile/ProfileInfo';
 import { ProfileEditForm } from '../components/profile/ProfileEditForm';
-import { ActivityTable } from '../components/profile/ActivityTable';
 import { userService, type UserInfo, type UserActivity } from '../services/user.service';
 import { authService } from '../auth/authService';
 import { Modal } from '../components/ui/Modal';
@@ -20,8 +19,7 @@ export const ProfilePage = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const [user, setUser] = useState<UserInfo | null>(profileCache?.user ?? null);
-  const [activities, setActivities] = useState<UserActivity[]>(profileCache?.activities ?? []);
-  const [loading, setLoading] = useState(!profileCache);
+  const [, setActivities] = useState<UserActivity[]>(profileCache?.activities ?? []);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [connectLoading, setConnectLoading] = useState(false);
@@ -98,7 +96,7 @@ export const ProfilePage = () => {
       if (background) {
         setRefreshing(true);
       } else {
-        setLoading(true);
+        // The global hero loading state is handled by `user === null` below.
       }
       setError(null);
       const [currentUser, userActivities] = await Promise.all([
@@ -118,7 +116,6 @@ export const ProfilePage = () => {
       console.error('Failed to load profile:', err);
       setError('Unable to load profile.');
     } finally {
-      setLoading(false);
       setRefreshing(false);
     }
   };
@@ -249,15 +246,7 @@ export const ProfilePage = () => {
 
       {user ? <ProfileEditForm initialName={user.full_name} onProfileUpdated={loadProfile} /> : null}
 
-      {loading ? (
-        <section className="dashboard-section">
-          <div className="empty-card">
-            <p>Loading recent activity...</p>
-          </div>
-        </section>
-      ) : (
-        <ActivityTable activities={activities} />
-      )}
+      {null}
 
       {refreshing ? <div className="helper-text">Refreshing profile...</div> : null}
 

@@ -15,7 +15,6 @@ export const Sidebar = () => {
   const manageExpanded = managePinned;
   const [settingsPinned, setSettingsPinned] = useState(false);
   const settingsExpanded = settingsPinned;
-  const [favoriteMenuOpen, setFavoriteMenuOpen] = useState(false);
   const [favoriteProjects, setFavoriteProjects] = useState<Project[]>([]);
   const [isFavoriteLoading, setIsFavoriteLoading] = useState(false);
   const [favoriteActionProjectId, setFavoriteActionProjectId] = useState<number | null>(null);
@@ -40,7 +39,6 @@ export const Sidebar = () => {
       location.pathname.endsWith('/activity'),
     );
     setSettingsPinned(false);
-    setFavoriteMenuOpen(false);
   }, [location.pathname, isGitlabRoute]);
 
   useEffect(() => {
@@ -93,61 +91,6 @@ export const Sidebar = () => {
       </div>
 
       <nav className="sidebar-nav">
-        {!isProjectWorkspace ? (
-          <>
-            <button
-              type="button"
-              className={`sidebar-link sidebar-link--button sidebar-link--favorites${favoriteMenuOpen ? ' active' : ''}`}
-              onClick={() => setFavoriteMenuOpen((prev) => !prev)}
-              aria-expanded={favoriteMenuOpen}
-              aria-haspopup="menu"
-            >
-              <span className="sidebar-link__content">
-                <i className="bi bi-star sidebar-link__icon" aria-hidden="true" />
-                <span>Favorite Projects</span>
-              </span>
-              <i className="bi bi-chevron-right sidebar-link__chevron" aria-hidden="true" />
-            </button>
-            <div
-              className={`sidebar-favorites-popover${favoriteMenuOpen ? ' is-open' : ''}`}
-              role="menu"
-            >
-              {isFavoriteLoading ? (
-                <p className="sidebar-favorites-popover__empty">Loading favorites...</p>
-              ) : favoriteProjects.length === 0 ? (
-                <p className="sidebar-favorites-popover__empty">No pinned project yet.</p>
-              ) : (
-                <div className="sidebar-favorites-popover__list">
-                  {favoriteProjects.map((project) => (
-                    <div key={project.id} className="sidebar-favorites-popover__item-row">
-                      <NavLink
-                        to={`/projects/${project.id}`}
-                        className={({ isActive }) => `sidebar-sub-link sidebar-favorites-popover__item${isActive ? ' active' : ''}`}
-                      >
-                        <span className="sidebar-favorites-popover__name">{project.name}</span>
-                      </NavLink>
-                      <button
-                        type="button"
-                        className={`sidebar-favorites-popover__pin-toggle${favoriteProjectIds.has(project.id) ? ' is-active' : ''}`}
-                        onClick={(event) => {
-                          event.preventDefault();
-                          event.stopPropagation();
-                          if (favoriteActionProjectId !== null) {
-                            return;
-                          }
-                          void handleToggleFavorite(project.id, favoriteProjectIds.has(project.id));
-                        }}
-                        disabled={favoriteActionProjectId !== null}
-                        aria-label={favoriteProjectIds.has(project.id) ? `Unpin ${project.name}` : `Pin ${project.name}`}
-                        title={favoriteProjectIds.has(project.id) ? 'Unpin project' : 'Pin project'}
-                      />
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </>
-        ) : null}
         {isProjectWorkspace ? (
           <>
             <NavLink to={`/projects/${projectId}`} className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
@@ -358,14 +301,54 @@ export const Sidebar = () => {
               <span>My Projects</span>
             </NavLink>
 
-            <NavLink to="/profile" className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
-              <i className="bi bi-person-circle sidebar-link__icon" aria-hidden="true" />
-              <span>Profile</span>
-            </NavLink>
             <NavLink to="/activity" className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
               <i className="bi bi-activity sidebar-link__icon" aria-hidden="true" />
               <span>Activity</span>
             </NavLink>
+            <NavLink to="/profile" className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
+              <i className="bi bi-person-circle sidebar-link__icon" aria-hidden="true" />
+              <span>Profile</span>
+            </NavLink>
+            <div className="sidebar-favorites-section">
+              <div className="sidebar-favorites-section__header">
+                <i className="bi bi-star sidebar-favorites-section__header-icon" aria-hidden="true" />
+                <span>Favorite Projects</span>
+              </div>
+
+              <div className="sidebar-favorites-section__list">
+                {isFavoriteLoading ? (
+                  <p className="sidebar-favorites-popover__empty">Loading favorites...</p>
+                ) : favoriteProjects.length === 0 ? (
+                  <p className="sidebar-favorites-popover__empty">No pinned project yet.</p>
+                ) : (
+                  <div className="sidebar-favorites-popover__list">
+                    {favoriteProjects.map((project) => (
+                      <div key={project.id} className="sidebar-favorites-popover__item-row">
+                        <NavLink
+                          to={`/projects/${project.id}`}
+                          className={({ isActive }) => `sidebar-sub-link sidebar-favorites-popover__item${isActive ? ' active' : ''}`}
+                        >
+                          <span className="sidebar-favorites-popover__name">{project.name}</span>
+                        </NavLink>
+                        <button
+                          type="button"
+                          className={`sidebar-favorites-popover__pin-toggle${favoriteProjectIds.has(project.id) ? ' is-active' : ''}`}
+                          onClick={() => {
+                            if (favoriteActionProjectId !== null) {
+                              return;
+                            }
+                            void handleToggleFavorite(project.id, favoriteProjectIds.has(project.id));
+                          }}
+                          disabled={favoriteActionProjectId !== null}
+                          aria-label={favoriteProjectIds.has(project.id) ? `Unpin ${project.name}` : `Pin ${project.name}`}
+                          title={favoriteProjectIds.has(project.id) ? 'Unpin project' : 'Pin project'}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
           </>
         )}
       </nav>
