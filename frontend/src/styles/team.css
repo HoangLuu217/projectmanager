@@ -519,6 +519,11 @@
   color: #0f172a;
 }
 
+.team-tab:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 .team-tab.active {
   background: linear-gradient(135deg, rgba(15, 118, 110, 0.16), rgba(37, 99, 235, 0.14));
   color: #0d5f5a;
@@ -530,6 +535,34 @@
   display: grid;
   align-content: start;
   gap: 14px;
+}
+
+.team-detail-skeleton {
+  pointer-events: none;
+}
+
+.team-detail-skeleton__actions,
+.team-detail-skeleton__tabs {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.team-detail-skeleton .team-skeleton-line--buttons {
+  width: 150px;
+  max-width: 100%;
+}
+
+.team-table-skeleton-row {
+  height: 54px;
+  border-bottom: 1px solid #e5e7eb;
+  background: linear-gradient(90deg, #f8fafc 0%, #eef2f7 45%, #f8fafc 100%);
+  background-size: 220% 100%;
+  animation: team-skeleton-pulse 1.4s linear infinite;
+}
+
+.team-table-skeleton-row:last-child {
+  border-bottom: 0;
 }
 
 .team-danger-btn {
@@ -702,6 +735,10 @@
   background: #ffffff;
   border: 1px solid #d1d5db;
   min-width: 160px;
+}
+
+.team-tracking-filter-card.team-detail-skeleton .team-tracking-filters .team-skeleton-line--buttons {
+  width: 160px;
 }
 
 .intern-kpi-grid {

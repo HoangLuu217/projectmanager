@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
 import { projectService, type ProjectMember } from '../services/project.service';
 import { userService, type UserInfo } from '../services/user.service';
 import { useAuth } from '../auth/AuthContext';
@@ -33,6 +34,17 @@ const getMemberInitials = (fullName?: string, email?: string, userId?: number): 
   const first = words[0]?.charAt(0) || 'U';
   const second = words.length > 1 ? words[1].charAt(0) : words[0]?.charAt(1) || '';
   return `${first}${second}`.toUpperCase();
+};
+
+const fadeInUp = {
+  initial: { opacity: 0, y: 14 },
+  animate: { opacity: 1, y: 0 },
+  exit: { opacity: 0, y: -10 },
+};
+
+const sectionTransition = {
+  duration: 0.24,
+  ease: 'easeOut' as const,
 };
 
 export const TeamDetailPage = () => {
@@ -552,9 +564,30 @@ export const TeamDetailPage = () => {
 
   if (loading) {
     return (
-      <div className="page-shell">
-        <p>Loading team details...</p>
-      </div>
+      <section className="dashboard-section team-detail-layout">
+        <div className="panel-card team-detail-top team-detail-skeleton">
+          <div className="team-skeleton-line team-skeleton-line--title" />
+          <div className="team-skeleton-line team-skeleton-line--meta" />
+          <div className="team-detail-skeleton__actions">
+            <div className="team-skeleton-line team-skeleton-line--buttons" />
+            <div className="team-skeleton-line team-skeleton-line--buttons" />
+          </div>
+          <div className="team-detail-skeleton__tabs">
+            <div className="team-skeleton-line team-skeleton-line--buttons" />
+            <div className="team-skeleton-line team-skeleton-line--buttons" />
+          </div>
+        </div>
+
+        <div className="panel-card team-members-panel team-detail-skeleton">
+          <div className="team-skeleton-line team-skeleton-line--buttons" />
+          <div className="team-members-table-wrap">
+            <div className="team-table-skeleton-row" />
+            <div className="team-table-skeleton-row" />
+            <div className="team-table-skeleton-row" />
+            <div className="team-table-skeleton-row" />
+          </div>
+        </div>
+      </section>
     );
   }
 
@@ -572,7 +605,12 @@ export const TeamDetailPage = () => {
   return (
     <>
       <section className="dashboard-section team-detail-layout">
-        <div className="panel-card team-detail-top">
+        <motion.div
+          className="panel-card team-detail-top"
+          initial={fadeInUp.initial}
+          animate={fadeInUp.animate}
+          transition={sectionTransition}
+        >
           <div className="section-header">
             <h2>{team?.name ?? `Team #${parsedTeamId}`}</h2>
             <p>
@@ -614,10 +652,18 @@ export const TeamDetailPage = () => {
               Intern Tracking
             </button>
           </div>
-        </div>
+        </motion.div>
 
-        {activeTab === 'members' && (
-          <div className="panel-card team-members-panel">
+        <AnimatePresence mode="wait">
+          {activeTab === 'members' && (
+            <motion.div
+              key="members-tab"
+              className="panel-card team-members-panel"
+              initial={fadeInUp.initial}
+              animate={fadeInUp.animate}
+              exit={fadeInUp.exit}
+              transition={sectionTransition}
+            >
             {canManageTeam ? (
               <div className="project-actions team-members-actions">
                 <button
@@ -696,11 +742,18 @@ export const TeamDetailPage = () => {
                 </table>
               </div>
             )}
-          </div>
-        )}
+            </motion.div>
+          )}
 
-        {activeTab === 'intern-tracking' && (
-          <div className="team-detail-stack">
+          {activeTab === 'intern-tracking' && (
+            <motion.div
+              key="intern-tracking-tab"
+              className="team-detail-stack"
+              initial={fadeInUp.initial}
+              animate={fadeInUp.animate}
+              exit={fadeInUp.exit}
+              transition={sectionTransition}
+            >
             {internError && (
               <div className="panel-card">
                 <p className="muted">{internError}</p>
@@ -717,10 +770,39 @@ export const TeamDetailPage = () => {
               </div>
             )}
 
-            {!internPerformance && !internError && (
+            {!internPerformance && !internError && !internLoading && (
               <div className="panel-card">
-                <p className="muted">{internLoading ? 'Loading intern tracking...' : 'No intern data.'}</p>
+                <p className="muted">No intern data.</p>
               </div>
+            )}
+
+            {internLoading && !internPerformance && !internError && (
+              <>
+                <div className="panel-card team-tracking-filter-card team-detail-skeleton">
+                  <div className="team-skeleton-line team-skeleton-line--title" />
+                  <div className="team-tracking-filters">
+                    <div className="team-skeleton-line team-skeleton-line--buttons" />
+                    <div className="team-skeleton-line team-skeleton-line--buttons" />
+                    <div className="team-skeleton-line team-skeleton-line--buttons" />
+                    <div className="team-skeleton-line team-skeleton-line--buttons" />
+                  </div>
+                </div>
+
+                <div className="stats-grid intern-kpi-grid">
+                  {[...Array(9)].map((_, index) => (
+                    <motion.div
+                      key={`intern-kpi-skeleton-${index}`}
+                      className="stat-card intern-kpi-card team-detail-skeleton"
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.2, delay: index * 0.03 }}
+                    >
+                      <div className="team-skeleton-line team-skeleton-line--meta" />
+                      <div className="team-skeleton-line team-skeleton-line--title" />
+                    </motion.div>
+                  ))}
+                </div>
+              </>
             )}
 
             {internPerformance && (
@@ -765,42 +847,42 @@ export const TeamDetailPage = () => {
                 </div>
 
                 <div className="stats-grid intern-kpi-grid">
-                  <div className="stat-card intern-kpi-card">
+                  <motion.div className="stat-card intern-kpi-card" whileHover={{ y: -4 }} transition={{ duration: 0.18 }}>
                     <span className="muted">Active Interns</span>
                     <strong>{internPerformance.summary.active_interns}</strong>
-                  </div>
-                  <div className="stat-card intern-kpi-card">
+                  </motion.div>
+                  <motion.div className="stat-card intern-kpi-card" whileHover={{ y: -4 }} transition={{ duration: 0.18 }}>
                     <span className="muted">Assigned Tasks</span>
                     <strong>{internPerformance.summary.assigned_task_count}</strong>
-                  </div>
-                  <div className="stat-card intern-kpi-card">
+                  </motion.div>
+                  <motion.div className="stat-card intern-kpi-card" whileHover={{ y: -4 }} transition={{ duration: 0.18 }}>
                     <span className="muted">Done Tasks</span>
                     <strong>{internPerformance.summary.done_task_count}</strong>
-                  </div>
-                  <div className="stat-card intern-kpi-card">
+                  </motion.div>
+                  <motion.div className="stat-card intern-kpi-card" whileHover={{ y: -4 }} transition={{ duration: 0.18 }}>
                     <span className="muted">In Progress</span>
                     <strong>{internPerformance.summary.in_progress_task_count}</strong>
-                  </div>
-                  <div className="stat-card intern-kpi-card">
+                  </motion.div>
+                  <motion.div className="stat-card intern-kpi-card" whileHover={{ y: -4 }} transition={{ duration: 0.18 }}>
                     <span className="muted">Overdue</span>
                     <strong>{internPerformance.summary.delayed_task_count}</strong>
-                  </div>
-                  <div className="stat-card intern-kpi-card">
+                  </motion.div>
+                  <motion.div className="stat-card intern-kpi-card" whileHover={{ y: -4 }} transition={{ duration: 0.18 }}>
                     <span className="muted">Updates</span>
                     <strong>{internPerformance.summary.update_count}</strong>
-                  </div>
-                  <div className="stat-card intern-kpi-card">
+                  </motion.div>
+                  <motion.div className="stat-card intern-kpi-card" whileHover={{ y: -4 }} transition={{ duration: 0.18 }}>
                     <span className="muted">Status Changes</span>
                     <strong>{internPerformance.summary.status_change_count}</strong>
-                  </div>
-                  <div className="stat-card intern-kpi-card">
+                  </motion.div>
+                  <motion.div className="stat-card intern-kpi-card" whileHover={{ y: -4 }} transition={{ duration: 0.18 }}>
                     <span className="muted">Done Transitions</span>
                     <strong>{internPerformance.summary.done_transition_count}</strong>
-                  </div>
-                  <div className="stat-card intern-kpi-card">
+                  </motion.div>
+                  <motion.div className="stat-card intern-kpi-card" whileHover={{ y: -4 }} transition={{ duration: 0.18 }}>
                     <span className="muted">Avg Completion (h)</span>
                     <strong>{internPerformance.summary.avg_completion_time_hours}</strong>
-                  </div>
+                  </motion.div>
                 </div>
 
                 <div className="panel-card">
@@ -1034,8 +1116,9 @@ export const TeamDetailPage = () => {
                 </div>
               </>
             )}
-          </div>
-        )}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </section>
 
       {isAddMemberModalOpen && (
