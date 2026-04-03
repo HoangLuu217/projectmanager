@@ -454,16 +454,7 @@
 }
 
 .team-detail-top::before {
-  content: '';
-  position: absolute;
-  right: -66px;
-  bottom: -76px;
-  width: 240px;
-  height: 240px;
-  border-radius: 999px;
-  background: radial-gradient(circle at 38% 38%, rgba(15, 118, 110, 0.2), rgba(15, 118, 110, 0.03));
-  pointer-events: none;
-  z-index: 0;
+  display: none;
 }
 
 .team-detail-top > * {

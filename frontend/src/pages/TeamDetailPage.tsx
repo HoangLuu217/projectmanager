@@ -334,6 +334,15 @@ export const TeamDetailPage = () => {
       .slice(0, 8);
   }, [memberSearchQuery, members, projectMembers]);
 
+  const confirmRemoveUserName = useMemo(() => {
+    if (confirmRemoveUserId === null) {
+      return '';
+    }
+
+    const targetMember = members.find((member) => member.user_id === confirmRemoveUserId);
+    return targetMember?.user?.full_name || targetMember?.user?.email || `User #${confirmRemoveUserId}`;
+  }, [confirmRemoveUserId, members]);
+
   const handleRemoveMember = async (userId: number) => {
     if (!canManageTeam) {
       setAddMemberNotice('Only the project owner or mentor can remove members from this team.');
@@ -1309,7 +1318,7 @@ export const TeamDetailPage = () => {
               <h3>Confirm Remove Member</h3>
             </div>
             <p className="notification-modal__content">
-              Remove user #{confirmRemoveUserId} from this team?
+              Remove {confirmRemoveUserName} from this team?
             </p>
             <div className="notification-modal__actions">
               <button
