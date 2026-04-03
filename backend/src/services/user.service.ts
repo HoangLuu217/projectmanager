@@ -18,7 +18,7 @@ class UserService {
     // Lấy project activities của user
     const projectActivities = await projectActivityRepo.find({
       where: { user_id: userId },
-      relations: ['project'],
+      relations: ['project', 'user'],
       order: { created_at: 'DESC' },
       take: limit,
     });
@@ -28,22 +28,36 @@ class UserService {
       ...taskHistories.map(th => ({
         id: `th-${th.id}`,
         type: 'task_change',
+        source: 'INTERNAL',
         description: `Changed ${th.field_name} from "${th.old_value}" to "${th.new_value}"`,
         project_id: th.task?.project_id ?? null,
+        project_gitlab_url: null,
         entity_type: 'task',
         entity_id: th.task_id.toString(),
         entity_name: th.task?.title || 'Unknown Task',
         timestamp: th.changed_at,
+        actor: {
+          name: th.changedByUser?.full_name ?? null,
+          username: th.changedByUser?.email?.split('@')[0] ?? null,
+          avatar_url: th.changedByUser?.avatar_url ?? null,
+        },
       })),
       ...projectActivities.map(pa => ({
         id: `pa-${pa.id}`,
         type: pa.type,
+        source: pa.source,
         description: pa.description || '',
         project_id: pa.project_id,
+        project_gitlab_url: pa.project?.gitlabProjectUrl ?? null,
         entity_type: pa.entity_type,
         entity_id: pa.entity_id,
         project_name: pa.project?.name || 'Unknown Project',
         timestamp: pa.created_at,
+        actor: {
+          name: pa.user?.full_name ?? null,
+          username: pa.user?.email?.split('@')[0] ?? null,
+          avatar_url: pa.user?.avatar_url ?? null,
+        },
       })),
     ]
       .sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime())

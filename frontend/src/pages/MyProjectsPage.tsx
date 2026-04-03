@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { projectService, type Project } from '../services/project.service';
-import { PROJECTS_REFRESH_EVENT } from '../utils/project-events';
+import { FAVORITE_PROJECTS_UPDATED_EVENT, PROJECTS_REFRESH_EVENT, type FavoriteProjectsUpdatedDetail } from '../utils/project-events';
 type SortBy = 'recent' | 'name';
 type StatusFilter = 'all' | 'planning' | 'active' | 'on_hold' | 'completed' | 'cancelled';
+type ViewTab = 'contributed' | 'starred' | 'personal' | 'member' | 'inactive';
 
 const formatStatusLabel = (status: string | null | undefined): string => {
   const value = (status ?? 'planning').toLowerCase();
@@ -21,13 +22,36 @@ const formatStatusLabel = (status: string | null | undefined): string => {
   }
 };
 
-const getStatusTone = (status: string | null | undefined): string => {
-  const value = (status ?? 'planning').toLowerCase();
-  if (value === 'active') return 'is-active';
-  if (value === 'completed') return 'is-completed';
-  if (value === 'on_hold') return 'is-on-hold';
-  if (value === 'cancelled') return 'is-cancelled';
-  return 'is-planning';
+const formatRoleLabel = (role: string | null | undefined): string => {
+  const value = (role ?? 'member').toLowerCase();
+  if (value === 'owner') return 'Owner';
+  if (value === 'mentor') return 'Mentor';
+  if (value === 'developer') return 'Developer';
+  if (value === 'viewer') return 'Viewer';
+  return 'Member';
+};
+
+const getVisibilityInfo = (project: Project): { icon: string; label: string } => {
+  const visibility = String(project.gitlabVisibility ?? '').toLowerCase();
+  if (visibility === 'public') {
+    return { icon: 'bi-globe2', label: 'Public' };
+  }
+  if (visibility === 'internal') {
+    return { icon: 'bi-building', label: 'Internal' };
+  }
+  return { icon: 'bi-shield-lock', label: 'Private' };
+};
+
+const isInactiveProject = (project: Project): boolean => {
+  const status = (project.status ?? 'planning').toLowerCase();
+  return status === 'on_hold' || status === 'completed' || status === 'cancelled';
+};
+
+const isOwnerProject = (project: Project): boolean => (project.memberRole ?? '').toLowerCase() === 'owner';
+
+const isContributorProject = (project: Project): boolean => {
+  const role = (project.memberRole ?? '').toLowerCase();
+  return role === 'owner' || role === 'mentor' || role === 'developer';
 };
 
 type MyProjectsCache = {
@@ -42,9 +66,12 @@ export const MyProjectsPage = () => {
   const [loading, setLoading] = useState(!myProjectsCache);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [favoriteProjectIds, setFavoriteProjectIds] = useState<Set<number>>(new Set());
+  const [favoriteActionProjectId, setFavoriteActionProjectId] = useState<number | null>(null);
   const [query, setQuery] = useState('');
   const [sortBy, setSortBy] = useState<SortBy>('recent');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [viewTab, setViewTab] = useState<ViewTab>('contributed');
 
   const loadProjects = useCallback(async (background = false) => {
     try {
@@ -55,8 +82,12 @@ export const MyProjectsPage = () => {
       }
       setError(null);
 
-      const allProjects = await projectService.getProjects();
+      const [allProjects, favoriteProjects] = await Promise.all([
+        projectService.getProjects(),
+        projectService.getFavoriteProjects(),
+      ]);
       setProjects(allProjects);
+      setFavoriteProjectIds(new Set(favoriteProjects.map((project) => project.id)));
       myProjectsCache = {
         projects: allProjects,
         savedAt: Date.now(),
@@ -85,29 +116,52 @@ export const MyProjectsPage = () => {
     };
   }, [loadProjects]);
 
-  const gitlabLinkedCount = useMemo(() => projects.filter((project) => Boolean(project.gitlabProjectId)).length, [projects]);
-  const activeCount = useMemo(
-    () => projects.filter((project) => (project.status ?? 'planning').toLowerCase() === 'active').length,
-    [projects],
-  );
-  const planningCount = useMemo(
-    () => projects.filter((project) => (project.status ?? 'planning').toLowerCase() === 'planning').length,
-    [projects],
-  );
+  useEffect(() => {
+    const handleFavoriteProjectsUpdated = (event: Event) => {
+      const customEvent = event as CustomEvent<FavoriteProjectsUpdatedDetail>;
+      setFavoriteProjectIds(new Set(customEvent.detail.favorites.map((project) => project.id)));
+    };
 
-  const truncateDescription = (text: string | null | undefined, wordLimit: number = 10): string => {
-    if (!text) return '';
-    const words = text.trim().split(/\s+/).filter(Boolean);
-    if (words.length > wordLimit) {
-      return words.slice(0, wordLimit).join(' ') + '...';
-    }
-    return words.join(' ');
-  };
+    window.addEventListener(FAVORITE_PROJECTS_UPDATED_EVENT, handleFavoriteProjectsUpdated);
+    return () => {
+      window.removeEventListener(FAVORITE_PROJECTS_UPDATED_EVENT, handleFavoriteProjectsUpdated);
+    };
+  }, []);
+
+  const tabCounts = useMemo(
+    () => ({
+      contributed: projects.filter(isContributorProject).length,
+      starred: favoriteProjectIds.size,
+      personal: projects.filter(isOwnerProject).length,
+      member: projects.filter((project) => !isOwnerProject(project)).length,
+      inactive: projects.filter(isInactiveProject).length,
+    }),
+    [projects, favoriteProjectIds],
+  );
 
   const filteredProjects = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
 
-    const searched = projects.filter((project) => {
+    const tabScoped = projects.filter((project) => {
+      if (viewTab === 'contributed') {
+        return isContributorProject(project);
+      }
+      if (viewTab === 'starred') {
+        return favoriteProjectIds.has(project.id);
+      }
+      if (viewTab === 'personal') {
+        return isOwnerProject(project);
+      }
+      if (viewTab === 'member') {
+        return !isOwnerProject(project);
+      }
+      if (viewTab === 'inactive') {
+        return isInactiveProject(project);
+      }
+      return true;
+    });
+
+    const searched = tabScoped.filter((project) => {
       if (!normalizedQuery) {
         return true;
       }
@@ -130,7 +184,25 @@ export const MyProjectsPage = () => {
     });
 
     return sorted;
-  }, [projects, query, sortBy, statusFilter]);
+  }, [projects, favoriteProjectIds, query, sortBy, statusFilter, viewTab]);
+
+  const handleToggleFavorite = useCallback(
+    async (projectId: number) => {
+      try {
+        setFavoriteActionProjectId(projectId);
+        const isFavorite = favoriteProjectIds.has(projectId);
+        const updatedFavorites = isFavorite
+          ? await projectService.removeFavoriteProject(projectId)
+          : await projectService.addFavoriteProject(projectId);
+        setFavoriteProjectIds(new Set(updatedFavorites.map((project) => project.id)));
+      } catch (err) {
+        console.error('Failed to update project favorite:', err);
+      } finally {
+        setFavoriteActionProjectId(null);
+      }
+    },
+    [favoriteProjectIds],
+  );
 
   if (error) {
     return (
@@ -145,38 +217,53 @@ export const MyProjectsPage = () => {
 
   return (
     <section className="dashboard-section projects-hub">
-      <div className="projects-hero">
+      <div className="projects-list-header">
         <div>
-          <p className="eyebrow">Workspace Projects</p>
-          <h2>My Projects</h2>  
-          <p className="projects-hero__description">Browse active workspaces, jump into detail pages, and monitor visibility at a glance.</p>
+          <p className="projects-list-header__crumb">
+            Your work / <strong>Projects</strong>
+          </p>
+          <h2>Projects</h2>
         </div>
-        <div className="projects-hero__stats">
-          <article className="projects-stat">
-            <span>Total</span>
-            <strong>{projects.length}</strong>
-          </article>
-          <article className="projects-stat">
-            <span>Active</span>
-            <strong>{activeCount}</strong>
-          </article>
-          <article className="projects-stat">
-            <span>Planning</span>
-            <strong>{planningCount}</strong>
-          </article>
-          <article className="projects-stat">
-            <span>GitLab Linked</span>
-            <strong>{gitlabLinkedCount}</strong>
-          </article>
+        <div className="projects-list-header__actions">
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => {
+              window.dispatchEvent(new CustomEvent('app:create-project-open'));
+            }}
+          >
+            New project
+          </button>
         </div>
       </div>
 
-      <div className="projects-toolbar">
+      <ul className="projects-view-tabs" role="tablist" aria-label="Project categories">
+        {[
+          { key: 'contributed' as const, label: 'Contributed' },
+          { key: 'starred' as const, label: 'Starred' },
+          { key: 'personal' as const, label: 'Personal' },
+          { key: 'member' as const, label: 'Member' },
+          { key: 'inactive' as const, label: 'Inactive' },
+        ].map((tab) => (
+          <li key={tab.key}>
+            <button
+              type="button"
+              className={`projects-view-tabs__btn${viewTab === tab.key ? ' is-active' : ''}`}
+              onClick={() => setViewTab(tab.key)}
+            >
+              <span>{tab.label}</span>
+              <span className="projects-view-tabs__count">{tabCounts[tab.key]}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+
+      <div className="projects-filter-row">
         <label className="projects-toolbar__search">
-          <i className="bi bi-search" aria-hidden="true" />
+          <i className="bi bi-funnel" aria-hidden="true" />
           <input
             type="text"
-            placeholder="Search by project name or description"
+            placeholder="Filter or search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
@@ -195,14 +282,13 @@ export const MyProjectsPage = () => {
             <option value="completed">Completed</option>
             <option value="cancelled">Cancelled</option>
           </select>
-
           <select
             value={sortBy}
             onChange={(event) => setSortBy(event.target.value as SortBy)}
             aria-label="Sort projects"
           >
-            <option value="recent">Recently created</option>
-            <option value="name">Name A-Z</option>
+            <option value="name">Name</option>
+            <option value="recent">Recent</option>
           </select>
         </div>
       </div>
@@ -229,37 +315,48 @@ export const MyProjectsPage = () => {
           </button>
         </div>
       ) : (
-        <div className="project-grid project-grid--modern">
-          {filteredProjects.map((project) => (
-            <article key={project.id} className="project-card project-card--modern">
-              <div className="project-card__header project-card__header--modern project-card__top">
-                <h3>
-                  <Link to={`/projects/${project.id}`}>{project.name}</Link>
-                </h3>
-                <span className={`project-status-badge ${getStatusTone(project.status)}`}>
-                  {formatStatusLabel(project.status)}
+        <div className="projects-list-shell">
+          {filteredProjects.map((project) => {
+            const visibilityInfo = getVisibilityInfo(project);
+            return (
+              <article key={project.id} className="project-row">
+              <div className="project-row__main">
+                <span className="project-row__avatar" aria-hidden="true">
+                  {project.name.slice(0, 1).toUpperCase()}
+                </span>
+                <div className="project-row__title-wrap">
+                  <h3>
+                    <Link to={`/projects/${project.id}`}>{project.name}</Link>
+                    <span className="project-row__badge">{formatRoleLabel(project.memberRole)}</span>
+                    <span className="project-row__visibility" title={visibilityInfo.label} aria-label={visibilityInfo.label}>
+                      <i className={`bi ${visibilityInfo.icon}`} aria-hidden="true" />
+                    </span>
+                  </h3>
+                </div>
+              </div>
+              <div className="project-row__meta">
+                <span className="project-row__stats">
+                  <i className="bi bi-record-circle" aria-hidden="true" /> {formatStatusLabel(project.status)}
                 </span>
               </div>
-
-              <p className="project-description">{truncateDescription(project.description) || 'No description yet.'}</p>
-
-              <div className="project-meta project-meta--modern">
-                <span className="project-card__id">
-                  <i className="bi bi-hash" aria-hidden="true" /> {project.id}
-                </span>
-                <span className={project.gitlabProjectId ? 'project-signal is-linked' : 'project-signal'}>
-                  <i className="bi bi-git" aria-hidden="true" /> {project.gitlabProjectId ? 'GitLab linked' : 'No GitLab'}
-                </span>
+              <div className="project-row__actions">
+                <button
+                  type="button"
+                  className={`project-pin-btn${favoriteProjectIds.has(project.id) ? ' is-pinned' : ''}`}
+                  onClick={() => void handleToggleFavorite(project.id)}
+                  disabled={favoriteActionProjectId === project.id}
+                  aria-label={favoriteProjectIds.has(project.id) ? 'Unpin project' : 'Pin project'}
+                  title={favoriteProjectIds.has(project.id) ? 'Unpin project' : 'Pin project'}
+                >
+                  <i
+                    className={`bi ${favoriteProjectIds.has(project.id) ? 'bi-pin-angle-fill' : 'bi-pin-angle'}`}
+                    aria-hidden="true"
+                  />
+                </button>
               </div>
-
-              <div className="project-actions">
-                <Link to={`/projects/${project.id}`} className="btn project-open-btn">
-                  Open workspace
-                  <i className="bi bi-arrow-up-right" aria-hidden="true" />
-                </Link>
-              </div>
-            </article>
-          ))}
+              </article>
+            );
+          })}
         </div>
       )}
     </section>

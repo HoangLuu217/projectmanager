@@ -215,6 +215,16 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
     setIsNotificationOpen(false);
   };
 
+  useEffect(() => {
+    const openCreateFromAnywhere = () => {
+      handleOpenCreate();
+    };
+    window.addEventListener('app:create-project-open', openCreateFromAnywhere);
+    return () => {
+      window.removeEventListener('app:create-project-open', openCreateFromAnywhere);
+    };
+  }, []);
+
   const handleRequestConnectGitlab = () => {
     setIsCreateOpen(false);
     navigate('/profile');

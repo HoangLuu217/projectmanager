@@ -468,7 +468,7 @@ export const ProjectActivityPage = () => {
                     <div className="small activity-entry__line activity-entry__summary">
                       <i className={`bi ${getEventIconClass(activity)} activity-entry__icon`} aria-hidden="true" />
                       <span className="activity-entry__line-text">{formatActivityLabel(activity)}</span>
-                      {getEntityUrl(activity) ? (
+                      {activity.source === 'GITLAB' && getEntityUrl(activity) ? (
                         <>
                           <span className="text-muted">-</span>
                           <a href={getEntityUrl(activity) ?? undefined} target="_blank" rel="noreferrer" className="activity-link activity-entry__line-text">
