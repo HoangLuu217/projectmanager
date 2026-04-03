@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuth } from '../auth/AuthContext';
 import { projectService, type Project, type ProjectActivity, type ProjectMember } from '../services/project.service';
@@ -414,7 +414,11 @@ export const ProjectActivityPage = () => {
     <section className="project-detail-shell project-overview-page">
       <section className="project-detail-panel align-content-start">
         <p className="small text-muted mb-2">
-          Project Hub / Projects / <strong className="text-body">Activity</strong>
+          <Link to="/" className="text-muted text-decoration-none">Project Hub</Link>
+          {' / '}
+          <Link to={`/projects/${projectId}`} className="text-muted text-decoration-none">Projects</Link>
+          {' / '}
+          <strong className="text-body">Activity</strong>
         </p>
 
 
