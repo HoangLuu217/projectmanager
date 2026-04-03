@@ -22,6 +22,18 @@
   gap: 14px;
 }
 
+.team-list-breadcrumb {
+  margin: 0;
+  padding: 2px 2px 0;
+  font-size: 13px;
+  color: #6b7280;
+}
+
+.team-list-breadcrumb strong {
+  color: #111827;
+  font-weight: 700;
+}
+
 .team-list-page::before {
   display: none;
 }
@@ -392,6 +404,18 @@
   gap: 16px;
 }
 
+.team-detail-breadcrumb {
+  margin: 0;
+  padding: 2px 2px 0;
+  font-size: 13px;
+  color: #6b7280;
+}
+
+.team-detail-breadcrumb strong {
+  color: #111827;
+  font-weight: 700;
+}
+
 .team-detail-layout::before {
   content: '';
   position: absolute;
@@ -438,12 +462,16 @@
 .team-detail-top {
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
   gap: 14px;
   padding: 24px;
-  border-radius: 24px;
+  border-radius: 16px;
   border: 1px solid rgba(15, 118, 110, 0.24);
   background: linear-gradient(145deg, rgba(255, 255, 255, 0.98), rgba(240, 253, 250, 0.9));
-  overflow: hidden;
+  overflow: visible;
+  z-index: 30;
+  backdrop-filter: blur(6px);
 }
 
 .team-detail-top::before {
@@ -456,6 +484,12 @@
   border-radius: 999px;
   background: radial-gradient(circle at 38% 38%, rgba(15, 118, 110, 0.2), rgba(15, 118, 110, 0.03));
   pointer-events: none;
+  z-index: 0;
+}
+
+.team-detail-top > * {
+  position: relative;
+  z-index: 1;
 }
 
 .team-detail-top .section-header h2 {
@@ -473,8 +507,84 @@
 }
 
 .team-detail-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  width: fit-content;
+  margin-left: auto;
   margin-bottom: 0;
   gap: 10px;
+}
+
+.team-hamburger {
+  position: relative;
+}
+
+.team-hamburger__trigger {
+  min-width: 0;
+  width: 44px;
+  height: 40px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.team-hamburger__trigger i {
+  font-size: 18px;
+}
+
+.team-hamburger__menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 208px;
+  padding: 8px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  background: #ffffff;
+  box-shadow: 0 16px 30px rgba(15, 23, 42, 0.14);
+  display: grid;
+  gap: 4px;
+  z-index: 80;
+}
+
+.team-hamburger__item {
+  min-height: 38px;
+  text-align: left;
+  border: 1px solid transparent;
+  background: #ffffff;
+  color: #111827;
+  border-radius: 9px;
+  padding: 0 11px;
+  font-size: 13px;
+  font-weight: 600;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.team-hamburger__item:hover {
+  background: #f8fafc;
+  border-color: rgba(148, 163, 184, 0.28);
+}
+
+.team-hamburger__item.active {
+  color: #0f766e;
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(16, 185, 129, 0.24);
+}
+
+.team-hamburger__item:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.team-hamburger__item--danger {
+  color: #b91c1c;
+}
+
+.team-hamburger__item--danger:hover {
+  background: #fff1f2;
+  border-color: rgba(248, 113, 113, 0.3);
 }
 
 .team-detail-top .project-actions > .btn,
@@ -579,11 +689,26 @@
 
 .team-members-panel {
   background: #ffffff;
+  border-radius: 16px;
+  padding: 24px;
+  box-shadow: 0 16px 36px rgba(15, 23, 42, 0.08);
 }
 
 .team-members-actions {
-  margin-bottom: 12px;
+  margin-bottom: 16px;
   justify-content: flex-start;
+}
+
+.team-members-actions .btn.btn-primary {
+  min-height: 46px;
+  border-radius: 12px;
+  transition: transform 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.team-members-actions .btn.btn-primary:hover {
+  transform: translateY(-1px) scale(1.02);
+  background: #059669;
+  box-shadow: 0 10px 20px rgba(16, 185, 129, 0.28);
 }
 
 .team-members-table-wrap {
@@ -606,6 +731,10 @@
 
 .team-members-table tbody tr:hover {
   background: #f9fafb;
+}
+
+.team-members-table td {
+  transition: background-color 0.2s ease;
 }
 
 .team-member-name-cell {
@@ -632,6 +761,11 @@
 .team-member-name {
   font-weight: 600;
   color: #111827;
+}
+
+.team-joined-at {
+  color: #6b7280;
+  font-size: 13px;
 }
 
 .role-pill {
@@ -935,7 +1069,12 @@
   }
 
   .team-detail-top {
+    grid-template-columns: 1fr;
     padding: 20px;
+  }
+
+  .team-detail-actions {
+    justify-self: end;
   }
 
   .intern-kpi-grid {
@@ -1000,9 +1139,28 @@
     min-width: 0;
   }
 
+  .team-hamburger {
+    width: 100%;
+  }
+
+  .team-hamburger__trigger {
+    width: 100%;
+  }
+
+  .team-hamburger__menu {
+    left: 0;
+    right: 0;
+    min-width: 0;
+  }
+
   .team-detail-top {
     border-radius: 18px;
     padding: 18px;
+  }
+
+  .team-detail-actions {
+    width: 100%;
+    justify-content: flex-end;
   }
 
   .team-members-table {

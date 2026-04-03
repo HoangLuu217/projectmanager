@@ -65,6 +65,9 @@ export const TeamDetailPage = () => {
   const [confirmRemoveUserId, setConfirmRemoveUserId] = useState<number | null>(null);
   const [confirmDeleteTeam, setConfirmDeleteTeam] = useState(false);
   const [deletingTeam, setDeletingTeam] = useState(false);
+  const [isRenameTeamModalOpen, setIsRenameTeamModalOpen] = useState(false);
+  const [renamingTeam, setRenamingTeam] = useState(false);
+  const [renameTeamValue, setRenameTeamValue] = useState('');
   const [addMemberNotice, setAddMemberNotice] = useState<string | null>(null);
   const [isAddMemberModalOpen, setIsAddMemberModalOpen] = useState(false);
   const [memberSearchQuery, setMemberSearchQuery] = useState('');
@@ -78,6 +81,8 @@ export const TeamDetailPage = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const loadRequestSeqRef = useRef(0);
+  const actionMenuRef = useRef<HTMLDivElement | null>(null);
+  const [isActionMenuOpen, setIsActionMenuOpen] = useState(false);
 
   const canManageTeam = useMemo(() => {
     if (!user) {
@@ -456,6 +461,36 @@ export const TeamDetailPage = () => {
     }
   };
 
+  const handleUpdateTeamName = async () => {
+    try {
+      if (!canManageTeam) {
+        setAddMemberNotice('Only the project owner or mentor can update team name.');
+        return;
+      }
+
+      if (Number.isNaN(parsedProjectId) || Number.isNaN(parsedTeamId)) {
+        return;
+      }
+
+      const nextName = renameTeamValue.trim();
+      if (!nextName) {
+        setAddMemberNotice('Team name is required.');
+        return;
+      }
+
+      setRenamingTeam(true);
+      const updatedTeam = await teamService.updateTeam(parsedProjectId, parsedTeamId, nextName);
+      setTeam((prev) => (prev ? { ...prev, name: updatedTeam.name, updated_at: updatedTeam.updated_at } : updatedTeam));
+      setIsRenameTeamModalOpen(false);
+      setAddMemberNotice('Team name updated successfully.');
+    } catch (err: any) {
+      const message = String(err?.response?.data?.error || err?.message || '').trim();
+      setAddMemberNotice(message || 'Unable to update team name.');
+    } finally {
+      setRenamingTeam(false);
+    }
+  };
+
   const memberRoleByUserId = useMemo(() => {
     const map = new Map<number, string>();
     const currentProjectId = team?.project_id ?? parsedProjectId;
@@ -562,6 +597,21 @@ export const TeamDetailPage = () => {
     }
   }, [activeTab, canManageTeam]);
 
+  useEffect(() => {
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (!actionMenuRef.current) {
+        return;
+      }
+
+      if (!actionMenuRef.current.contains(event.target as Node)) {
+        setIsActionMenuOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, []);
+
   if (loading) {
     return (
       <section className="dashboard-section team-detail-layout">
@@ -605,6 +655,10 @@ export const TeamDetailPage = () => {
   return (
     <>
       <section className="dashboard-section team-detail-layout">
+        <p className="team-detail-breadcrumb">
+          Project Hub / Projects / <strong>Team</strong>
+        </p>
+
         <motion.div
           className="panel-card team-detail-top"
           initial={fadeInUp.initial}
@@ -622,35 +676,75 @@ export const TeamDetailPage = () => {
             <Link className="btn btn-secondary" to={`/projects/${parsedProjectId}/teams`}>
               Back to Team List
             </Link>
-            {canManageTeam && (
+
+            <div className="team-hamburger" ref={actionMenuRef}>
               <button
                 type="button"
-                className="btn btn-secondary team-danger-btn"
-                onClick={() => setConfirmDeleteTeam(true)}
-                disabled={deletingTeam}
+                className="btn btn-secondary team-hamburger__trigger"
+                aria-haspopup="menu"
+                aria-expanded={isActionMenuOpen}
+                aria-label="Open team options"
+                title="Team options"
+                onClick={() => setIsActionMenuOpen((prev) => !prev)}
               >
-                {deletingTeam ? 'Deleting...' : 'Delete Team'}
+                <i className="bi bi-list" aria-hidden="true" />
               </button>
-            )}
-          </div>
 
-          <div className="team-tabs">
-            <button
-              type="button"
-              className={`team-tab ${activeTab === 'members' ? 'active' : ''}`}
-              onClick={() => setActiveTab('members')}
-            >
-              Members
-            </button>
-            <button
-              type="button"
-              className={`team-tab ${activeTab === 'intern-tracking' ? 'active' : ''}`}
-              onClick={() => setActiveTab('intern-tracking')}
-              disabled={!canManageTeam}
-              title={!canManageTeam ? 'Only owner/mentor can view intern tracking.' : undefined}
-            >
-              Intern Tracking
-            </button>
+              {isActionMenuOpen ? (
+                <div className="team-hamburger__menu" role="menu" aria-label="Team actions">
+                  <button
+                    type="button"
+                    className={`team-hamburger__item ${activeTab === 'members' ? 'active' : ''}`}
+                    onClick={() => {
+                      setActiveTab('members');
+                      setIsActionMenuOpen(false);
+                    }}
+                  >
+                    Members
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`team-hamburger__item ${activeTab === 'intern-tracking' ? 'active' : ''}`}
+                    onClick={() => {
+                      setActiveTab('intern-tracking');
+                      setIsActionMenuOpen(false);
+                    }}
+                    disabled={!canManageTeam}
+                    title={!canManageTeam ? 'Only owner/mentor can view intern tracking.' : undefined}
+                  >
+                    Intern Tracking
+                  </button>
+
+                  <button
+                    type="button"
+                    className="team-hamburger__item"
+                    onClick={() => {
+                      setRenameTeamValue(team?.name || '');
+                      setIsRenameTeamModalOpen(true);
+                      setIsActionMenuOpen(false);
+                    }}
+                    disabled={!canManageTeam}
+                    title={!canManageTeam ? 'Only owner/mentor can update team name.' : undefined}
+                  >
+                    Update Team Name
+                  </button>
+
+                  <button
+                    type="button"
+                    className="team-hamburger__item team-hamburger__item--danger"
+                    onClick={() => {
+                      setConfirmDeleteTeam(true);
+                      setIsActionMenuOpen(false);
+                    }}
+                    disabled={!canManageTeam || deletingTeam}
+                    title={!canManageTeam ? 'Only owner/mentor can delete team.' : undefined}
+                  >
+                    {deletingTeam ? 'Deleting...' : 'Delete Team'}
+                  </button>
+                </div>
+              ) : null}
+            </div>
           </div>
         </motion.div>
 
@@ -718,7 +812,7 @@ export const TeamDetailPage = () => {
                               Active
                             </span>
                           </td>
-                          <td>{new Date(member.joined_at).toLocaleString()}</td>
+                          <td className="team-joined-at">{new Date(member.joined_at).toLocaleString()}</td>
                           {canManageTeam ? (
                             <td>
                               {isCurrentUser ? (
@@ -1287,6 +1381,46 @@ export const TeamDetailPage = () => {
                 disabled={deletingTeam}
               >
                 {deletingTeam ? 'Deleting...' : 'Delete Team'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {isRenameTeamModalOpen && (
+        <div className="modal-overlay" onClick={() => !renamingTeam && setIsRenameTeamModalOpen(false)}>
+          <div className="notification-modal" onClick={(event) => event.stopPropagation()}>
+            <div className="notification-modal__header">
+              <h3>Update Team Name</h3>
+            </div>
+            <div className="notification-modal__content">
+              <input
+                type="text"
+                className="role-select"
+                placeholder="Team name"
+                value={renameTeamValue}
+                onChange={(event) => setRenameTeamValue(event.target.value)}
+                maxLength={255}
+                autoFocus
+                disabled={renamingTeam}
+              />
+            </div>
+            <div className="notification-modal__actions">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setIsRenameTeamModalOpen(false)}
+                disabled={renamingTeam}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => void handleUpdateTeamName()}
+                disabled={renamingTeam}
+              >
+                {renamingTeam ? 'Updating...' : 'Save'}
               </button>
             </div>
           </div>

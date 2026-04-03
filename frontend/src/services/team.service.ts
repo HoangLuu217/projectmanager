@@ -126,6 +126,11 @@ class TeamService {
     return response.data;
   }
 
+  async updateTeam(projectId: number, teamId: number, name: string): Promise<Team> {
+    const response = await api.put<Team>(`/projects/${projectId}/teams/${teamId}`, { name });
+    return response.data;
+  }
+
   async getTeamsByProject(projectId: number): Promise<Team[]> {
     const response = await api.get<Team[]>(`/projects/${projectId}/teams`);
     return response.data;

@@ -266,6 +266,10 @@ export const TeamListPage = () => {
   return (
     <>
       <section className="dashboard-section team-list-page">
+        <p className="team-list-breadcrumb">
+          Project Hub / Projects / <strong>Team</strong>
+        </p>
+
         <div className="team-list-hero">
           <div className="team-list-topbar">
             <div className="section-header team-list-header">
