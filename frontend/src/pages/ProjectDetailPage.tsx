@@ -523,7 +523,6 @@ export const ProjectDetailPage = () => {
 
 	const isGitlabLinked = Boolean(project.gitlabProjectId || project.gitlabProjectUrl);
 	const selectedRepository = repoOptions.find((repo) => String(repo.id) === selectedRepoId) ?? null;
-	const creatorLabel = `U-${project.created_by}`;
 	const modalTitle =
 		activeModal === 'token'
 			? 'Project Access Token'
@@ -564,35 +563,8 @@ export const ProjectDetailPage = () => {
 		: canManageWorkspace
 			? 'Manager access'
 			: 'Member access';
-	const completionRate = sprintTotal > 0 ? Math.round((completedSprintCount / sprintTotal) * 100) : 0;
-	const governanceItems = [
-		{
-			label: 'Project status',
-			value: statusLabel(project.status),
-			hint: `Sprint completion progress: ${completionRate}%`,
-		},
-		{
-			label: 'Your access level',
-			value: permissionLabel,
-			hint: canManageWorkspace ? 'Can manage members and permissions' : 'Member-level access only',
-		},
-		{
-			label: 'GitLab connection',
-			value: isGitlabLinked ? 'Connected' : 'Not connected',
-			hint: isGitlabLinked ? 'Repository and pipeline tracking are available' : 'Connect GitLab to manage code workflow',
-		},
-		{
-			label: 'Workload density',
-			value: `${avgTasksPerSprint} tasks / sprint`,
-			hint: `${totalTasks} tasks across ${sprintTotal} sprints`,
-		},
-	];
 	const topSprints = filteredSprints.slice(0, 5);
 	const memberPreview = members.slice(0, 3);
-	const upcomingSprints = [...sprints]
-		.filter((item) => item?.end_date)
-		.sort((a, b) => new Date(a.end_date).getTime() - new Date(b.end_date).getTime())
-		.slice(0, 4);
 	const maxSprintTaskCount = Math.max(1, ...topSprints.map((item) => {
 		const sprintId = Number(item.id);
 		return Number.isFinite(sprintId) ? taskCountBySprint[sprintId] || 0 : 0;
@@ -665,7 +637,9 @@ export const ProjectDetailPage = () => {
 			</section>
 
 			<section className="pm-grid-main">
-				<article className="project-detail-panel pm-panel pm-panel--wide">
+				<article
+					className="project-detail-panel pm-panel pm-panel--wide"
+				>
 					<div className="project-detail-panel__header">
 						<h2>Sprint control board</h2>
 						<p>Track sprint timeline, deadlines, and workload distribution.</p>
@@ -709,64 +683,6 @@ export const ProjectDetailPage = () => {
 
 				<article className="project-detail-panel pm-panel">
 					<div className="project-detail-panel__header">
-						<h2>Governance and control</h2>
-						<p>Operational indicators for management decisions.</p>
-					</div>
-
-					<div className="pm-govern-list">
-						{governanceItems.map((item) => (
-							<div className="pm-govern-item" key={item.label}>
-								<div>
-									<span>{item.label}</span>
-									<p>{item.hint}</p>
-								</div>
-								<strong>{item.value}</strong>
-							</div>
-						))}
-					</div>
-				</article>
-			</section>
-
-			<section className="pm-grid-secondary">
-				<article id="project-members" className="project-detail-panel pm-panel">
-					<div className="project-detail-panel__header">
-						<h2>Upcoming milestones</h2>
-						<p>Nearest sprint deadlines to support priority planning.</p>
-					</div>
-
-					{upcomingSprints.length === 0 ? (
-						<div className="empty-card">
-							<p>No upcoming sprint deadlines.</p>
-						</div>
-					) : (
-						<div className="pm-milestone-list">
-							{upcomingSprints.map((sprint) => {
-								const sprintId = Number(sprint.id);
-								const sprintTasks = Number.isFinite(sprintId) ? taskCountBySprint[sprintId] || 0 : 0;
-								const dueDate = new Date(sprint.end_date).toLocaleDateString();
-								const status = String(sprint.status || 'PLANNING').toLowerCase();
-								return (
-									<div className="pm-milestone-row" key={sprint.id}>
-										<div className="project-member-cell project-member-cell--identity">
-											<span className="project-member-avatar">{String(sprint.name || `S${sprint.id}`).charAt(0).toUpperCase()}</span>
-											<div>
-												<strong>{sprint.name || `Sprint #${sprint.id}`}</strong>
-												<p>Due: {dueDate} • {sprintTasks} tasks</p>
-											</div>
-										</div>
-										<span className={`project-status-badge ${statusClassName(status)}`}>{String(sprint.status || 'PLANNING').replace('_', ' ')}</span>
-									</div>
-								);
-							})}
-							<Link className="pm-inline-link" to={`/projects/${projectId}/sprints`}>
-								Open sprint workspace
-							</Link>
-						</div>
-					)}
-				</article>
-
-				<article className="project-detail-panel pm-panel">
-					<div className="project-detail-panel__header">
 						<h2>Project team</h2>
 						<p>Current assignees and role ownership.</p>
 					</div>
@@ -799,70 +715,6 @@ export const ProjectDetailPage = () => {
 						</div>
 					)}
 				</article>
-
-				<section id="project-settings" className="project-detail-panel pm-panel">
-					<div className="project-detail-panel__header">
-						<h2>Management tools</h2>
-						<p>Quick access to core project administration actions.</p>
-					</div>
-					<div className="pm-actions-grid">
-						<Link className="project-settings-option" to={`/projects/${projectId}/members`}>
-							<i className="bi bi-people" aria-hidden="true" />
-							<span>Member directory</span>
-						</Link>
-						<Link className="project-settings-option" to={`/projects/${projectId}/teams`}>
-							<i className="bi bi-diagram-3" aria-hidden="true" />
-							<span>Manage teams</span>
-						</Link>
-						<Link className="project-settings-option" to={`/projects/${projectId}/sprints`}>
-							<i className="bi bi-kanban" aria-hidden="true" />
-							<span>Manage sprints</span>
-						</Link>
-						<Link className="project-settings-option" to={manageTasksHref}>
-							<i className="bi bi-list-task" aria-hidden="true" />
-							<span>Manage tasks</span>
-						</Link>
-						<Link className="project-settings-option" to={`/projects/${projectId}/gitlab`}>
-							<i className="bi bi-git" aria-hidden="true" />
-							<span>GitLab hub</span>
-						</Link>
-						<button type="button" className="project-settings-option" onClick={() => openModal('token')}>
-							<i className="bi bi-key" aria-hidden="true" />
-							<span>Project access token</span>
-						</button>
-						<button
-							type="button"
-							className="project-settings-option"
-							onClick={() => openModal('edit')}
-							disabled={!canEditProjectSettings}
-							title={!canEditProjectSettings ? 'Read-only access' : undefined}
-						>
-							<i className="bi bi-pencil-square" aria-hidden="true" />
-							<span>Edit project</span>
-						</button>
-						<button type="button" className="project-settings-option" onClick={() => openModal('repository')}>
-							<i className="bi bi-journal-code" aria-hidden="true" />
-							<span>Repository details</span>
-						</button>
-						<button
-							type="button"
-							className="project-settings-option danger"
-							onClick={() => openModal('delete')}
-							disabled={!canEditProjectSettings}
-							title={!canEditProjectSettings ? 'Read-only access' : undefined}
-						>
-							<i className="bi bi-trash" aria-hidden="true" />
-							<span>Delete project</span>
-						</button>
-					</div>
-				</section>
-			</section>
-
-			<section className="pm-footnote">
-				<span>Project ID #{project.id}</span>
-				<span>Owner {creatorLabel}</span>
-				<span>{completionRate}% sprint completion</span>
-				<span>{isGitlabLinked ? 'GitLab connected' : 'GitLab not connected'}</span>
 			</section>
 
 			{toast ? (
@@ -883,7 +735,6 @@ export const ProjectDetailPage = () => {
 
 						{activeModal === 'token' ? (
 							<>
-								<p className="muted">Generate or rotate GitLab token for automation pipelines and integrations.</p>
 								<div className="project-token-modal">
 									{tokenInfoLoading ? <p className="muted">Loading current access token...</p> : null}
 									{!tokenInfoLoading && currentAccessToken ? (
@@ -891,7 +742,6 @@ export const ProjectDetailPage = () => {
 											<div className="project-token-current-card__header">
 												<div>
 													<p className="project-token-current-card__label">Current token</p>
-													<strong>Project Access Token is active</strong>
 												</div>
 												<button type="button" className="btn btn-secondary" onClick={() => void handleCopyCurrentToken()}>
 													Copy token
