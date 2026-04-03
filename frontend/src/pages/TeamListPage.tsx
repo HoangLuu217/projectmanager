@@ -66,13 +66,6 @@ function getTeamStatus(team: Team, memberCount: number, progress: number): TeamS
   return 'active';
 }
 
-function matchMemberFilter(memberCount: number, filter: string): boolean {
-  if (filter === 'small') return memberCount >= 1 && memberCount <= 3;
-  if (filter === 'medium') return memberCount >= 4 && memberCount <= 7;
-  if (filter === 'large') return memberCount >= 8;
-  return true;
-}
-
 export const TeamListPage = () => {
   const { projectId } = useParams();
   const { accessToken } = useAuth();
@@ -89,7 +82,6 @@ export const TeamListPage = () => {
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
-  const [memberFilter, setMemberFilter] = useState<'all' | 'small' | 'medium' | 'large'>('all');
   const [teamMembersMap, setTeamMembersMap] = useState<Record<number, TeamMember[]>>({});
   const [projectMembers, setProjectMembers] = useState<ProjectMember[]>([]);
 
@@ -301,8 +293,7 @@ export const TeamListPage = () => {
           statusFilter === 'all' ||
           (statusFilter === 'active' && card.status === 'active') ||
           (statusFilter === 'inactive' && card.status !== 'active');
-        const matchesMembers = matchMemberFilter(card.members.length, memberFilter);
-        return matchesName && matchesStatus && matchesMembers;
+        return matchesName && matchesStatus;
       })
       .sort((a, b) => {
         const rankA = a.status === 'active' ? 0 : 1;
@@ -313,13 +304,17 @@ export const TeamListPage = () => {
 
         return a.team.name.localeCompare(b.team.name);
       });
-  }, [teamCards, searchQuery, statusFilter, memberFilter]);
+  }, [teamCards, searchQuery, statusFilter]);
 
   return (
     <>
       <section className="dashboard-section team-list-page">
         <p className="team-list-breadcrumb">
-          Project Hub / Projects / <strong>Teams</strong>
+          <Link to="/home" className="team-breadcrumb-link">Project Hub</Link>
+          <span className="team-breadcrumb-separator"> / </span>
+          <Link to="/my-projects" className="team-breadcrumb-link">Projects</Link>
+          <span className="team-breadcrumb-separator"> / </span>
+          <strong>Teams</strong>
         </p>
 
         <div className="team-list-hero">
@@ -344,19 +339,6 @@ export const TeamListPage = () => {
                   <option value="all">All status</option>
                   <option value="active">Active</option>
                   <option value="inactive">Inactive</option>
-                </select>
-              </label>
-
-              <label className="team-list-filter" aria-label="Filter teams by members">
-                <i className="bi bi-people" aria-hidden="true" />
-                <select
-                  value={memberFilter}
-                  onChange={(event) => setMemberFilter(event.target.value as 'all' | 'small' | 'medium' | 'large')}
-                >
-                  <option value="all">All members</option>
-                  <option value="small">1-3 members</option>
-                  <option value="medium">4-7 members</option>
-                  <option value="large">8+ members</option>
                 </select>
               </label>
 
