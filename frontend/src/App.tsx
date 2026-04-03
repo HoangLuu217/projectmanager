@@ -4,6 +4,7 @@ import { HomePage } from './pages/HomePage';
 import { Dashboard } from './pages/Dashboard';
 import { MyProjectsPage } from './pages/MyProjectsPage';
 import { ProfilePage } from './pages/ProfilePage';
+import { ActivityPage } from './pages/ActivityPage';
 import { TeamListPage } from './pages/TeamListPage';
 import { TeamDetailPage } from './pages/TeamDetailPage';
 import { Login } from './pages/Login';
@@ -70,6 +71,10 @@ function App() {
         <Route
           path="/profile"
           element={<ProfilePage />}
+        />
+        <Route
+          path="/activity"
+          element={<ActivityPage />}
         />
 
         <Route path="/projects/:projectId/sprint/:sprintId/tasks" element={<TaskPage />} />
