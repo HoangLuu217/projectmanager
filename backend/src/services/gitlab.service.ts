@@ -1212,6 +1212,7 @@ export async function syncIssues(projectId: number): Promise<number> {
 		);
 
 		const repo = AppDataSource.getRepository(GitlabIssue);
+		const userRepo = AppDataSource.getRepository(User);
 		let saved = 0;
 		
 		const statusMap: Record<string, IssueStatus> = {
@@ -1220,11 +1221,53 @@ export async function syncIssues(projectId: number): Promise<number> {
 			reopened: IssueStatus.REOPENED,
 		};
 
+		// Helper function để lấy assignee local user ID từ GitLab response
+		const getAssigneeIdFromGitlab = async (gitlabAssignee: any): Promise<number | null> => {
+			if (!gitlabAssignee) return null;
+			try {
+				// Try to find user by gitlab_user_id
+				const user = await userRepo.findOneBy({ gitlab_user_id: gitlabAssignee.id });
+				if (user) return user.id;
+				
+				// Fallback: try to find by email
+				if (gitlabAssignee.email) {
+					const userByEmail = await userRepo.findOneBy({ email: gitlabAssignee.email });
+					if (userByEmail) return userByEmail.id;
+				}
+			} catch (err) {
+				console.warn('[syncIssues] Error mapping GitLab assignee:', err);
+			}
+			return null;
+		};
+
+		// Helper function để lấy author local user ID từ GitLab response
+		const getAuthorIdFromGitlab = async (gitlabAuthor: any): Promise<number | null> => {
+			if (!gitlabAuthor) return null;
+			try {
+				// Try to find user by gitlab_user_id
+				const user = await userRepo.findOneBy({ gitlab_user_id: gitlabAuthor.id });
+				if (user) return user.id;
+				
+				// Fallback: try to find by email
+				if (gitlabAuthor.email) {
+					const userByEmail = await userRepo.findOneBy({ email: gitlabAuthor.email });
+					if (userByEmail) return userByEmail.id;
+				}
+			} catch (err) {
+				console.warn('[syncIssues] Error mapping GitLab author:', err);
+			}
+			return null;
+		};
+
 		for (const item of data) {
 			const exists = await repo.findOneBy({ 
 				gitlab_config_id: config.id,
 				gitlab_issue_id: item.iid 
 			});
+			
+			// Get assignee and author IDs from GitLab
+			const assigneeId = await getAssigneeIdFromGitlab(item.assignee);
+			const authorId = await getAuthorIdFromGitlab(item.author);
 			
 			if (exists) {
 				// Update existing issue
@@ -1235,6 +1278,8 @@ export async function syncIssues(projectId: number): Promise<number> {
 				exists.labels = item.labels ?? null;
 				exists.gitlab_web_url = item.web_url ?? null;
 				exists.closed_at = item.closed_at ? new Date(item.closed_at) : null;
+				exists.assignee_id = assigneeId;
+				exists.author_id = authorId;
 				await repo.save(exists);
 			} else {
 				// Create new issue
@@ -1248,6 +1293,8 @@ export async function syncIssues(projectId: number): Promise<number> {
 					labels: item.labels ?? null,
 					gitlab_web_url: item.web_url ?? null,
 					closed_at: item.closed_at ? new Date(item.closed_at) : null,
+					assignee_id: assigneeId,
+					author_id: authorId,
 				});
 				saved++;
 			}
@@ -1259,19 +1306,43 @@ export async function syncIssues(projectId: number): Promise<number> {
 }
 
 export async function getIssues(projectId: number): Promise<GitlabIssue[]> {
-	const configRepo = AppDataSource.getRepository(GitlabConfig);
-	const config = await configRepo.findOneBy({ project_id: projectId });
-	
-	if (!config) {
-		// Nếu không có config, trả về empty array (không throw error)
+	try {
+		const configRepo = AppDataSource.getRepository(GitlabConfig);
+		const config = await configRepo.findOneBy({ project_id: projectId });
+		
+		if (!config) {
+			// Nếu không có config, trả về empty array (không throw error)
+			console.log('[getIssues] No config found for project:', projectId);
+			return [];
+		}
+
+		console.log('[getIssues] Found config with id:', config.id, 'for project:', projectId);
+		
+		const issueRepo = AppDataSource.getRepository(GitlabIssue);
+		console.log('[getIssues] Querying GitlabIssue with condition: gitlab_config_id =', config.id);
+		
+		const issues = await issueRepo
+			.createQueryBuilder('issue')
+			.leftJoinAndSelect('issue.assignee', 'assignee')
+			.leftJoinAndSelect('issue.author', 'author')
+			.leftJoinAndSelect('issue.task', 'task')
+			.where('issue.gitlab_config_id = :configId', { configId: config.id })
+			.orderBy('issue.created_at', 'DESC')
+			.getMany();
+			
+		console.log('[getIssues] Success! Found', issues.length, 'issues for config:', config.id);
+		return issues;
+	} catch (error: any) {
+		console.error('[getIssues] Database error:', {
+			message: error?.message,
+			code: error?.code,
+			detail: error?.detail,
+			fullError: error
+		});
+		// Return empty array instead of throwing to prevent 500 errors
+		console.log('[getIssues] Returning empty array due to error');
 		return [];
 	}
-
-	return AppDataSource.getRepository(GitlabIssue).find({
-		where: { gitlab_config_id: config.id },
-		order: { created_at: 'DESC' },
-		relations: ['assignee', 'author', 'task'],
-	});
 }
 
 export async function getIssueById(projectId: number, issueId: number): Promise<GitlabIssue | null> {
@@ -1286,7 +1357,7 @@ export async function getIssueById(projectId: number, issueId: number): Promise<
 			gitlab_config_id: config.id,
 			id: issueId
 		},
-		relations: ['assignee', 'author'],
+		relations: ['assignee', 'author', 'task'],
 	});
 }
 
@@ -1309,6 +1380,11 @@ export async function createGitlabIssue(
 				const payload: any = { title };
 				if (description) payload.description = description;
 				if (labels && labels.length > 0) payload.labels = labels.join(',');
+				
+				// Add due_date to GitLab API if provided
+				if (due_date) {
+					payload.due_date = due_date.toISOString().split('T')[0]; // Format: YYYY-MM-DD
+				}
 
 				// Nếu có assignee_id, lấy GitLab user ID và gửi lên
 				if (assignee_id) {
@@ -1317,6 +1393,8 @@ export async function createGitlabIssue(
 						const user = await userRepo.findOne({ where: { id: assignee_id } });
 						if (user && user.gitlab_user_id) {
 							payload.assignee_ids = [user.gitlab_user_id];
+						} else {
+							console.warn(`[createGitlabIssue] User ${assignee_id} not found or no gitlab_user_id`);
 						}
 					} catch (err) {
 						console.warn('[createGitlabIssue] Failed to get assignee GitLab ID:', err);
@@ -1329,28 +1407,100 @@ export async function createGitlabIssue(
 					payload,
 					{ headers: { 'PRIVATE-TOKEN': config.access_token } }
 				);
-				console.log('[createGitlabIssue] GitLab API response:', response.data);
+				console.log('[createGitlabIssue] GitLab API response status:', response.status);
+				console.log('[createGitlabIssue] GitLab API response data:', JSON.stringify(response.data, null, 2));
+
+				// Validate response has required fields - use iid or id from response
+				const issueId = response.data.iid || response.data.id;
+				if (!issueId || !response.data.title) {
+					console.error('[createGitlabIssue] Invalid response - missing iid/id or title:', {
+						iid: response.data.iid,
+						id: response.data.id,
+						title: response.data.title,
+						allKeys: Object.keys(response.data)
+					});
+					throw new Error(`Invalid GitLab API response: missing iid/id or title. Response keys: ${Object.keys(response.data).join(', ')}`);
+				}
+
+				// Validate assignee_id exists in users table
+				let validatedAssigneeId: number | null = null;
+				if (assignee_id) {
+					try {
+						const userRepo = AppDataSource.getRepository(User);
+						const user = await userRepo.findOne({ where: { id: assignee_id } });
+						if (user) {
+							validatedAssigneeId = assignee_id;
+						} else {
+							console.warn(`[createGitlabIssue] Assignee user ${assignee_id} not found in database, setting to null`);
+						}
+					} catch (err) {
+						console.warn('[createGitlabIssue] Error validating assignee:', err);
+					}
+				}
+
+				// Get author from GitLab response
+				let authorIdFromResponse: number | null = null;
+				if (response.data.author) {
+					try {
+						const userRepo = AppDataSource.getRepository(User);
+						const author = await userRepo.findOneBy({ gitlab_user_id: response.data.author.id });
+						if (author) {
+							authorIdFromResponse = author.id;
+						} else if (response.data.author.email) {
+							const authorByEmail = await userRepo.findOneBy({ email: response.data.author.email });
+							if (authorByEmail) {
+								authorIdFromResponse = authorByEmail.id;
+							}
+						}
+					} catch (err) {
+						console.warn('[createGitlabIssue] Error mapping author from GitLab:', err);
+					}
+				}
+
+				// Use assignee_id from request (already validated above)
+				// Do NOT override with assignee from GitLab response (may cause mapping issues)
+				const finalAssigneeId = validatedAssigneeId;
 
 				const issueData = {
 					gitlab_config_id: config.id,
-					gitlab_issue_id: response.data.iid,
+					gitlab_issue_id: issueId,
 					title: response.data.title,
 					description: response.data.description ?? null,
-					status: 'OPENED',
+					status: response.data.state === 'closed' ? 'CLOSED' : 'OPENED',
 					priority: determinePriority(response.data.labels ?? []),
 					labels: response.data.labels ?? null,
 					gitlab_web_url: response.data.web_url ?? null,
-					assignee_id: assignee_id ?? null,
-					task_id: task_id ?? null,
+					author_id: authorIdFromResponse,
+					assignee_id: validatedAssigneeId,
+					task_id: task_id && task_id > 0 ? task_id : null,
 					due_date: due_date ?? null,
 				};
-				console.log('[createGitlabIssue] Saving to database:', issueData);
+				console.log('[createGitlabIssue] Saving to database:', JSON.stringify(issueData, null, 2));
 				
-				const saved = await AppDataSource.getRepository(GitlabIssue).save(issueData);
-				console.log('[createGitlabIssue] Successfully saved:', saved);
-				return saved;
+				try {
+					const issueRepo = AppDataSource.getRepository(GitlabIssue);
+					const saved = await issueRepo.save(issueData);
+					console.log('[createGitlabIssue] Successfully saved issue:', { id: saved.id, iid: saved.gitlab_issue_id });
+					return saved;
+				} catch (dbError: any) {
+					console.error('[createGitlabIssue] Database save error:', {
+						message: dbError?.message,
+						code: dbError?.code,
+						detail: dbError?.detail,
+						column: dbError?.column,
+						table: dbError?.table,
+						constraint: dbError?.constraint,
+						stack: dbError?.stack,
+						fullError: dbError
+					});
+					throw new Error(`Lỗi lưu issue vào database: ${dbError?.message || String(dbError)}`);
+				}
 			} catch (error: unknown) {
-				console.error('[createGitlabIssue] Error:', error);
+				console.error('[createGitlabIssue] Error creating on GitLab:', {
+					message: error instanceof Error ? error.message : String(error),
+					stack: error instanceof Error ? error.stack : undefined,
+					error: error
+				});
 				throw new Error(`Lỗi tạo issue GitLab: ${getAxiosErrorMessage(error)}`);
 			}
 		}
@@ -1377,6 +1527,22 @@ export async function createGitlabIssue(
 			console.log('[createGitlabIssue] Created temp config:', tempConfig.id);
 		}
 
+		// Validate assignee_id exists in users table for demo mode too
+		let validatedDemoAssigneeId: number | null = null;
+		if (assignee_id) {
+			try {
+				const userRepo = AppDataSource.getRepository(User);
+				const user = await userRepo.findOne({ where: { id: assignee_id } });
+				if (user) {
+					validatedDemoAssigneeId = assignee_id;
+				} else {
+					console.warn(`[createGitlabIssue] Demo mode: Assignee user ${assignee_id} not found in database, setting to null`);
+				}
+			} catch (err) {
+				console.warn('[createGitlabIssue] Demo mode: Error validating assignee:', err);
+			}
+		}
+
 		const issueRepo = AppDataSource.getRepository(GitlabIssue);
 		const newIssue = issueRepo.create({
 			gitlab_config_id: tempConfig.id,
@@ -1385,18 +1551,32 @@ export async function createGitlabIssue(
 			description: description ?? null,
 			status: 'OPENED',
 			priority: determinePriority(labels ?? []),
-			labels: labels ?? null,
+			labels: labels && labels.length > 0 ? labels : null,
 			gitlab_web_url: null,
 			author_id: null,
-			assignee_id: assignee_id ?? null,
-			task_id: task_id ?? null,
+			assignee_id: validatedDemoAssigneeId,
+			task_id: task_id && task_id > 0 ? task_id : null,
 			due_date: due_date ?? null,
 		});
 		
-		console.log('[createGitlabIssue] Saving demo issue:', newIssue);
-		const saved = await issueRepo.save(newIssue);
-		console.log('[createGitlabIssue] Successfully saved demo issue:', saved);
-		return saved;
+		console.log('[createGitlabIssue] Saving demo issue:', JSON.stringify(newIssue, null, 2));
+		try {
+			const saved = await issueRepo.save(newIssue);
+			console.log('[createGitlabIssue] Successfully saved demo issue:', { id: saved.id, iid: saved.gitlab_issue_id });
+			return saved;
+		} catch (dbError: any) {
+			console.error('[createGitlabIssue] Demo mode database save error:', {
+				message: dbError?.message,
+				code: dbError?.code,
+				detail: dbError?.detail,
+				column: dbError?.column,
+				table: dbError?.table,
+				constraint: dbError?.constraint,
+				stack: dbError?.stack,
+				fullError: dbError
+			});
+			throw new Error(`Lỗi lưu demo issue vào database: ${dbError?.message || String(dbError)}`);
+		}
 	} catch (error) {
 		console.error('[createGitlabIssue] Exception caught:', error);
 		throw error;
@@ -1464,11 +1644,45 @@ export async function updateGitlabIssue(
 		issue.priority = determinePriority(updateData.labels);
 	}
 	if (updateData.assignee_id !== undefined) {
+		console.log('[updateGitlabIssue] Before update - issue object:', {
+			assignee_id: issue.assignee_id,
+			assignee: issue.assignee ? { id: issue.assignee.id, full_name: issue.assignee.full_name } : null,
+		});
 		issue.assignee_id = updateData.assignee_id ?? null;
+		// Clear the assignee relation object since we're changing the ID
+		issue.assignee = null;
+		console.log('[updateGitlabIssue] After update - issue object:', {
+			assignee_id: issue.assignee_id,
+			assignee: issue.assignee,
+		});
 	}
 	issue.updated_at = new Date();
 
-	return await AppDataSource.getRepository(GitlabIssue).save(issue);
+	const gitlabIssueRepo = AppDataSource.getRepository(GitlabIssue);
+	const saved = await gitlabIssueRepo.save(issue);
+	console.log('[updateGitlabIssue] Saved to DB - issue:', {
+		id: saved.id,
+		assignee_id: saved.assignee_id,
+		assignee: saved.assignee,
+	});
+	
+	// Reload issue with fresh query to get updated assignee relation
+	const configForReload = await AppDataSource.getRepository(GitlabConfig).findOneBy({ project_id: projectId });
+	const reloaded = await gitlabIssueRepo.findOne({
+		where: { 
+			gitlab_config_id: configForReload?.id,
+			id: issueId
+		},
+		relations: ['assignee', 'author', 'task'],
+	});
+	console.log('[updateGitlabIssue] Reloaded from DB with relations:', {
+		id: reloaded?.id,
+		title: reloaded?.title,
+		assignee_id: reloaded?.assignee_id,
+		assignee: reloaded?.assignee ? { id: reloaded.assignee.id, full_name: reloaded.assignee.full_name } : null,
+	});
+	
+	return reloaded;
 }
 
 export async function closeGitlabIssue(projectId: number, issueId: number): Promise<GitlabIssue | null> {
@@ -1529,7 +1743,14 @@ export async function deleteGitlabIssue(projectId: number, issueId: number): Pro
 	const configRepo = AppDataSource.getRepository(GitlabConfig);
 	const config = await configRepo.findOneBy({ project_id: projectId });
 	const issueRepo = AppDataSource.getRepository(GitlabIssue);
-	const issue = await getIssueById(projectId, issueId);
+	
+	// Load issue without relations to avoid lazy loading issues during deletion
+	const issue = await issueRepo.findOne({
+		where: { 
+			id: issueId,
+			...(config && { gitlab_config_id: config.id })
+		}
+	});
 	
 	if (!issue) {
 		throw new Error(`Không tìm thấy issue ${issueId}`);
