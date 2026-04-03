@@ -4,6 +4,7 @@ import api from '../api/axiosInstance';
 const authClient = axios.create({
   baseURL: import.meta.env.VITE_API_URL || 'http://localhost:3000/api',
   timeout: 15000,
+  withCredentials: true,
 });
 
 const mapTimeoutError = (error: unknown, fallbackMessage: string): never => {
@@ -76,5 +77,9 @@ export const authService = {
   async getGitlabConnectUrl(): Promise<string> {
     const response = await api.get<{ authorization_url: string }>('/auth/connect/gitlab');
     return response.data.authorization_url;
+  },
+
+  async disconnectGitlab(): Promise<void> {
+    await api.delete('/auth/connect/gitlab');
   },
 };

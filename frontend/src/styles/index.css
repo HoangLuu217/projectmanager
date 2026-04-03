@@ -4961,7 +4961,7 @@ textarea {
   min-height: 100vh;
   display: grid;
   place-items: center;
-  padding: 32px 20px 48px;
+  padding: 16px 20px 20px;
 }
 
 .login-card {
@@ -4977,7 +4977,7 @@ textarea {
 }
 
 .login-left {
-  padding: 48px 48px 56px;
+  padding: 30px 40px 24px;
   background: linear-gradient(145deg, rgba(15, 118, 110, 0.12), rgba(249, 115, 22, 0.12));
   position: relative;
 }
@@ -4985,7 +4985,7 @@ textarea {
 .login-left::after {
   content: '';
   position: absolute;
-  inset: 24px;
+  inset: 18px;
   border-radius: 20px;
   border: 1px dashed rgba(15, 118, 110, 0.3);
   pointer-events: none;
@@ -6206,14 +6206,15 @@ textarea {
 }
 
 .brand-subtitle {
-  margin-top: 12px;
+  margin-top: 8px;
   color: var(--muted);
   font-size: 16px;
-  max-width: 280px;
+  max-width: 420px;
+  line-height: 1.55;
 }
 
 .feature-list {
-  margin-top: 32px;
+  margin-top: 16px;
   display: grid;
   gap: 16px;
   color: var(--ink);
@@ -6224,6 +6225,7 @@ textarea {
   gap: 12px;
   align-items: flex-start;
   font-size: 15px;
+  line-height: 1.45;
 }
 
 .feature-dot {
@@ -6236,10 +6238,10 @@ textarea {
 }
 
 .login-right {
-  padding: 48px 40px;
+  padding: 26px 30px;
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 10px;
   border-left: 1px solid var(--line);
   background: #ffffff;
 }
@@ -6250,13 +6252,22 @@ textarea {
 }
 
 .section-subtitle {
+  margin-top: 4px;
   color: var(--muted);
   font-size: 14px;
+  line-height: 1.5;
 }
 
 .oauth-grid {
   display: grid;
-  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.oauth-grid .btn {
+  min-width: 0;
+  padding: 10px 12px;
+  font-size: 14px;
 }
 
 .divider {
@@ -6265,6 +6276,7 @@ textarea {
   gap: 12px;
   color: var(--muted);
   font-size: 13px;
+  margin: 0;
 }
 
 .divider::before,
@@ -6278,6 +6290,7 @@ textarea {
 .btn {
   border: none;
   border-radius: 12px;
+  min-height: 42px;
   padding: 12px 18px;
   font-weight: 600;
   font-size: 15px;
@@ -6339,12 +6352,13 @@ textarea {
 
 .form-stack {
   display: grid;
-  gap: 12px;
+  gap: 8px;
 }
 
 .input-field {
   border: 1px solid var(--line);
   border-radius: 12px;
+  min-height: 42px;
   padding: 12px 14px;
   font-size: 15px;
   background: #ffffff;
@@ -6356,14 +6370,20 @@ textarea {
 }
 
 .captcha-box {
-  min-height: 65px;
+  min-height: 58px;
   display: flex;
   align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px;
+  background: #ffffff;
+  overflow: auto;
 }
 
 .helper-text {
-  font-size: 13px;
+  font-size: 12px;
   color: var(--muted);
+  line-height: 1.5;
 }
 
 .error-text {
@@ -6375,6 +6395,10 @@ textarea {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
+}
+
+.otp-actions .btn {
+  flex: 1 1 160px;
 }
 
 .otp-inputs {
@@ -6425,13 +6449,39 @@ textarea {
     grid-template-columns: 1fr;
   }
 
+  .login-left {
+    padding: 24px 24px 28px;
+    display: block;
+  }
+
   .login-right {
     border-left: none;
     border-top: 1px solid var(--line);
+    padding: 24px;
   }
 }
 
 @media (max-width: 640px) {
+  .login-shell {
+    padding: 16px 12px 28px;
+  }
+
+  .login-card {
+    border-radius: 20px;
+  }
+
+  .brand-title {
+    font-size: 28px;
+  }
+
+  .feature-item {
+    font-size: 14px;
+  }
+
+  .oauth-grid {
+    grid-template-columns: 1fr;
+  }
+
   .app-toast {
     right: 12px;
     left: 12px;
