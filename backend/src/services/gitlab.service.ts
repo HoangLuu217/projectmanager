@@ -907,10 +907,11 @@ export async function syncPipelines(projectId: number): Promise<number> {
 }
 
 export async function syncAll(projectId: number) {
-	const [commits, mrs, pipelines] = await Promise.all([
+	const [commits, mrs, pipelines, events] = await Promise.all([
 		syncCommits(projectId),
 		syncMergeRequests(projectId),
 		syncPipelines(projectId),
+		syncProjectEvents(projectId, { perPage: 100, page: 1 }),
 	]);
 
 	let vulnerabilities = 0;
@@ -924,7 +925,7 @@ export async function syncAll(projectId: number) {
 
 	const repo = AppDataSource.getRepository(GitlabConfig);
 	await repo.update({ project_id: projectId }, { last_synced_at: new Date() });
-	return { commits, mrs, pipelines, vulnerabilities, vulnerabilitiesWarning };
+	return { commits, mrs, pipelines, events, vulnerabilities, vulnerabilitiesWarning };
 }
 
 export async function resetAndSyncGitlabData(projectId: number) {
@@ -1048,6 +1049,9 @@ export async function syncProjectEvents(
       continue;
     }
 
+    const targetId = item.target_id != null ? String(item.target_id) : null;
+    const targetIid = item.target_iid != null ? String(item.target_iid) : null;
+
     await repo.save(
       repo.create({
         project_id: projectId,
@@ -1056,14 +1060,14 @@ export async function syncProjectEvents(
         gitlab_event_id: gitlabEventId,
         gitlab_action_name: item.action_name ?? null,
         gitlab_target_type: item.target_type ?? null,
-        gitlab_target_id: item.target_id != null ? String(item.target_id) : null,
+        gitlab_target_id: targetId,
         gitlab_author_id: gitlabAuthorId,
         gitlab_created_at: item.created_at ? new Date(item.created_at) : null,
         gitlab_payload: item,
         // map into existing activity columns for UI compatibility
         type: "GITLAB_EVENT",
         entity_type: item.target_type ?? "GITLAB",
-        entity_id: item.target_id != null ? String(item.target_id) : gitlabEventId,
+        entity_id: targetIid ?? targetId ?? gitlabEventId,
         description: item.action_name ?? null,
       })
     );
