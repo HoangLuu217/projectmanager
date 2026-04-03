@@ -1100,6 +1100,7 @@ export async function syncIssues(projectId: number): Promise<number> {
 		);
 
 		const repo = AppDataSource.getRepository(GitlabIssue);
+		const userRepo = AppDataSource.getRepository(User);
 		let saved = 0;
 		
 		const statusMap: Record<string, IssueStatus> = {
@@ -1108,11 +1109,53 @@ export async function syncIssues(projectId: number): Promise<number> {
 			reopened: IssueStatus.REOPENED,
 		};
 
+		// Helper function để lấy assignee local user ID từ GitLab response
+		const getAssigneeIdFromGitlab = async (gitlabAssignee: any): Promise<number | null> => {
+			if (!gitlabAssignee) return null;
+			try {
+				// Try to find user by gitlab_user_id
+				const user = await userRepo.findOneBy({ gitlab_user_id: gitlabAssignee.id });
+				if (user) return user.id;
+				
+				// Fallback: try to find by email
+				if (gitlabAssignee.email) {
+					const userByEmail = await userRepo.findOneBy({ email: gitlabAssignee.email });
+					if (userByEmail) return userByEmail.id;
+				}
+			} catch (err) {
+				console.warn('[syncIssues] Error mapping GitLab assignee:', err);
+			}
+			return null;
+		};
+
+		// Helper function để lấy author local user ID từ GitLab response
+		const getAuthorIdFromGitlab = async (gitlabAuthor: any): Promise<number | null> => {
+			if (!gitlabAuthor) return null;
+			try {
+				// Try to find user by gitlab_user_id
+				const user = await userRepo.findOneBy({ gitlab_user_id: gitlabAuthor.id });
+				if (user) return user.id;
+				
+				// Fallback: try to find by email
+				if (gitlabAuthor.email) {
+					const userByEmail = await userRepo.findOneBy({ email: gitlabAuthor.email });
+					if (userByEmail) return userByEmail.id;
+				}
+			} catch (err) {
+				console.warn('[syncIssues] Error mapping GitLab author:', err);
+			}
+			return null;
+		};
+
 		for (const item of data) {
 			const exists = await repo.findOneBy({ 
 				gitlab_config_id: config.id,
 				gitlab_issue_id: item.iid 
 			});
+			
+			// Get assignee and author IDs from GitLab
+			const assigneeId = await getAssigneeIdFromGitlab(item.assignee);
+			const authorId = await getAuthorIdFromGitlab(item.author);
 			
 			if (exists) {
 				// Update existing issue
@@ -1123,6 +1166,8 @@ export async function syncIssues(projectId: number): Promise<number> {
 				exists.labels = item.labels ?? null;
 				exists.gitlab_web_url = item.web_url ?? null;
 				exists.closed_at = item.closed_at ? new Date(item.closed_at) : null;
+				exists.assignee_id = assigneeId;
+				exists.author_id = authorId;
 				await repo.save(exists);
 			} else {
 				// Create new issue
@@ -1136,6 +1181,8 @@ export async function syncIssues(projectId: number): Promise<number> {
 					labels: item.labels ?? null,
 					gitlab_web_url: item.web_url ?? null,
 					closed_at: item.closed_at ? new Date(item.closed_at) : null,
+					assignee_id: assigneeId,
+					author_id: authorId,
 				});
 				saved++;
 			}
@@ -1279,6 +1326,29 @@ export async function createGitlabIssue(
 					}
 				}
 
+				// Get author from GitLab response
+				let authorIdFromResponse: number | null = null;
+				if (response.data.author) {
+					try {
+						const userRepo = AppDataSource.getRepository(User);
+						const author = await userRepo.findOneBy({ gitlab_user_id: response.data.author.id });
+						if (author) {
+							authorIdFromResponse = author.id;
+						} else if (response.data.author.email) {
+							const authorByEmail = await userRepo.findOneBy({ email: response.data.author.email });
+							if (authorByEmail) {
+								authorIdFromResponse = authorByEmail.id;
+							}
+						}
+					} catch (err) {
+						console.warn('[createGitlabIssue] Error mapping author from GitLab:', err);
+					}
+				}
+
+				// Use assignee_id from request (already validated above)
+				// Do NOT override with assignee from GitLab response (may cause mapping issues)
+				const finalAssigneeId = validatedAssigneeId;
+
 				const issueData = {
 					gitlab_config_id: config.id,
 					gitlab_issue_id: issueId,
@@ -1288,9 +1358,9 @@ export async function createGitlabIssue(
 					priority: determinePriority(response.data.labels ?? []),
 					labels: response.data.labels ?? null,
 					gitlab_web_url: response.data.web_url ?? null,
-					author_id: null,
+					author_id: authorIdFromResponse,
 					assignee_id: validatedAssigneeId,
-					task_id: task_id ?? null,
+					task_id: task_id && task_id > 0 ? task_id : null,
 					due_date: due_date ?? null,
 				};
 				console.log('[createGitlabIssue] Saving to database:', JSON.stringify(issueData, null, 2));
@@ -1373,7 +1443,7 @@ export async function createGitlabIssue(
 			gitlab_web_url: null,
 			author_id: null,
 			assignee_id: validatedDemoAssigneeId,
-			task_id: task_id ?? null,
+			task_id: task_id && task_id > 0 ? task_id : null,
 			due_date: due_date ?? null,
 		});
 		
@@ -1462,11 +1532,24 @@ export async function updateGitlabIssue(
 		issue.priority = determinePriority(updateData.labels);
 	}
 	if (updateData.assignee_id !== undefined) {
+		console.log('[updateGitlabIssue] Updating assignee_id from', issue.assignee_id, 'to', updateData.assignee_id);
 		issue.assignee_id = updateData.assignee_id ?? null;
 	}
 	issue.updated_at = new Date();
 
-	return await AppDataSource.getRepository(GitlabIssue).save(issue);
+	const saved = await AppDataSource.getRepository(GitlabIssue).save(issue);
+	console.log('[updateGitlabIssue] Saved issue:', JSON.stringify(saved, null, 2));
+	
+	// Reload issue with relations to return full object
+	const reloaded = await getIssueById(projectId, issueId);
+	console.log('[updateGitlabIssue] Reloaded issue with relations:', {
+		id: reloaded?.id,
+		title: reloaded?.title,
+		assignee_id: reloaded?.assignee_id,
+		assignee: reloaded?.assignee,
+	});
+	
+	return reloaded;
 }
 
 export async function closeGitlabIssue(projectId: number, issueId: number): Promise<GitlabIssue | null> {

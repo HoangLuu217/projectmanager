@@ -79,8 +79,15 @@ export default function GitlabIssuePage() {
         
         // Load project members for assignee dropdown
         const members = await projectService.getProjectMembers(effectiveProjectId);
+        console.log('[GitlabIssuePage] Raw members from API:', JSON.stringify(members, null, 2));
         if (Array.isArray(members)) {
-          setProjectMembers(members.map((m: any) => ({ id: m.user_id || m.id, full_name: m.user?.full_name || m.full_name || 'Unknown' })));
+          const mappedMembers = members.map((m: any) => ({ 
+            id: m.userId || m.user?.id,  // Use userId (camelCase) not user_id
+            full_name: m.user?.full_name || m.full_name || 'Unknown' 
+          }));
+          console.log('[GitlabIssuePage] Mapped projectMembers:', mappedMembers);
+          console.log('[GitlabIssuePage] Member IDs available:', mappedMembers.map(m => m.id).join(', '));
+          setProjectMembers(mappedMembers);
         }
 
         // Load project tasks for task dropdown
@@ -159,12 +166,24 @@ export default function GitlabIssuePage() {
   const handleSelectIssue = (issue: GitlabIssue) => {
     setSelectedIssue(issue);
     setShowEditForm(false);
-    setEditFormData({
+    const formData = {
       title: issue.title,
       description: issue.description || '',
       labels: issue.labels?.join(', ') || '',
       assignee_id: String(issue.assignee_id || ''),
+    };
+    const matchedMember = projectMembers.find(m => String(m.id) === formData.assignee_id);
+    console.log('[handleSelectIssue] Issue selected:', {
+      issue_id: issue.id,
+      issue_assignee_id: issue.assignee_id,
+      issue_assignee_name: issue.assignee?.full_name,
+      form_assignee_id: formData.assignee_id,
+      form_assignee_label: matchedMember?.full_name,
+      projectMembers_count: projectMembers.length,
+      projectMembers_ids: projectMembers.map(m => m.id).join(', '),
+      lookup_result: matchedMember ? 'FOUND' : 'NOT FOUND IN projectMembers',
     });
+    setEditFormData(formData);
   };
 
   const handleCloseIssue = async (issue: GitlabIssue) => {
@@ -209,7 +228,7 @@ export default function GitlabIssuePage() {
       setIssues((prev) => prev.filter((i) => i.id !== deleteConfirm.issueId));
       setSelectedIssue(null);
       setDeleteConfirm(null);
-      showToast('✅ Đã xóa issue');
+      showToast(' Đã xóa issue');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Lỗi khi xóa issue';
       setError(msg);
@@ -233,12 +252,16 @@ export default function GitlabIssuePage() {
         .map((l) => l.trim())
         .filter(Boolean) ?? undefined;
 
+      // Ensure task_id is null or positive integer, never 0 or empty
+      const taskId = createFormData.task_id ? Number(createFormData.task_id) : null;
+      const validTaskId = taskId && taskId > 0 ? taskId : null;
+
       const newIssue = await gitlabService.createIssue(effectiveProjectId, {
         title: createFormData.title,
         description: createFormData.description || undefined,
         labels,
         assignee_id: createFormData.assignee_id ? Number(createFormData.assignee_id) : null,
-        task_id: createFormData.task_id ? Number(createFormData.task_id) : null,
+        task_id: validTaskId,
         due_date: createFormData.due_date || null,
       });
 
@@ -269,11 +292,21 @@ export default function GitlabIssuePage() {
         .map((l) => l.trim())
         .filter(Boolean) ?? undefined;
 
+      const assigneeId = editFormData.assignee_id ? Number(editFormData.assignee_id) : null;
+      console.log('[handleEditIssue] Sending request:', {
+        title: editFormData.title,
+        description: editFormData.description,
+        labels,
+        assignee_id: assigneeId,
+        editFormData_assignee_id: editFormData.assignee_id,
+        selectedAssigneeLabel: projectMembers.find(m => String(m.id) === editFormData.assignee_id)?.full_name,
+      });
+
       const updatedIssue = await gitlabService.updateIssue(effectiveProjectId, selectedIssue.id, {
         title: editFormData.title,
         description: editFormData.description || undefined,
         labels,
-        assignee_id: editFormData.assignee_id ? Number(editFormData.assignee_id) : null,
+        assignee_id: assigneeId,
       });
 
       setIssues((prev) =>
