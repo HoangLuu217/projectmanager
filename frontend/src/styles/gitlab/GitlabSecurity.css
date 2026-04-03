@@ -16,11 +16,36 @@
 
 .gl-sec-header {
 	display: flex;
-	justify-content: space-between;
 	align-items: center;
-	padding: 14px 24px;
+	justify-content: space-between;
+	padding: 34px 24px 24px 24px;
 	border-bottom: 1px solid #dbe7f5;
 	background: #fff;
+	gap: 16px;
+}
+
+.gl-sec-breadcrumb {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 13px;
+	color: #0f766e;
+	flex-shrink: 0;
+	font-weight: 600;
+}
+
+.gl-breadcrumb-item {
+	cursor: pointer;
+	transition: color 0.2s ease;
+}
+
+.gl-breadcrumb-item:hover {
+	color: #115e59;
+	text-decoration: underline;
+}
+
+.gl-sec-breadcrumb-sep {
+	color: #0f766e;
 }
 
 .gl-sec-header h3 {
@@ -29,6 +54,7 @@
 	display: flex;
 	align-items: center;
 	gap: 8px;
+	flex-shrink: 0;
 }
 
 .gl-sec-filterbar {
@@ -37,7 +63,20 @@
 	display: flex;
 	gap: 14px;
 	align-items: center;
+	justify-content: space-between;
 	border-bottom: 1px solid #dbe7f5;
+}
+
+.gl-sec-filters-left {
+	display: flex;
+	gap: 14px;
+	align-items: center;
+}
+
+.gl-sec-filterbar-actions {
+	display: flex;
+	gap: 10px;
+	align-items: center;
 }
 
 .gl-sec-filter-group {
