@@ -33,7 +33,6 @@ export const Sidebar = () => {
   return (
     <aside className="sidebar">
       <div className="sidebar-brand">
-        <span className="brand-dot" />
         <div>
           <p className="brand-title">Project Hub</p>
           <p className="brand-subtitle">Workspace</p>
