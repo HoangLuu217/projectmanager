@@ -369,35 +369,20 @@ export const Login = () => {
         <div className="login-left">
           <h1 className="brand-title">Project Management Platform</h1>
           <p className="brand-subtitle">
-            Plan projects, run sprints, and deliver tasks in one shared workspace.
+            Plan projects, organize sprint work, and deliver tasks on time in one shared workspace.
           </p>
           <div className="feature-list">
             <div className="feature-item">
               <span className="feature-dot" />
-              Track projects, sprints, and task boards in real time.
+              Track project progress, sprint status, and task updates in real time.
             </div>
             <div className="feature-item">
               <span className="feature-dot" />
-              Keep project access secure with Turnstile-protected OTP.
+              Keep account access secure with Turnstile-protected OTP verification.
             </div>
             <div className="feature-item">
               <span className="feature-dot" />
-              Onboard teams faster with Google or GitLab SSO.
-            </div>
-          </div>
-
-          <div className="login-highlights" aria-hidden="true">
-            <div className="highlight-card">
-              <p className="highlight-value">Manage Projects</p>
-              <p className="highlight-label">Plan and prioritize workstreams</p>
-            </div>
-            <div className="highlight-card">
-              <p className="highlight-value">Track Progress</p>
-              <p className="highlight-label">Track scope, progress, and delivery</p>
-            </div>
-            <div className="highlight-card">
-              <p className="highlight-value">Collaborate Easily</p>
-              <p className="highlight-label">Collaborate with clear ownership</p>
+              Onboard teammates quickly with Google or GitLab SSO and start collaborating immediately.
             </div>
           </div>
         </div>
@@ -413,13 +398,13 @@ export const Login = () => {
               <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
                 <path d="M21.35 11.1H12v2.9h5.31c-.23 1.38-1.6 4.05-5.31 4.05-3.2 0-5.81-2.64-5.81-5.9s2.61-5.9 5.81-5.9c1.82 0 3.04.78 3.74 1.45l2.55-2.47C16.94 3.54 14.78 2.5 12 2.5 6.98 2.5 2.9 6.63 2.9 11.65S6.98 20.8 12 20.8c6.9 0 8.58-4.88 8.58-7.41 0-.5-.05-.88-.12-1.29Z" />
               </svg>
-              Continue with Google
+              Google
             </button>
             <button type="button" className="btn btn-gitlab" onClick={handleGitlabLogin}>
               <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
                 <path d="M23.546 10.93L13.067.452c-.604-.603-1.582-.603-2.188 0L8.708 2.627l2.76 2.76c.645-.215 1.379-.07 1.889.441.516.515.658 1.258.428 1.9l2.658 2.66c.645-.23 1.387-.096 1.9.428.718.718.718 1.88 0 2.598-.719.718-1.881.718-2.6 0-.539-.541-.674-1.337-.404-1.996L12.86 8.955v6.525c.176.086.342.203.488.348.713.721.713 1.883 0 2.592-.719.719-1.881.719-2.6 0-.719-.719-.719-1.879 0-2.598.177-.177.384-.317.6-.406v-6.6c-.217-.09-.424-.23-.6-.407-.545-.545-.676-1.342-.396-2.009L7.636 3.7.45 10.88c-.6.605-.6 1.584 0 2.189l10.48 10.477c.604.604 1.582.604 2.186 0l10.43-10.43c.605-.603.605-1.582 0-2.187" />
               </svg>
-              Continue with GitLab
+              GitLab
             </button>
           </div>
 
