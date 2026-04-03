@@ -263,7 +263,7 @@ export default function GitlabFileChanges() {
   return (
     <section className="gl-changes-container">
       <div className="gl-page-path">
-        Project Hub / Projects / [ID: {projectId}] / Gitlab / Merge Requests / !{mrId} / Changes
+        Project Hub / Projects / Gitlab / Merge Requests / <strong>Changes</strong>
       </div>
 
       <div className="gl-mr-detail-head">

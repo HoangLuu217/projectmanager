@@ -248,7 +248,9 @@ export default function GitlabCommitChanges() {
 
   return (
     <section className="gl-changes-container">
-      <div className="gl-page-path">Project Hub / Projects / [ID: {projectId}] / Gitlab / Commits / Changes</div>
+      <div className="gl-page-path">
+        Project Hub / Projects / Gitlab / Commits / <strong>Changes</strong>
+      </div>
 
       <div className="gl-changes-toolbar">
         <div className="gl-changes-toolbar-left">

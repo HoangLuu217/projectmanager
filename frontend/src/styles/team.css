@@ -38,7 +38,6 @@
   display: none;
 }
 
-.team-list-hero,
 .team-list-grid,
 .team-list-empty {
   position: relative;
@@ -128,184 +127,163 @@
 }
 
 .team-list-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.team-card {
-  position: relative;
-  min-height: 200px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 18px;
-  border-radius: 14px;
-  border: 1px solid var(--team-border);
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
+  overflow: hidden;
   background: #ffffff;
   box-shadow: var(--team-shadow);
-  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
-.team-card:hover {
-  transform: translateY(-4px);
-  border-color: var(--team-border-strong);
-  box-shadow: var(--team-shadow-lg);
-}
-
-.team-card__header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 10px;
-}
-
-.team-card__header h3 {
-  margin: 0;
-  font-size: 22px;
-  line-height: 1.2;
-  color: #111827;
-}
-
-.team-card__header p {
-  margin: 8px 0 0;
-  color: #6b7280;
-  font-size: 13px;
-}
-
-.team-card__badges {
+.team-list-row {
   display: grid;
-  gap: 6px;
-  justify-items: end;
-}
-
-.team-card__id,
-.team-card__status {
-  display: inline-flex;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  border-radius: 999px;
-  padding: 4px 10px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-}
-
-.team-card__id {
-  color: #0f766e;
-  background: rgba(16, 185, 129, 0.1);
-  border: 1px solid rgba(16, 185, 129, 0.26);
-}
-
-.team-card__status.active {
-  color: #0f766e;
-  background: rgba(16, 185, 129, 0.12);
-  border: 1px solid rgba(16, 185, 129, 0.24);
-}
-
-.team-card__status.idle {
-  color: #6b7280;
-  background: rgba(107, 114, 128, 0.12);
-  border: 1px solid rgba(107, 114, 128, 0.24);
-}
-
-.team-card__status.overdue {
-  color: #b91c1c;
-  background: rgba(248, 113, 113, 0.14);
-  border: 1px solid rgba(248, 113, 113, 0.28);
-}
-
-.team-card__members {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.team-card__avatars {
-  display: inline-flex;
-  align-items: center;
-}
-
-.team-avatar {
-  width: 32px;
-  height: 32px;
-  border-radius: 999px;
-  border: 2px solid #ffffff;
-  margin-left: -8px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: #334155;
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.team-avatar:first-child {
-  margin-left: 0;
-}
-
-.team-avatar--more {
-  background: #e5e7eb;
-}
-
-.team-avatar--empty {
-  background: #f3f4f6;
-  color: #9ca3af;
-}
-
-.team-card__member-count {
-  color: #6b7280;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.team-card__actions {
-  margin-top: 6px;
-  display: flex;
-  gap: 8px;
-}
-
-.team-card-btn {
-  flex: 1;
-  min-height: 40px;
-  border-radius: 10px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  gap: 14px;
+  padding: 4px 16px;
+  min-height: 54px;
+  border-bottom: 1px solid #e5e7eb;
   text-decoration: none;
-  font-size: 14px;
-  font-weight: 700;
-  transition: all 0.2s ease;
+  color: inherit;
+  transition: background-color 0.2s ease;
 }
 
-.team-card-btn--primary {
-  border: 1px solid #10b981;
-  background: #10b981;
-  color: #ffffff;
+.team-list-row:last-child {
+  border-bottom: 0;
 }
 
-.team-card-btn--primary:hover {
-  background: #059669;
-  border-color: #059669;
-}
-
-.team-card-btn--ghost {
-  border: 1px solid #d1d5db;
-  background: #ffffff;
-  color: #111827;
-}
-
-.team-card-btn--ghost:hover {
-  border-color: #9ca3af;
+.team-list-row:hover {
   background: #f9fafb;
 }
 
-.team-list-grid--skeleton {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+.team-list-row__main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  align-self: center;
 }
 
-.team-card--skeleton {
+.team-list-row__avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1px solid #d1d5db;
+  background: #e5e7eb;
+  color: #475569;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.team-list-row__info {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+.team-list-row__name-wrap {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 22px;
+}
+
+.team-list-row__name-wrap h3 {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1;
+  color: #111827;
+}
+
+.team-list-row__info p {
+  margin: 0;
+  color: #6b7280;
+  font-size: 13px;
+}
+
+.team-list-row__mentor-badge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.team-list-row__mentor-badge {
+  background: #e5e7eb;
+  color: #475569;
+  white-space: nowrap;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1;
+  justify-self: start;
+}
+
+.team-list-row__meta {
+  display: grid;
+  grid-template-columns: 110px 88px 180px 16px;
+  align-items: center;
+  justify-items: start;
+  column-gap: 14px;
+  color: #6b7280;
+  font-size: 12px;
+  align-self: center;
+}
+
+.team-list-row__member-count {
+  font-weight: 600;
+  line-height: 1;
+  justify-self: end;
+}
+
+.team-list-row__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  line-height: 1;
+  justify-self: end;
+}
+
+.team-list-row__status.active {
+  color: #047857;
+}
+
+.team-list-row__status.inactive {
+  color: #6b7280;
+}
+
+.team-list-row__status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.team-list-row__chevron {
+  color: #9ca3af;
+  justify-self: end;
+}
+
+.team-list-grid--skeleton {
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.team-list-row--skeleton {
   pointer-events: none;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
 }
 
 .team-skeleton-line {
@@ -747,14 +725,14 @@
   width: 30px;
   height: 30px;
   border-radius: 999px;
-  background: #d1fae5;
-  color: #065f46;
+  background: #e5e7eb;
+  color: #475569;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-size: 11px;
   font-weight: 700;
-  border: 1px solid rgba(16, 185, 129, 0.28);
+  border: 1px solid #d1d5db;
 }
 
 .team-member-name {
@@ -780,28 +758,28 @@
 }
 
 .role-pill--owner {
-  color: #1e3a8a;
-  background: #e0e7ff;
-  border-color: #c7d2fe;
+  color: #475569;
+  background: #e5e7eb;
+  border-color: #d1d5db;
 }
 
 .role-pill--mentor {
-  color: #065f46;
-  background: #d1fae5;
-  border-color: #a7f3d0;
+  color: #475569;
+  background: #e5e7eb;
+  border-color: #d1d5db;
 }
 
 .role-pill--developer {
-  color: #1d4ed8;
-  background: #dbeafe;
-  border-color: #bfdbfe;
+  color: #475569;
+  background: #e5e7eb;
+  border-color: #d1d5db;
 }
 
 .role-pill--viewer,
 .role-pill--default {
   color: #475569;
-  background: #f1f5f9;
-  border-color: #e2e8f0;
+  background: #e5e7eb;
+  border-color: #d1d5db;
 }
 
 .team-member-status {
@@ -1045,12 +1023,9 @@
 }
 
 @media (max-width: 1400px) {
-  .team-list-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .team-list-grid--skeleton {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  .team-list-row__meta {
+    grid-template-columns: 100px 84px 150px 16px;
+    column-gap: 10px;
   }
 }
 
@@ -1060,12 +1035,15 @@
     gap: 8px;
   }
 
-  .team-list-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .team-list-row {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
   }
 
-  .team-list-grid--skeleton {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .team-list-row__meta {
+    display: flex;
+    gap: 10px;
+    justify-content: flex-start;
   }
 
   .team-detail-top {
@@ -1105,31 +1083,24 @@
     flex: 1 1 100%;
   }
 
-  .team-list-grid {
-    grid-template-columns: 1fr;
+  .team-list-row {
+    padding: 14px;
+    min-height: 0;
   }
 
-  .team-list-grid--skeleton {
-    grid-template-columns: 1fr;
+  .team-list-row__name-wrap h3 {
+    font-size: 18px;
   }
 
-  .team-card {
-    min-height: 190px;
+  .team-list-row__mentor-badge,
+  .team-list-row__chevron {
+    display: none;
   }
 
-  .team-card__header {
-    flex-direction: column;
-  }
-
-  .team-card__badges {
-    justify-items: start;
-    grid-auto-flow: column;
-    gap: 8px;
-  }
-
-  .team-card__members {
-    flex-direction: column;
-    align-items: flex-start;
+  .team-list-row__meta {
+    width: 100%;
+    line-height: 1;
+    justify-content: space-between;
   }
 
   .team-tabs {
