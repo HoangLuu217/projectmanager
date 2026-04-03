@@ -140,11 +140,17 @@ export const TeamListPage = () => {
 
       setCreatingTeam(true);
       setCreateNotice(null);
-      await teamService.createTeam(parsedProjectId, name);
+      const createdTeam = await teamService.createTeam(parsedProjectId, name);
+      setTeams((prev) => {
+        if (prev.some((team) => team.id === createdTeam.id)) {
+          return prev;
+        }
+
+        return [createdTeam, ...prev];
+      });
       setTeamName('');
       setCreateToastMessage('Tạo team thành công.');
       setIsCreateModalOpen(false);
-      await loadData();
     } catch (err) {
       console.error('Failed to create team:', err);
       setCreateNotice(getCreateTeamErrorMessage(err));

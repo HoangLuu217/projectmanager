@@ -326,9 +326,9 @@ export const TeamDetailPage = () => {
 
       setRemovingUserId(confirmRemoveUserId);
       await teamService.removeTeamMember(parsedProjectId, parsedTeamId, confirmRemoveUserId);
+      setMembers((prev) => prev.filter((member) => member.user_id !== confirmRemoveUserId));
       setConfirmRemoveUserId(null);
       setAddMemberNotice('Team member removed successfully.');
-      await loadData();
     } catch (err) {
       console.error('Failed to remove team member:', err);
       setAddMemberNotice(getTeamMemberErrorNotice(err, 'Unable to remove team member from this team.'));
@@ -360,12 +360,18 @@ export const TeamDetailPage = () => {
       }
 
       setAddingMember(true);
-      await teamService.addTeamMember(parsedProjectId, parsedTeamId, parsedUserId);
+      const createdMember = await teamService.addTeamMember(parsedProjectId, parsedTeamId, parsedUserId);
+      setMembers((prev) => {
+        if (prev.some((member) => member.user_id === createdMember.user_id)) {
+          return prev;
+        }
+
+        return [...prev, createdMember];
+      });
       setMemberSearchQuery('');
       setSelectedProjectMember(null);
       setIsAddMemberModalOpen(false);
       setAddMemberNotice('User added to team successfully.');
-      await loadData();
     } catch (err) {
       console.error('Failed to add team member:', err);
       setAddMemberNotice(getTeamMemberErrorNotice(err, 'Unable to add user to this team.'));
