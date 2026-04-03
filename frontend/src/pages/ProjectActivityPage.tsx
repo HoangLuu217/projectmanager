@@ -1,7 +1,10 @@
-import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { useParams } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import { useAuth } from '../auth/AuthContext';
 import { projectService, type Project, type ProjectActivity } from '../services/project.service';
+import { formatVietnamDateTime } from '../utils/datetime';
+import { gitlabService } from '../services/gitlab.service';
 import {
   connectTeamRealtimeSocket,
   disconnectTeamRealtimeSocket,
@@ -17,6 +20,10 @@ export const ProjectActivityPage = () => {
   const [activities, setActivities] = useState<ProjectActivity[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [sourceFilter, setSourceFilter] = useState<'ALL' | 'GITLAB' | 'INTERNAL'>('GITLAB');
+  const [eventFilter, setEventFilter] = useState<string>('all');
+  const [syncing, setSyncing] = useState(false);
+  const [nowTick, setNowTick] = useState(() => Date.now());
 
   useEffect(() => {
     void loadData();
@@ -53,6 +60,15 @@ export const ProjectActivityPage = () => {
     };
   }, [accessToken, projectId]);
 
+  useEffect(() => {
+    const timerId = window.setInterval(() => {
+      setNowTick(Date.now());
+    }, 60000);
+    return () => {
+      window.clearInterval(timerId);
+    };
+  }, []);
+
   const loadData = async () => {
     if (!Number.isFinite(projectId)) {
       setError('Invalid project id.');
@@ -77,13 +93,267 @@ export const ProjectActivityPage = () => {
     }
   };
 
-  const formatActivityLabel = (activity: ProjectActivity) => {
-    const actorName = activity.actor?.name || activity.actor?.username || 'Unknown';
-    const action = activity.action || activity.type;
-    if (activity.source === 'GITLAB') {
-      return `${actorName}: ${action}`;
+  const formatEventLabel = (value: string) =>
+    value
+      .replace(/[_-]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/\b\w/g, (char) => char.toUpperCase());
+
+  const formatActionText = (rawAction: string | null | undefined) => {
+    const action = String(rawAction ?? '').trim();
+    if (!action) {
+      return '';
     }
-    return `${actorName}: ${activity.type.replace(/_/g, ' ')}`;
+
+    const maybeJson = action.startsWith('{') || action.startsWith('[');
+    if (!maybeJson) {
+      return action;
+    }
+
+    try {
+      const parsed = JSON.parse(action) as unknown;
+      if (Array.isArray(parsed)) {
+        return `${parsed.length} items updated`;
+      }
+
+      if (parsed && typeof parsed === 'object') {
+        const entries = Object.entries(parsed as Record<string, unknown>);
+        if (entries.length === 0) {
+          return 'Updated';
+        }
+
+        return entries
+          .slice(0, 4)
+          .map(([key, value]) => `${formatEventLabel(key)}: ${String(value)}`)
+          .join(' - ');
+      }
+    } catch {
+      return action;
+    }
+
+    return action;
+  };
+
+  const formatActivityLabel = (activity: ProjectActivity) => {
+    const actionText = formatActionText(activity.action);
+    if (actionText) {
+      return actionText;
+    }
+    return formatEventLabel(activity.type);
+  };
+
+  const formatEventTabLabel = (value: string) => {
+    const base = formatEventLabel(value);
+    return base.replace(/\bEvents?\b/gi, '').replace(/\s+/g, ' ').trim();
+  };
+
+  const inferEventKey = (activity: ProjectActivity) => {
+    const raw = `${activity.type} ${activity.action} ${activity.entity_type}`.toLowerCase();
+    if (raw.includes('push') || raw.includes('commit')) return 'push';
+    if (raw.includes('merge')) return 'merge';
+    if (raw.includes('issue')) return 'issue';
+    if (raw.includes('comment') || raw.includes('note')) return 'comment';
+    if (raw.includes('wiki')) return 'wiki';
+    if (raw.includes('design')) return 'design';
+    if (raw.includes('team') || raw.includes('member')) return 'team';
+    if (raw.includes('pipeline') || raw.includes('ci')) return 'pipeline';
+    if (raw.includes('task')) return 'task';
+    return (activity.type || activity.entity_type || 'other').toLowerCase();
+  };
+
+  const sourceScopedActivities = useMemo(
+    () => activities.filter((activity) => (sourceFilter === 'ALL' ? true : activity.source === sourceFilter)),
+    [activities, sourceFilter],
+  );
+
+  const eventTabs = useMemo(() => {
+    const counts = new Map<string, number>();
+    sourceScopedActivities.forEach((activity) => {
+      const key = inferEventKey(activity);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    });
+
+    return [
+      { key: 'all', label: 'All', count: sourceScopedActivities.length },
+      ...Array.from(counts.entries())
+        .sort((a, b) => b[1] - a[1])
+        .map(([key, count]) => ({ key, label: formatEventTabLabel(key) || formatEventLabel(key), count })),
+    ];
+  }, [sourceScopedActivities]);
+
+  const visibleActivities = useMemo(
+    () =>
+      sourceScopedActivities.filter((activity) => {
+        if (eventFilter === 'all') return true;
+        return inferEventKey(activity) === eventFilter;
+      }),
+    [eventFilter, sourceScopedActivities],
+  );
+
+  useEffect(() => {
+    setEventFilter('all');
+  }, [sourceFilter]);
+
+  const syncGitlabActivity = async () => {
+    if (!Number.isFinite(projectId) || syncing) {
+      return;
+    }
+    try {
+      setSyncing(true);
+      const response = await gitlabService.syncAll(projectId);
+      await loadData();
+      toast.success(response.message || 'GitLab activity synced.');
+    } catch (err: any) {
+      const message = err?.response?.data?.error || 'Unable to sync GitLab activity.';
+      toast.error(message);
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const getActorName = (activity: ProjectActivity) => activity.actor?.name || activity.actor?.username || 'Unknown user';
+  const getActorHandle = (activity: ProjectActivity) => activity.actor?.username || activity.actor?.email || null;
+  const rawGitlabProjectUrl = project?.gitlabProjectUrl?.replace(/\/$/, '') || null;
+  const gitlabProjectHost = useMemo(() => {
+    if (!rawGitlabProjectUrl) return null;
+    try {
+      return new URL(rawGitlabProjectUrl).origin;
+    } catch {
+      return null;
+    }
+  }, [rawGitlabProjectUrl]);
+
+  const gitlabProjectUrl = useMemo(() => {
+    if (!rawGitlabProjectUrl) return null;
+    if (!rawGitlabProjectUrl.includes('/api/v4/projects/')) {
+      return rawGitlabProjectUrl;
+    }
+
+    const match = rawGitlabProjectUrl.match(/^(https?:\/\/[^/]+)\/api\/v4\/projects\/(.+)$/i);
+    if (!match) {
+      return rawGitlabProjectUrl;
+    }
+
+    const host = match[1];
+    const projectRef = decodeURIComponent(match[2].split('?')[0]);
+    if (/^\d+$/.test(projectRef)) {
+      return `${host}/projects/${projectRef}`;
+    }
+    return `${host}/${projectRef}`;
+  }, [rawGitlabProjectUrl]);
+
+  const isCommitSha = (value: string | null | undefined): value is string =>
+    Boolean(value && /^[a-f0-9]{7,40}$/i.test(value) && /[a-f]/i.test(value));
+  const shortSha = (value: string) => value.slice(0, 8);
+  const extractMergeRequestIid = (activity: ProjectActivity) => {
+    if (activity.target_iid && /^\d+$/.test(activity.target_iid)) {
+      return Number(activity.target_iid);
+    }
+    const fromAction = activity.action?.match(/!(\d+)/);
+    if (fromAction && fromAction[1]) {
+      return Number(fromAction[1]);
+    }
+    const fromEntity = Number(activity.entity_id);
+    return Number.isFinite(fromEntity) ? fromEntity : null;
+  };
+
+  const formatTimeAgo = (isoString: string) => {
+    const target = new Date(isoString).getTime();
+    if (Number.isNaN(target)) {
+      return '';
+    }
+    const diffSeconds = Math.max(1, Math.floor((nowTick - target) / 1000));
+    if (diffSeconds < 60) return `${diffSeconds}s ago`;
+    const diffMinutes = Math.floor(diffSeconds / 60);
+    if (diffMinutes < 60) return `${diffMinutes}m ago`;
+    const diffHours = Math.floor(diffMinutes / 60);
+    if (diffHours < 24) return `${diffHours}h ago`;
+    const diffDays = Math.floor(diffHours / 24);
+    if (diffDays < 30) return `${diffDays}d ago`;
+    const diffMonths = Math.floor(diffDays / 30);
+    if (diffMonths < 12) return `${diffMonths}mo ago`;
+    const diffYears = Math.floor(diffMonths / 12);
+    return `${diffYears}y ago`;
+  };
+
+  const getEntityUrl = (activity: ProjectActivity) => {
+    if (!gitlabProjectUrl) {
+      return null;
+    }
+
+    if (/issue|work.?item/i.test(activity.entity_type)) {
+      const iid = Number(activity.target_iid ?? activity.entity_id);
+      if (Number.isFinite(iid)) {
+        return `${gitlabProjectUrl}/-/work_items/${iid}`;
+      }
+    }
+
+    if (/merge/i.test(activity.entity_type)) {
+      const iid = extractMergeRequestIid(activity);
+      if (Number.isFinite(iid)) {
+        return `${gitlabProjectUrl}/-/merge_requests/${iid}`;
+      }
+    }
+
+    if (/project/i.test(activity.entity_type)) {
+      if (/^\d+$/.test(activity.entity_id) && gitlabProjectHost) {
+        return `${gitlabProjectHost}/projects/${activity.entity_id}`;
+      }
+      return gitlabProjectUrl;
+    }
+
+    if (isCommitSha(activity.entity_id)) {
+      return `${gitlabProjectUrl}/-/commit/${activity.entity_id}`;
+    }
+
+    return null;
+  };
+
+  const getEntityDisplayId = (activity: ProjectActivity) => {
+    if (/issue|work.?item/i.test(activity.entity_type) || /merge/i.test(activity.entity_type)) {
+      if (activity.target_iid && /^\d+$/.test(activity.target_iid)) {
+        return activity.target_iid;
+      }
+    }
+    return activity.entity_id;
+  };
+
+  const getEntityDisplayLabel = (activity: ProjectActivity) => {
+    if (/issue|work.?item/i.test(activity.entity_type)) {
+      return 'Issue';
+    }
+    return formatEventLabel(activity.entity_type);
+  };
+
+  const getEntityDisplayText = (activity: ProjectActivity) => {
+    const rawTitle = activity.target_title?.trim();
+    if (rawTitle) {
+      return `#${rawTitle}`;
+    }
+    return `#${getEntityDisplayId(activity)}`;
+  };
+
+  const getEventIconClass = (activity: ProjectActivity) => {
+    const key = inferEventKey(activity);
+    if (key === 'merge') return 'bi-diagram-3';
+    if (key === 'push') return 'bi-git';
+    if (key === 'issue') return 'bi-record-circle';
+    if (key === 'comment') return 'bi-chat-left-text';
+    if (key === 'wiki') return 'bi-journal-text';
+    if (key === 'team') return 'bi-people';
+    if (key === 'pipeline') return 'bi-gear';
+    return 'bi-activity';
+  };
+  const getActorInitials = (activity: ProjectActivity) => {
+    const name = getActorName(activity);
+    const pieces = name
+      .split(' ')
+      .map((item) => item.trim())
+      .filter(Boolean);
+    if (pieces.length === 0) return 'U';
+    if (pieces.length === 1) return pieces[0].slice(0, 1).toUpperCase();
+    return `${pieces[0].slice(0, 1)}${pieces[pieces.length - 1].slice(0, 1)}`.toUpperCase();
   };
 
   if (loading) {
@@ -111,55 +381,134 @@ export const ProjectActivityPage = () => {
 
   return (
     <section className="project-detail-shell project-overview-page">
-      <header className="project-detail-hero">
-        <div className="project-detail-hero__content">
-          <div className="project-detail-hero__title-row">
-            <div className="project-detail-hero__title">
-              <p className="project-detail-hero__eyebrow">Project workspace</p>
-              <h1>{project.name} - Activity</h1>
-            </div>
-            <div className="project-detail-hero__actions">
-              <Link className="btn btn-secondary" to={`/projects/${projectId}`}>
-                Back to overview
-              </Link>
-            </div>
+      <section className="project-detail-panel align-content-start">
+        <p className="small text-muted mb-2">
+          Project Hub / Projects / <strong className="text-body">Activity</strong>
+        </p>
+
+
+        <ul className="nav nav-pills flex-wrap gap-2 mb-3 activity-source-tabs">
+          {[
+            { key: 'GITLAB', label: 'GitLab events' },
+            { key: 'INTERNAL', label: 'Internal events' },
+            { key: 'ALL', label: 'All sources' },
+          ].map((item) => (
+            <li className="nav-item" key={item.key}>
+              <button
+                type="button"
+                className={`nav-link ${sourceFilter === item.key ? 'active' : ''}`}
+                onClick={() => setSourceFilter(item.key as 'ALL' | 'GITLAB' | 'INTERNAL')}
+              >
+                {item.label}
+              </button>
+            </li>
+          ))}
+          <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <button type="button" className="btn btn-outline-primary" onClick={() => void syncGitlabActivity()} disabled={syncing}>
+              {syncing ? (
+                <>
+                  <span className="spinner-border spinner-border-sm me-2" aria-hidden="true" />
+                  Syncing...
+                </>
+              ) : (
+                <>
+                  <i className="bi bi-arrow-clockwise me-2" aria-hidden="true" />
+                  Sync GitLab
+                </>
+              )}
+            </button>
           </div>
-          <p className="project-detail-hero__description">All recorded actions for this project, including internal actions and GitLab events.</p>
-        </div>
-      </header>
+        </ul>
 
-      <section className="project-detail-panel project-overview-activity-panel">
-        <div className="project-detail-panel__header">
-          <h2>Project activity</h2>
-          <p>{activities.length} records</p>
-        </div>
+        <ul className="nav nav-tabs flex-wrap mb-3 activity-event-tabs">
+          {eventTabs.map((tab) => (
+            <li className="nav-item" key={tab.key}>
+              <button
+                type="button"
+                className={`nav-link ${eventFilter === tab.key ? 'active' : ''}`}
+                onClick={() => setEventFilter(tab.key)}
+              >
+                {tab.label}
+              </button>
+            </li>
+          ))}
+        </ul>
 
-        {activities.length === 0 ? (
+        {visibleActivities.length === 0 ? (
           <div className="empty-card">
-            <p>No activity found for this project.</p>
+            <p>No activity found for the selected filters.</p>
           </div>
         ) : (
-          <div className="project-activity-list">
-            {activities.map((activity) => (
-              <div className="project-activity-row" key={activity.id}>
-                <div className="project-activity-row__main">
-                  <strong>{formatActivityLabel(activity)}</strong>
-                  <span>
-                    {activity.source} - {activity.entity_type} #{activity.entity_id}
-                  </span>
-                  {activity.source === 'GITLAB' && activity.commit ? (
-                    <div className="project-activity-row__commit">
-                      {activity.commit.title ? <span>Commit: {activity.commit.title}</span> : null}
-                      {activity.commit.ref ? <span>Ref: {activity.commit.ref}</span> : null}
-                      {activity.commit.action ? <span>Action: {activity.commit.action}</span> : null}
-                      {activity.commit.ref_type ? <span>Ref type: {activity.commit.ref_type}</span> : null}
+          <div className="activity-feed">
+            {visibleActivities.map((activity) => (
+              <article className="activity-entry" key={activity.id}>
+                <div className="activity-entry__main">
+                  {activity.actor?.avatar_url ? (
+                    <img
+                      src={activity.actor.avatar_url}
+                      alt={getActorName(activity)}
+                      className="activity-entry__avatar"
+                      width={38}
+                      height={38}
+                    />
+                  ) : (
+                    <div
+                      className="activity-entry__avatar activity-entry__avatar--fallback"
+                      style={{ width: 38, height: 38, fontSize: 12 }}
+                    >
+                      {getActorInitials(activity)}
                     </div>
-                  ) : null}
+                  )}
+
+                  <div className="activity-entry__body">
+                    <div className="activity-entry__actor small">
+                      <strong className="me-1">{getActorName(activity)}</strong>
+                      {getActorHandle(activity) ? <span className="text-muted">@{getActorHandle(activity)}</span> : null}
+                    </div>
+                    <div className="small activity-entry__line activity-entry__summary">
+                      <i className={`bi ${getEventIconClass(activity)} activity-entry__icon`} aria-hidden="true" />
+                      <span className="activity-entry__line-text">{formatActivityLabel(activity)}</span>
+                      {getEntityUrl(activity) ? (
+                        <>
+                          <span className="text-muted">-</span>
+                          <a href={getEntityUrl(activity) ?? undefined} target="_blank" rel="noreferrer" className="activity-link activity-entry__line-text">
+                            {getEntityDisplayLabel(activity)} {getEntityDisplayText(activity)}
+                          </a>
+                        </>
+                      ) : null}
+                      {activity.source === 'GITLAB' && activity.commit?.to && isCommitSha(activity.commit.to) && gitlabProjectUrl ? (
+                        <>
+                          <span className="text-muted">-</span>
+                          <a
+                            href={`${gitlabProjectUrl}/-/commit/${activity.commit.to}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="activity-link"
+                          >
+                            {shortSha(activity.commit.to)}
+                          </a>
+                        </>
+                      ) : null}
+                      {activity.source === 'GITLAB' && activity.commit?.ref ? (
+                        <>
+                          <span className="text-muted">-</span>
+                          <span className="activity-entry__line-text text-muted">branch {activity.commit.ref}</span>
+                        </>
+                      ) : null}
+                      {activity.source === 'GITLAB' && activity.commit?.title ? (
+                        <>
+                          <span className="text-muted">-</span>
+                          <span className="activity-entry__line-text text-muted">{activity.commit.title}</span>
+                        </>
+                      ) : null}
+                    </div>
+                  </div>
                 </div>
-                <div className="project-activity-row__meta">
-                  <span>{new Date(activity.occurred_at).toLocaleString()}</span>
+                <div className="project-activity-row__meta d-flex flex-column align-items-end gap-1">
+                  <span>{formatVietnamDateTime(activity.occurred_at)}</span>
+                  <time className="small text-muted activity-entry__time">{formatTimeAgo(activity.occurred_at)}</time>
                 </div>
-              </div>
+              </article>
             ))}
           </div>
         )}
