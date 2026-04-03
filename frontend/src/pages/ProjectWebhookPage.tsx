@@ -206,6 +206,9 @@ export const ProjectWebhookPage = () => {
 
   return (
     <section className="project-webhook-shell">
+      <p className="small text-muted mb-2 project-webhook-breadcrumb">
+        Project Hub / Projects / <strong className="text-body">Webhooks</strong>
+      </p>
       <header className="project-webhook-head">
         <h1>Webhooks</h1>
         <p>Use webhooks to send notifications to external applications in response to events in a GitLab project or group. Consider using an integration instead.</p>

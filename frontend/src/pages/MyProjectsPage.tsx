@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { projectService, type Project } from '../services/project.service';
-import { PROJECTS_REFRESH_EVENT } from '../utils/project-events';
+import { FAVORITE_PROJECTS_UPDATED_EVENT, PROJECTS_REFRESH_EVENT, type FavoriteProjectsUpdatedDetail } from '../utils/project-events';
 type SortBy = 'recent' | 'name';
 type StatusFilter = 'all' | 'planning' | 'active' | 'on_hold' | 'completed' | 'cancelled';
 
@@ -42,6 +42,8 @@ export const MyProjectsPage = () => {
   const [loading, setLoading] = useState(!myProjectsCache);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [favoriteProjectIds, setFavoriteProjectIds] = useState<Set<number>>(new Set());
+  const [favoriteActionProjectId, setFavoriteActionProjectId] = useState<number | null>(null);
   const [query, setQuery] = useState('');
   const [sortBy, setSortBy] = useState<SortBy>('recent');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
@@ -55,8 +57,12 @@ export const MyProjectsPage = () => {
       }
       setError(null);
 
-      const allProjects = await projectService.getProjects();
+      const [allProjects, favoriteProjects] = await Promise.all([
+        projectService.getProjects(),
+        projectService.getFavoriteProjects(),
+      ]);
       setProjects(allProjects);
+      setFavoriteProjectIds(new Set(favoriteProjects.map((project) => project.id)));
       myProjectsCache = {
         projects: allProjects,
         savedAt: Date.now(),
@@ -84,6 +90,18 @@ export const MyProjectsPage = () => {
       window.removeEventListener(PROJECTS_REFRESH_EVENT, handleProjectsRefresh);
     };
   }, [loadProjects]);
+
+  useEffect(() => {
+    const handleFavoriteProjectsUpdated = (event: Event) => {
+      const customEvent = event as CustomEvent<FavoriteProjectsUpdatedDetail>;
+      setFavoriteProjectIds(new Set(customEvent.detail.favorites.map((project) => project.id)));
+    };
+
+    window.addEventListener(FAVORITE_PROJECTS_UPDATED_EVENT, handleFavoriteProjectsUpdated);
+    return () => {
+      window.removeEventListener(FAVORITE_PROJECTS_UPDATED_EVENT, handleFavoriteProjectsUpdated);
+    };
+  }, []);
 
   const gitlabLinkedCount = useMemo(() => projects.filter((project) => Boolean(project.gitlabProjectId)).length, [projects]);
   const activeCount = useMemo(
@@ -131,6 +149,24 @@ export const MyProjectsPage = () => {
 
     return sorted;
   }, [projects, query, sortBy, statusFilter]);
+
+  const handleToggleFavorite = useCallback(
+    async (projectId: number) => {
+      try {
+        setFavoriteActionProjectId(projectId);
+        const isFavorite = favoriteProjectIds.has(projectId);
+        const updatedFavorites = isFavorite
+          ? await projectService.removeFavoriteProject(projectId)
+          : await projectService.addFavoriteProject(projectId);
+        setFavoriteProjectIds(new Set(updatedFavorites.map((project) => project.id)));
+      } catch (err) {
+        console.error('Failed to update project favorite:', err);
+      } finally {
+        setFavoriteActionProjectId(null);
+      }
+    },
+    [favoriteProjectIds],
+  );
 
   if (error) {
     return (
@@ -236,9 +272,24 @@ export const MyProjectsPage = () => {
                 <h3>
                   <Link to={`/projects/${project.id}`}>{project.name}</Link>
                 </h3>
-                <span className={`project-status-badge ${getStatusTone(project.status)}`}>
-                  {formatStatusLabel(project.status)}
-                </span>
+                <div className="project-card__header-actions">
+                  <button
+                    type="button"
+                    className={`project-pin-btn${favoriteProjectIds.has(project.id) ? ' is-pinned' : ''}`}
+                    onClick={() => void handleToggleFavorite(project.id)}
+                    disabled={favoriteActionProjectId === project.id}
+                    aria-label={favoriteProjectIds.has(project.id) ? 'Unpin project' : 'Pin project'}
+                    title={favoriteProjectIds.has(project.id) ? 'Unpin project' : 'Pin project'}
+                  >
+                    <i
+                      className={`bi ${favoriteProjectIds.has(project.id) ? 'bi-pin-angle-fill' : 'bi-pin-angle'}`}
+                      aria-hidden="true"
+                    />
+                  </button>
+                  <span className={`project-status-badge ${getStatusTone(project.status)}`}>
+                    {formatStatusLabel(project.status)}
+                  </span>
+                </div>
               </div>
 
               <p className="project-description">{truncateDescription(project.description) || 'No description yet.'}</p>

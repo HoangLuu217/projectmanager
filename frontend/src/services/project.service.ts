@@ -1,5 +1,6 @@
 import api from '../api/axiosInstance';
 import type { ProjectRole } from '../types/project';
+import { emitFavoriteProjectsUpdated } from '../utils/project-events';
 
 export type Project = {
   id: number;
@@ -132,6 +133,23 @@ class ProjectService {
 
   async getProjects(): Promise<Project[]> {
     const response = await api.get<Project[]>('/projects');
+    return response.data;
+  }
+
+  async getFavoriteProjects(): Promise<Project[]> {
+    const response = await api.get<Project[]>('/projects/favorites');
+    return response.data;
+  }
+
+  async addFavoriteProject(projectId: number): Promise<Project[]> {
+    const response = await api.post<Project[]>(`/projects/${projectId}/favorite`);
+    emitFavoriteProjectsUpdated({ favorites: response.data });
+    return response.data;
+  }
+
+  async removeFavoriteProject(projectId: number): Promise<Project[]> {
+    const response = await api.delete<Project[]>(`/projects/${projectId}/favorite`);
+    emitFavoriteProjectsUpdated({ favorites: response.data });
     return response.data;
   }
 

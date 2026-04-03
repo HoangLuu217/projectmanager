@@ -11,6 +11,7 @@ import { Task } from "../models/task.model";
 import { TaskComment } from "../models/task-comment.model";
 import { TaskHistory } from "../models/task-history.model";
 import { QualityScore } from "../models/quality-score.model";
+import { ProjectFavorite } from "../models/project-favorite.model";
 import { gitlabService } from "./gitlab.service";
 import {
   CreateProjectDto,
@@ -40,6 +41,7 @@ export class ProjectService {
   private taskCommentRepo = AppDataSource.getRepository(TaskComment);
   private taskHistoryRepo = AppDataSource.getRepository(TaskHistory);
   private qualityScoreRepo = AppDataSource.getRepository(QualityScore);
+  private projectFavoriteRepo = AppDataSource.getRepository(ProjectFavorite);
 
   // ------------------- PROJECTS -------------------
 
@@ -244,6 +246,46 @@ export class ProjectService {
     });
 
     return userMemberships.map(m => m.project);
+  }
+
+  async getFavoriteProjects(userId: number) {
+    const favorites = await this.projectFavoriteRepo.find({
+      where: { user_id: userId },
+      relations: ['project'],
+      order: { created_at: 'DESC' },
+    });
+
+    return favorites.map((favorite) => favorite.project);
+  }
+
+  async addFavoriteProject(userId: number, projectId: number) {
+    await this.ensureProjectMembership(projectId, userId);
+
+    const existing = await this.projectFavoriteRepo.findOne({
+      where: {
+        user_id: userId,
+        project_id: projectId,
+      },
+    });
+
+    if (!existing) {
+      const favorite = this.projectFavoriteRepo.create({
+        user_id: userId,
+        project_id: projectId,
+      });
+      await this.projectFavoriteRepo.save(favorite);
+    }
+
+    return this.getFavoriteProjects(userId);
+  }
+
+  async removeFavoriteProject(userId: number, projectId: number) {
+    await this.projectFavoriteRepo.delete({
+      user_id: userId,
+      project_id: projectId,
+    });
+
+    return this.getFavoriteProjects(userId);
   }
 
   async getProjectById(id: number, userId?: number) {
@@ -533,6 +575,16 @@ export class ProjectService {
       throw new Error("Project not found");
     }
     return project;
+  }
+
+  private async ensureProjectMembership(projectId: number, userId: number) {
+    await this.ensureProjectExists(projectId);
+    const membership = await this.projectMemberRepo.findOne({
+      where: { projectId, userId },
+    });
+    if (!membership) {
+      throw new Error("You are not a member of this project");
+    }
   }
 
   private async getGitlabAccessTokenForUser(userId: number): Promise<string> {
