@@ -1,7 +1,7 @@
 .gl-commits-container {
 	display: flex;
 	flex-direction: column;
-	margin: -28px;
+	margin: 0;
 	min-height: calc(100vh - 61px);
 	background: linear-gradient(135deg, #e8f0ef 0%, #e7eef5 30%, #f4eee6 72%, #fff7d8 100%);
 }
