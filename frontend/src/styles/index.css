@@ -5855,9 +5855,9 @@ textarea {
 }
 
 .feature-list {
-  margin-top: 32px;
+  margin-top: 26px;
   display: grid;
-  gap: 16px;
+  gap: 14px;
   color: var(--ink);
 }
 
@@ -5866,6 +5866,33 @@ textarea {
   gap: 12px;
   align-items: flex-start;
   font-size: 15px;
+}
+
+.login-highlights {
+  margin-top: 28px;
+  display: grid;
+  gap: 12px;
+}
+
+.highlight-card {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.56);
+  padding: 12px 14px;
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.06);
+}
+
+.highlight-value {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.highlight-label {
+  margin-top: 3px;
+  font-size: 13px;
+  color: var(--muted);
 }
 
 .feature-dot {
