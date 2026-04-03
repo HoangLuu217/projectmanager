@@ -735,7 +735,6 @@ export const ProjectDetailPage = () => {
 
 						{activeModal === 'token' ? (
 							<>
-								<p className="muted">Generate or rotate GitLab token for automation pipelines and integrations.</p>
 								<div className="project-token-modal">
 									{tokenInfoLoading ? <p className="muted">Loading current access token...</p> : null}
 									{!tokenInfoLoading && currentAccessToken ? (
@@ -743,7 +742,6 @@ export const ProjectDetailPage = () => {
 											<div className="project-token-current-card__header">
 												<div>
 													<p className="project-token-current-card__label">Current token</p>
-													<strong>Project Access Token is active</strong>
 												</div>
 												<button type="button" className="btn btn-secondary" onClick={() => void handleCopyCurrentToken()}>
 													Copy token

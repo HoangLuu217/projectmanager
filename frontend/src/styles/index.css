@@ -3750,11 +3750,12 @@ body::before {
   gap: 14px;
   padding: 18px 22px 12px;
   border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+  height: 60px;
 }
 
 .project-setting-modal__header h2 {
   font-family: 'Space Grotesk', sans-serif;
-  font-size: 32px;
+  font-size: 28px;
   line-height: 1.08;
 }
 
@@ -3914,6 +3915,8 @@ body::before {
   align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
+  width: 469px;
+  height: 40px;
 }
 
 .project-token-current-card__label {
