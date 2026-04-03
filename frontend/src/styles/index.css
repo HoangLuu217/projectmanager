@@ -1070,6 +1070,32 @@ body::before {
   color: var(--muted);
 }
 
+.create-project-link-card {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: flex-start;
+  border: 1px solid rgba(15, 118, 110, 0.18);
+  background: linear-gradient(180deg, rgba(15, 118, 110, 0.08), rgba(255, 255, 255, 0.96));
+  border-radius: 14px;
+  padding: 12px 14px;
+}
+
+.create-project-link-card__eyebrow {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.create-project-link-card__hint {
+  max-width: 220px;
+  font-size: 13px;
+  color: var(--muted);
+  text-align: right;
+}
+
 .btn-secondary.is-active {
   background: rgba(15, 118, 110, 0.15);
   color: var(--accent-strong);
@@ -2247,9 +2273,9 @@ body::before {
 
 .projects-hero__stats {
   display: grid;
-  grid-template-columns: repeat(5, minmax(88px, 1fr));
+  grid-template-columns: repeat(4, minmax(100px, 1fr));
   gap: 12px;
-  min-width: min(100%, 540px);
+  min-width: min(100%, 520px);
 }
 
 .projects-stat {
@@ -3805,6 +3831,14 @@ body::before {
   grid-column: 1 / -1;
 }
 
+.token-options-form--edit .form-field:first-child {
+  grid-column: auto;
+}
+
+.token-options-form--edit .form-field--description {
+  grid-column: 1 / -1;
+}
+
 .project-detail-token-actions {
   grid-column: 1 / -1;
   display: flex;
@@ -3960,6 +3994,11 @@ body::before {
 
 .project-repository-actions .btn {
   min-width: 190px;
+}
+
+.project-repository-selection-note {
+  margin: -2px 2px 2px;
+  font-size: 13px;
 }
 
 .project-repository-tip {

@@ -82,6 +82,7 @@ export default function GitlabPage() {
     skipPermissionChecks || myPermissions.includes('MANAGE_PERMISSIONS') || myPermissions.includes('MANAGE_MEMBER');
   const canUpdateVulnerability =
     skipPermissionChecks || myPermissions.includes('VIEW_SECURITY') || myPermissions.includes('MANAGE_PERMISSIONS');
+  const canManageVulnerabilityPlanning = skipPermissionChecks || myPermissions.includes('MANAGE_PERMISSIONS');
 
   useEffect(() => {
     void initializePage();
@@ -162,12 +163,21 @@ export default function GitlabPage() {
         throw configError;
       }
 
-      const [commitData, mrData, pipelineData, vulnerabilityData] = await Promise.all([
+      const [commitData, mrData, pipelineData] = await Promise.all([
         gitlabService.getCommits(targetProjectId),
         gitlabService.getMergeRequests(targetProjectId),
         gitlabService.getPipelines(targetProjectId),
-        gitlabService.getVulnerabilities(targetProjectId),
       ]);
+
+      let vulnerabilityData: Vulnerability[] = [];
+      try {
+        vulnerabilityData = await gitlabService.getVulnerabilities(targetProjectId);
+      } catch (vulnerabilityError: any) {
+        const status = vulnerabilityError?.response?.status;
+        if (status === 403) {
+          setError('Ban khong co quyen xem vulnerability (can VIEW_SECURITY).');
+        }
+      }
 
       let membersData: ProjectMember[] = [];
       try {
@@ -232,14 +242,17 @@ export default function GitlabPage() {
       fix_evidence_url?: string | null;
       verify_evidence_url?: string | null;
     },
-  ) => {
+  ): Promise<boolean> => {
     try {
       const updated = await gitlabService.updateVulnerability(id, payload);
       setVulnerabilities((prev) => prev.map((item) => (item.id === id ? { ...item, ...updated } : item)));
       toast.success(`Da cap nhat vulnerability #${id} thanh cong.`);
+      return true;
     } catch (err: any) {
       const message = err?.response?.data?.message || 'Cap nhat vulnerability that bai.';
       toast.error(message);
+      await loadGitlabData(effectiveProjectId);
+      return false;
     }
   };
 
@@ -250,6 +263,7 @@ export default function GitlabPage() {
     vulnerabilities,
     projectMembers,
     canUpdateVulnerability,
+    canManageVulnerabilityPlanning,
     canSync,
     syncing,
     configMissing,

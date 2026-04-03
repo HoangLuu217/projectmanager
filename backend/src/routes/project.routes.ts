@@ -35,6 +35,13 @@ router.get(
 );
 
 router.get(
+  "/:id/gitlab/repository",
+  authenticateAccessToken,
+  requireProjectPermission(ProjectPermission.VIEW_PROJECT),
+  controller.getLinkedGitlabRepository.bind(controller)
+);
+
+router.get(
   "/:id/gitlab/repositories",
   authenticateAccessToken,
   requireProjectPermission(ProjectPermission.MANAGE_PERMISSIONS),

@@ -208,6 +208,29 @@ export class ProjectService {
     return savedProject;
   }
 
+  async getLinkedGitlabRepository(projectId: number) {
+    const project = await this.ensureProjectExists(projectId);
+    const config = await this.gitlabConfigRepo.findOneBy({ project_id: projectId });
+
+    if (!config?.repo_id) {
+      return null;
+    }
+
+    try {
+      const repository = await gitlabService.getProjectById(config.access_token, Number(config.repo_id));
+      return repository;
+    } catch (error) {
+      return {
+        id: Number(config.repo_id),
+        name: project.name,
+        path_with_namespace: project.gitlabProjectUrl ?? config.gitlab_repo_url,
+        web_url: project.gitlabProjectUrl ?? config.gitlab_repo_url,
+        visibility: null,
+        default_branch: null,
+      };
+    }
+  }
+
   async getAllProjects(userId?: number) {
     // If user is not logged in, return empty array (no public projects anymore)
     if (!userId) {
@@ -470,6 +493,7 @@ export class ProjectService {
           ProjectPermission.VIEW_TASK,
           ProjectPermission.UPDATE_TASK,              
           ProjectPermission.VIEW_QUALITY_SCORE,
+          ProjectPermission.VIEW_SECURITY,
         ];
       case ProjectRole.VIEWER:
         return [
