@@ -692,6 +692,18 @@ body::before {
   position: relative;
 }
 
+.topbar-actions .btn.btn-primary {
+  background: #198754;
+  color: #ffffff;
+  border: 1px solid #198754;
+}
+
+.topbar-actions .btn.btn-primary:hover:not(:disabled) {
+  background: #157347;
+  color: #ffffff;
+  border-color: #157347;
+}
+
 /* OLD - REPLACED BY NEW VERSION BELOW */
 /* .content-area {
   padding: 28px;
@@ -5281,6 +5293,82 @@ textarea {
   background: #d1d5db;
   border: 1px solid #9ca3af;
   font-weight: 600;
+}
+
+.project-overview-page .activity-source-tabs,
+.project-overview-page .activity-event-tabs {
+  height: 50px;
+  min-height: 50px;
+  margin-bottom: 6px !important;
+  overflow: visible;
+}
+
+.project-overview-page .activity-source-tabs .nav-item,
+.project-overview-page .activity-event-tabs .nav-item {
+  min-height: 42px;
+  display: flex;
+  align-items: stretch;
+}
+
+.project-overview-page .activity-source-tabs .nav-link,
+.project-overview-page .activity-event-tabs .nav-link {
+  height: 42px;
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  padding-top: 0.35rem;
+  padding-bottom: 0.35rem;
+}
+
+.project-overview-page .activity-feed {
+  max-height: calc(100vh - 320px);
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* Project activity page: source tabs (inactive gray, active primary blue) */
+.project-overview-page .activity-source-tabs .nav-link {
+  background-color: #e5e7eb;
+  border-color: #d1d5db;
+  color: #1f2937;
+}
+
+.project-overview-page .activity-source-tabs .nav-link:hover {
+  background-color: #d1d5db;
+  border-color: #c4cad3;
+  color: #111827;
+}
+
+.project-overview-page .activity-source-tabs .nav-link.active {
+  background-color: #198754;
+  border-color: #198754;
+  color: #ffffff;
+}
+
+.project-overview-page .activity-source-tabs .nav-link.active:hover {
+  background-color: #157347;
+  border-color: #157347;
+  color: #ffffff;
+}
+
+/* Sync GitLab button should remain white background */
+.project-overview-page .btn.btn-outline-primary {
+  background-color: rgba(255, 255, 255, 1);
+  color: #0d6efd;
+  border-color: #0d6efd;
+}
+
+.project-overview-page .btn.btn-outline-primary:hover {
+  background-color: rgba(255, 255, 255, 1);
+  color: #0b5ed7;
+  border-color: #0b5ed7;
+}
+
+.project-overview-page .activity-source-tabs .btn.btn-outline-primary {
+  height: 42px;
+  min-height: 42px;
+  padding-top: 0.35rem;
+  padding-bottom: 0.35rem;
 }
 
 .activity-source-tabs .nav-link:hover {
