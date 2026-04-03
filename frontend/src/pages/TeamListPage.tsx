@@ -370,7 +370,6 @@ export const TeamListPage = () => {
                     setIsCreateModalOpen(true);
                   }}
                 >
-                  <i className="bi bi-plus-lg" aria-hidden="true" />
                   <span>Create Team</span>
                 </button>
               ) : null}
