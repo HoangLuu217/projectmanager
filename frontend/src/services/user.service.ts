@@ -20,12 +20,20 @@ export interface UserInfo {
 export interface UserActivity {
   id: string;
   type: string;
+  source?: 'INTERNAL' | 'GITLAB';
   description: string;
+  project_id?: number | null;
+  project_gitlab_url?: string | null;
   entity_type: string;
   entity_id: string;
   entity_name?: string;
   project_name?: string;
   timestamp: string;
+  actor?: {
+    name?: string | null;
+    username?: string | null;
+    avatar_url?: string | null;
+  };
 }
 
 export interface UserSearchResult {
