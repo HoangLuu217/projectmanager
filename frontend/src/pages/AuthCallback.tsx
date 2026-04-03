@@ -13,7 +13,7 @@ export const AuthCallback = () => {
     const refreshToken = params.get('refresh_token');
 
     if (accessToken) {
-      login(accessToken, refreshToken);
+      login(accessToken, refreshToken, true, 'oauth');
       navigate(getPostLoginPath(accessToken), { replace: true });
       return;
     }

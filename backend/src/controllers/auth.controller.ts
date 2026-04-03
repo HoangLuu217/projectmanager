@@ -6,6 +6,8 @@ import { otpAuthService, OtpAuthError } from '../services/otpAuth.service';
 import { otpRequestSchema, otpVerifySchema } from '../dtos/auth.dto';
 
 class AuthController {
+	private readonly oauthStateTtlMs = 5 * 60 * 1000;
+
 	private getJwtSecret(): string {
 		const secret = process.env.JWT_SECRET;
 		if (!secret) {
@@ -41,6 +43,36 @@ class AuthController {
 		} catch {
 			return null;
 		}
+	}
+
+	private isValidSignedOAuthState(
+		state: string,
+		options: { intent: 'login' | 'connect'; expectedUserId?: number }
+	): boolean {
+		const payload = this.parseSignedState(state);
+		if (!payload) {
+			return false;
+		}
+
+		if (payload.intent !== options.intent) {
+			return false;
+		}
+
+		if (typeof payload.nonce !== 'string' || payload.nonce.length < 8) {
+			return false;
+		}
+
+		if (typeof payload.exp !== 'number' || Date.now() > payload.exp) {
+			return false;
+		}
+
+		if (typeof options.expectedUserId === 'number') {
+			if (typeof payload.user_id !== 'number' || payload.user_id !== options.expectedUserId) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 	private getCookieValue(req: Request, name: string): string | undefined {
 		const raw = req.headers.cookie;
@@ -87,7 +119,11 @@ class AuthController {
 
 	async gitlabLogin(req: Request, res: Response): Promise<void> {
 		try {
-			const state = crypto.randomBytes(16).toString('hex');
+			const state = this.createSignedState({
+				intent: 'login',
+				nonce: crypto.randomBytes(16).toString('hex'),
+				exp: Date.now() + this.oauthStateTtlMs,
+			});
 			this.setOAuthStateCookie(res, 'gitlab_oauth_state', state);
 			const authorizationUrl = authService.getGitlabAuthorizationUrl(state);
 			res.redirect(authorizationUrl);
@@ -105,6 +141,7 @@ class AuthController {
 				intent: 'connect',
 				user_id: req.user.sub,
 				nonce: crypto.randomBytes(16).toString('hex'),
+				exp: Date.now() + this.oauthStateTtlMs,
 			};
 			const state = this.createSignedState(statePayload);
 			this.setOAuthStateCookie(res, 'gitlab_connect_state', state);
@@ -122,8 +159,16 @@ class AuthController {
 		const providedState = typeof req.query.state === 'string' ? req.query.state : '';
 		const connectState = this.getCookieValue(req, 'gitlab_connect_state');
 		const loginState = this.getCookieValue(req, 'gitlab_oauth_state');
-		const isConnectFlow = Boolean(connectState && providedState && connectState === providedState);
-		const isLoginFlow = Boolean(loginState && providedState && loginState === providedState);
+		const isConnectFlowByCookie = Boolean(connectState && providedState && connectState === providedState);
+		const isConnectFlowBySignature = Boolean(
+			providedState && this.isValidSignedOAuthState(providedState, { intent: 'connect' })
+		);
+		const isConnectFlow = isConnectFlowByCookie || isConnectFlowBySignature;
+		const isLoginFlowByCookie = Boolean(loginState && providedState && loginState === providedState);
+		const isLoginFlowBySignature = Boolean(
+			providedState && this.isValidSignedOAuthState(providedState, { intent: 'login' })
+		);
+		const isLoginFlow = isLoginFlowByCookie || isLoginFlowBySignature;
 
 		if (isConnectFlow) {
 			this.clearOAuthStateCookie(res, 'gitlab_connect_state');
@@ -340,6 +385,20 @@ class AuthController {
 			return res.status(200).json({ message: 'Logged out' });
 		} catch {
 			return res.status(500).json({ message: 'Logout failed' });
+		}
+	}
+
+	async disconnectGitlab(req: Request, res: Response): Promise<Response> {
+		const user = (req as AuthenticatedRequest).user;
+		if (!user?.sub) {
+			return res.status(401).json({ message: 'Unauthorized' });
+		}
+
+		try {
+			await authService.disconnectGitlab(user.sub);
+			return res.status(200).json({ message: 'GitLab disconnected' });
+		} catch {
+			return res.status(500).json({ message: 'Failed to disconnect GitLab' });
 		}
 	}
 }

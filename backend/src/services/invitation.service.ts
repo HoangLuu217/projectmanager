@@ -598,7 +598,7 @@ export class InvitationService {
       `Role: ${input.role}`,
       `Invitation expires at: ${expiresAtText}`,
       '',
-      `Accept invitation: ${acceptLink}`,
+      `View invite: ${acceptLink}`,
       '',
       `If you did not expect this invitation, you can ignore this email.`,
     ].join('\n');
@@ -636,7 +636,7 @@ export class InvitationService {
             </table>
 
             <div style="text-align:center; margin:0 0 16px 0;">
-              <a href="${acceptLink}" style="display:inline-block; padding:12px 28px; border-radius:10px; background:#0f766e; color:#ffffff; text-decoration:none; font-weight:700; font-size:14px;">Accept Invitation</a>
+              <a href="${acceptLink}" style="display:inline-block; padding:12px 28px; border-radius:10px; background:#0f766e; color:#ffffff; text-decoration:none; font-weight:700; font-size:14px;">View Invite</a>
             </div>
 
             <p style="margin:0 0 8px 0; font-size:13px; color:#334155;">If the button does not work, use this link:</p>
