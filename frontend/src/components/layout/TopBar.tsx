@@ -69,6 +69,13 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
     return Boolean(user?.providers?.some((provider) => provider.provider === 'gitlab'));
   }, [user?.providers]);
 
+  const gitlabConnectionLabel = useMemo(() => {
+    const gitlabProvider = user?.providers?.find((provider) => provider.provider === 'gitlab');
+    if (!gitlabProvider) return null;
+
+    return gitlabProvider.provider_email || gitlabProvider.provider_id || 'GitLab account';
+  }, [user?.providers]);
+
   useEffect(() => {
     setLiveAvatarUrl(user?.avatar_url ?? null);
   }, [user?.avatar_url]);
@@ -347,6 +354,7 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
         onClose={() => setIsCreateOpen(false)}
         onCreated={handleProjectCreated}
         isGitlabConnected={isGitlabConnected}
+        gitlabConnectionLabel={gitlabConnectionLabel}
         onRequestConnectGitlab={handleRequestConnectGitlab}
       />
       {toastMessage && (
