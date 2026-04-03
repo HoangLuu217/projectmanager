@@ -10,7 +10,6 @@ import { Modal } from '../components/ui/Modal';
 
 type ProfileCache = {
   user: UserInfo | null;
-  activities: UserActivity[];
   savedAt: number;
 };
 
@@ -20,9 +19,7 @@ export const ProfilePage = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const [user, setUser] = useState<UserInfo | null>(profileCache?.user ?? null);
-  const [activities, setActivities] = useState<UserActivity[]>(profileCache?.activities ?? []);
   const [loading, setLoading] = useState(!profileCache);
-  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [connectLoading, setConnectLoading] = useState(false);
   const [connectModal, setConnectModal] = useState<{ title: string; message: string } | null>(null);
@@ -95,24 +92,14 @@ export const ProfilePage = () => {
 
   const loadProfile = async (background = false) => {
     try {
-      if (background) {
-        setRefreshing(true);
-      } else {
-        setLoading(true);
-      }
+      if (!background) setLoading(true);
       setError(null);
-
-      const [currentUser, userActivities] = await Promise.all([
-        userService.getCurrentUser(),
-        userService.getUserActivities(50),
-      ]);
+      const currentUser = await userService.getCurrentUser();
 
       setUser(currentUser);
-      setActivities(userActivities);
 
       profileCache = {
         user: currentUser,
-        activities: userActivities,
         savedAt: Date.now(),
       };
     } catch (err) {
@@ -120,7 +107,6 @@ export const ProfilePage = () => {
       setError('Unable to load profile.');
     } finally {
       setLoading(false);
-      setRefreshing(false);
     }
   };
 

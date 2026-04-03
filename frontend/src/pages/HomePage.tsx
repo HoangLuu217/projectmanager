@@ -134,38 +134,6 @@ export const HomePage = () => {
         </div>
       ) : null}
 
-      <section className="dashboard-section">
-        <div className="section-header">
-          <div>
-            <h2>Notifications</h2>
-            <p>Latest updates from your projects.</p>
-          </div>
-        </div>
-
-        {loading ? (
-          <div className="empty-card">
-            <p>Loading dashboard data...</p>
-          </div>
-        ) : notifications.length === 0 ? (
-          <div className="empty-card">
-            <p>No notifications yet.</p>
-          </div>
-        ) : (
-          <div className="notification-list">
-            {notifications.slice(0, 6).map((notification) => (
-              <article key={notification.id} className="notification-card">
-                <div>
-                  <h4>{notification.title}</h4>
-                  <p>{notification.content}</p>
-                </div>
-                <div>
-                  <span>{new Date(notification.created_at).toLocaleDateString()}</span>
-                </div>
-              </article>
-            ))}
-          </div>
-        )}
-      </section>
     </>
   );
 };
