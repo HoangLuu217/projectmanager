@@ -1,4 +1,5 @@
 import { AppDataSource } from "../config/database";
+import { In } from "typeorm";
 import { Sprint, SprintStatus } from "../models/sprint.model";
 import { Task, TaskStatus } from "../models/task.model";
 import { TaskComment } from "../models/task-comment.model";
@@ -6,6 +7,7 @@ import { GitlabIssue } from "../models/gitlab-issue.model";
 import { ProjectMember } from "../models/project-member.model";
 import { ProjectMemberPermission, ProjectPermission } from "../models/project-member-permission.model";
 import { TeamMember, TeamMemberStatus } from "../models/team-member.model";
+import { Team } from "../models/team.model";
 import { CreateSprintDto, UpdateSprintDto } from "../dtos/sprint.dto";
 
 export class SprintService {
@@ -64,13 +66,41 @@ export class SprintService {
 
     await this.checkPermission(member.id, ProjectPermission.CREATE_SPRINT);
 
-    // If team_id is provided, verify user is a member of that team
-    if (data.team_id) {
-      await this.checkTeamMember(data.team_id, userId);
+    let finalTeamId = data.team_id;
+
+    // If team_id is not provided, automatically find user's team in this project
+    if (!finalTeamId) {
+      const projectTeams = await AppDataSource.getRepository(Team).find({
+        where: { project_id: data.project_id }
+      });
+
+      if (projectTeams.length === 0) {
+        throw new Error('Không có team nào trong project này');
+      }
+
+      // Find user's active team membership in project teams
+      const userTeamMemberships = await AppDataSource.getRepository(TeamMember).find({
+        where: {
+          user_id: userId,
+          status: TeamMemberStatus.ACTIVE,
+          team_id: In(projectTeams.map(t => t.id))
+        }
+      });
+
+      if (userTeamMemberships.length === 0) {
+        throw new Error('Bạn không thuộc team nào trong project này');
+      }
+
+      // Auto-select the first team user is a member of
+      finalTeamId = userTeamMemberships[0].team_id;
+    } else {
+      // If team_id is provided, verify user is a member of that team
+      await this.checkTeamMember(finalTeamId, userId);
     }
 
     const sprint = this.sprintRepo.create({
       ...data,
+      team_id: finalTeamId,
       status: SprintStatus.PLANNING
     });
 

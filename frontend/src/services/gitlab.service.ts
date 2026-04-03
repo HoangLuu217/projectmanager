@@ -277,6 +277,7 @@ class GitlabService {
     title: string
     description?: string
     labels?: string[]
+    priority?: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW'
     assignee_id?: number | null
     task_id?: number | null
     due_date?: string | null
@@ -285,7 +286,7 @@ class GitlabService {
     return response.data;
   }
 
-  async updateIssue(projectId: number, issueId: number, data: { title?: string; description?: string; labels?: string[]; assignee_id?: number | null }): Promise<GitlabIssue> {
+  async updateIssue(projectId: number, issueId: number, data: { title?: string; description?: string; labels?: string[]; priority?: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW'; assignee_id?: number | null }): Promise<GitlabIssue> {
     const response = await api.put<GitlabIssue>(`/gitlab/${projectId}/issues/${issueId}`, data);
     return response.data;
   }

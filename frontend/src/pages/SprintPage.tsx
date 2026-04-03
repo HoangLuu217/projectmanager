@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { sprintService } from '../services/sprint.service';
 import { taskService } from '../services/task.service';
 import { permissionService } from '../services/permission.service';
+import { teamService } from '../services/team.service';
 import { useParams, useNavigate } from 'react-router-dom';
 
 export default function SprintPage() {
@@ -11,21 +12,26 @@ export default function SprintPage() {
 
   const [sprints, setSprints] = useState<any[]>([]);
   const [members, setMembers] = useState<any[]>([]);
+  const [userTeams, setUserTeams] = useState<any[]>([]);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editData, setEditData] = useState<any>({});
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'PLANNING' | 'ACTIVE' | 'DONE'>('ALL');
   const [searchTerm, setSearchTerm] = useState('');
+  const [showCreateForm, setShowCreateForm] = useState(false);
   const [toast, setToast] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
   const [confirmDialog, setConfirmDialog] = useState<{ open: boolean; message: string; onConfirm: () => void } | null>(null);
   const [taskCountBySprint, setTaskCountBySprint] = useState<Record<number, number>>({});
   const [permissions, setPermissions] = useState<string[]>([]);
   const [loadingPermissions, setLoadingPermissions] = useState(true);
+  const [selectedSprintForMenu, setSelectedSprintForMenu] = useState<any | null>(null);
+  const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null);
 
   const defaultForm = {
     name: '',
     goal: '',
     start_date: '',
     end_date: '',
+    team_id: undefined as number | undefined,
   };
 
   const [form, setForm] = useState(defaultForm);
@@ -78,16 +84,26 @@ export default function SprintPage() {
 
   const loadMembers = async () => {
     try {
-      const res = await fetch(`/api/projects/${id}/members`, {
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('accessToken')}`,
-        },
-      });
-      if (!res.ok) throw new Error('Failed to fetch members');
-      const json = await res.json();
-      setMembers(json.data || []);
+      // Don't call /api/projects/{id}/members - endpoint doesn't exist
+      // Members are loaded per-team in TasksPage when task sprint is selected
+      console.log('[loadMembers] Skipping - members loaded per-team in TasksPage');
     } catch (err: any) {
       console.error('Failed to load members', err);
+      // Don't show error toast, just continue
+    }
+  };
+
+  const loadUserTeams = async () => {
+    try {
+      const teams = await teamService.getTeamsByProject(id);
+      setUserTeams(teams || []);
+      
+      // Auto-select first team if user only belongs to one
+      if (teams && teams.length === 1) {
+        setForm(prev => ({ ...prev, team_id: teams[0].id }));
+      }
+    } catch (err: any) {
+      console.error('Failed to load teams', err);
       // Don't show error toast, just continue
     }
   };
@@ -96,6 +112,7 @@ export default function SprintPage() {
     if (id) {
       loadSprints();
       loadMembers();
+      loadUserTeams();
       loadPermissions();
     }
   }, [id]);
@@ -156,7 +173,10 @@ export default function SprintPage() {
   }, [sprints, statusFilter, searchTerm]);
 
   // ================= CREATE =================
-  const resetForm = () => setForm(defaultForm);
+  const resetForm = () => {
+    setForm(defaultForm);
+    setShowCreateForm(false);
+  };
 
   const handleCreate = async () => {    if (!permissionService.canUpdateSprint(permissions)) {
       showToast('Bạn không có quyền cập nhật sprint', 'error');
@@ -180,6 +200,7 @@ export default function SprintPage() {
         start_date: form.start_date,
         end_date: form.end_date,
         project_id: id,
+        team_id: form.team_id || undefined,
         status: 'PLANNING',
       });
 
@@ -309,125 +330,19 @@ export default function SprintPage() {
   };
 
   return (
-    <div className="content-area">
-      {/* HEADER */}
-      <div className="section-header">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-          <div>
-            <h2>Project #{id} - Sprints</h2>
-            <p>Manage all sprints of your project</p>
-          </div>
-          
-          {/* MEMBERS DISPLAY */}
-          {members.length > 0 && (
-            <div style={{ textAlign: 'right' }}>
-              <p style={{ fontSize: '12px', fontWeight: 600, color: '#666', marginBottom: '8px', textTransform: 'uppercase' }}>
-                Members ({members.length})
-              </p>
-              <div style={{ display: 'flex', gap: '4px', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-                {members.map((m) => (
-                  <div
-                    key={m.user_id}
-                    style={{
-                      width: '36px',
-                      height: '36px',
-                      borderRadius: '50%',
-                      backgroundColor: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      cursor: 'pointer',
-                      fontWeight: 'bold',
-                      color: 'white',
-                      fontSize: '12px',
-                      position: 'relative',
-                      overflow: 'hidden',
-                      backgroundImage: m.user?.avatar_url 
-                        ? `url('${m.user.avatar_url}')`
-                        : 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-                      backgroundSize: 'cover',
-                      backgroundPosition: 'center',
-                    }}
-                    title={`${m.user?.full_name || 'Unknown'} (${m.role})`}
-                  >
-                    {!m.user?.avatar_url && (
-                      <span>{m.user?.full_name?.charAt(0).toUpperCase() || '?'}</span>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
+    <section className="dashboard-section projects-hub" style={{ backgroundColor: '#ffffff' }}>
+      {/* BREADCRUMB + FILTERS + BUTTONS */}
+      <div style={{ padding: '16px 0' }}>
+        <p className="small text-muted mb-2">
+          Project Hub / Projects / <strong className="text-body">Sprints</strong>
+        </p>
       </div>
 
-      {/* CREATE FORM */}
-      <div className="table-shell" style={{ padding: 16 }}>
-        <div className="form-actions" style={{ flexWrap: 'wrap' }}>
-          <input
-            className="input-field"
-            placeholder="Sprint name"
-            maxLength={255}
-            value={form.name}
-            onChange={(e) =>
-              setForm({ ...form, name: e.target.value })
-            }
-          />
-
-          <input
-            className="input-field"
-            placeholder="Goal"
-            maxLength={255}
-            value={form.goal}
-            onChange={(e) =>
-              setForm({ ...form, goal: e.target.value })
-            }
-          />
-
-          <input
-            type="date"
-            className="input-field"
-            value={form.start_date}
-            onChange={(e) =>
-              setForm({ ...form, start_date: e.target.value })
-            }
-          />
-
-          <input
-            type="date"
-            className="input-field"
-            min={form.start_date}
-            value={form.end_date}
-            onChange={(e) =>
-              setForm({ ...form, end_date: e.target.value })
-            }
-          />
-
-          <button 
-            onClick={handleCreate} 
-            className="btn btn-primary"
-            disabled={!permissionService.canCreateSprint(permissions) || loadingPermissions}
-            title={!permissionService.canCreateSprint(permissions) ? 'Bạn không có quyền tạo sprint' : 'Tạo sprint mới'}
-          >
-            + Add Sprint
-          </button>
-
-          <button 
-            onClick={() => navigate(`/projects/${id}/gitlab/issues`)}
-            className="btn btn-info"
-            title="Xem và quản lý GitLab Issues"
-            style={{ marginLeft: '8px' }}
-          >
-            Issues
-          </button>
-        </div>
-      </div>
-
-      {/* FILTER PANEL */}
-      <div className="table-shell" style={{ padding: '12px 16px', marginTop: 16 }}>
-        <div className="form-actions" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
-          <div>
-            <label style={{ marginRight: 8 }}>Status</label>
+      {/* FILTER PANEL WITH BUTTONS */}
+      <div className="table-shell" style={{ padding: '12px 16px', marginTop: 0 }}>
+        <div className="form-actions" style={{ alignItems: 'center', flexWrap: 'wrap', gap: '12px', justifyContent: 'space-between' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <label style={{ marginRight: 0, fontWeight: 500, fontSize: '14px' }}>Status</label>
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as any)}
@@ -439,34 +354,161 @@ export default function SprintPage() {
               <option value="ACTIVE">Active</option>
               <option value="DONE">Done</option>
             </select>
-          </div>
 
-          <div>
             <input
               className="input-field"
-              style={{ width: 260 }}
+              style={{ flex: 1, minWidth: 260 }}
               placeholder="Search sprint name or goal"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
             />
+
+            <span className="muted">{filteredSprints.length} sprints found</span>
           </div>
 
-          <div>
-            <span className="muted">{filteredSprints.length} sprints found</span>
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+            <button
+              onClick={() => setShowCreateForm(!showCreateForm)}
+              className="btn btn-primary"
+              disabled={!permissionService.canCreateSprint(permissions) || loadingPermissions}
+              title={!permissionService.canCreateSprint(permissions) ? 'You do not have permission to create sprint' : 'Create new sprint'}
+            >
+              {showCreateForm ? '✕ Close' : '+ Add Sprint'}
+            </button>
+
+            <button 
+              onClick={() => navigate(`/projects/${id}/gitlab/issues`)}
+              className="btn btn-info"
+              title="View and manage GitLab Issues"
+            >
+              Issues
+            </button>
           </div>
         </div>
       </div>
+
+      {/* CREATE FORM MODAL */}
+      {showCreateForm && (
+        <div className="modal-overlay" onClick={() => setShowCreateForm(false)}>
+          <div className="notification-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '600px' }}>
+            <div style={{ padding: '24px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+                <h2 style={{ margin: 0, fontSize: '18px' }}>Create New Sprint</h2>
+                <button
+                  onClick={() => setShowCreateForm(false)}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    fontSize: '24px',
+                    cursor: 'pointer',
+                    color: '#999',
+                  }}
+                >
+                  ×
+                </button>
+              </div>
+
+              <div style={{ display: 'grid', gap: '16px' }}>
+                <div>
+                  <label style={{ fontSize: '12px', display: 'block', marginBottom: '6px', fontWeight: '600' }}>Sprint Name</label>
+                  <input
+                    className="input-field"
+                    placeholder="Sprint name"
+                    maxLength={255}
+                    value={form.name}
+                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                    style={{ width: '100%' }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ fontSize: '12px', display: 'block', marginBottom: '6px', fontWeight: '600' }}>Goal</label>
+                  <input
+                    className="input-field"
+                    placeholder="Goal"
+                    maxLength={255}
+                    value={form.goal}
+                    onChange={(e) => setForm({ ...form, goal: e.target.value })}
+                    style={{ width: '100%' }}
+                  />
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                  <div>
+                    <label style={{ fontSize: '12px', display: 'block', marginBottom: '6px', fontWeight: '600' }}>Start Date</label>
+                    <input
+                      type="date"
+                      className="input-field"
+                      value={form.start_date}
+                      onChange={(e) => setForm({ ...form, start_date: e.target.value })}
+                      style={{ width: '100%' }}
+                    />
+                  </div>
+
+                  <div>
+                    <label style={{ fontSize: '12px', display: 'block', marginBottom: '6px', fontWeight: '600' }}>End Date</label>
+                    <input
+                      type="date"
+                      className="input-field"
+                      min={form.start_date}
+                      value={form.end_date}
+                      onChange={(e) => setForm({ ...form, end_date: e.target.value })}
+                      style={{ width: '100%' }}
+                    />
+                  </div>
+                </div>
+
+                {userTeams.length > 1 && (
+                  <div>
+                    <label style={{ fontSize: '12px', display: 'block', marginBottom: '6px', fontWeight: '600' }}>Team</label>
+                    <select
+                      className="input-field"
+                      value={form.team_id || ''}
+                      onChange={(e) => setForm({ ...form, team_id: e.target.value ? Number(e.target.value) : undefined })}
+                      style={{ width: '100%' }}
+                    >
+                      <option value="">Select Team</option>
+                      {userTeams.map((team) => (
+                        <option key={team.id} value={team.id}>
+                          {team.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              <div style={{ display: 'flex', gap: '10px', marginTop: '24px', justifyContent: 'flex-end' }}>
+                <button
+                  onClick={() => setShowCreateForm(false)}
+                  className="btn btn-secondary"
+                >
+                  Cancel
+                </button>
+                <button 
+                  onClick={handleCreate} 
+                  className="btn btn-primary"
+                  disabled={!permissionService.canCreateSprint(permissions) || loadingPermissions}
+                >
+                  Create Sprint
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* TABLE */}
       <div className="sprint-table-wrapper" style={{ marginTop: 16 }}>
         <div className="sprint-table-content">
           <div className="sprint-table-row table-header">
-            <div>Name</div>
-            <div style={{ textAlign: 'center' }}>Tasks</div>
-            <div>Goal</div>
-            <div>Start - End</div>
-            <div style={{ textAlign: 'center' }}>Status</div>
-            <div>Actions</div>
+            <div style={{ minWidth: '90px' }}>Name</div>
+            <div style={{ textAlign: 'center', minWidth: '50px' }}>Tasks</div>
+            <div style={{ minWidth: '70px' }}>Goal</div>
+            <div style={{ minWidth: '80px' }}>Start</div>
+            <div style={{ minWidth: '80px' }}>End</div>
+            <div style={{ textAlign: 'center', minWidth: '80px' }}>Status</div>
+            <div style={{ minWidth: '90px' }}>Actions</div>
           </div>
 
         {filteredSprints.map((s) => (
@@ -505,7 +547,7 @@ export default function SprintPage() {
                   value={editData.goal}
                   onChange={(e) =>
                     setEditData({
-                      ...editData,
+                      ...editData,  
                       goal: e.target.value,
                     })
                   }
@@ -516,47 +558,44 @@ export default function SprintPage() {
               )}
             </div>
 
-            {/* DATE */}
+            {/* START DATE */}
             <div>
               {editingId === s.id ? (
-                <div style={{ display: 'flex', gap: '4px', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '2px', flex: 1, minWidth: 0 }}>
-                    <input
-                      type="date"
-                      className="input-field"
-                      value={editData.start_date}
-                      style={{ fontSize: '12px', width: '100%' }}
-                      onChange={(e) =>
-                        setEditData({
-                          ...editData,
-                          start_date: e.target.value,
-                        })
-                      }
-                    />
-                  </div>
-                  <div style={{ fontSize: '11px', color: '#ccc', fontWeight: '600', flex: '0 0 auto' }}>—</div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '2px', flex: 1, minWidth: 0 }}>
-                    <input
-                      type="date"
-                      className="input-field"
-                      style={{ fontSize: '12px', width: '100%' }}
-                      min={editData.start_date}
-                      value={editData.end_date}
-                      onChange={(e) =>
-                        setEditData({
-                          ...editData,
-                          end_date: e.target.value,
-                        })
-                      }
-                    />
-                  </div>
-                </div>
+                <input
+                  type="date"
+                  className="input-field"
+                  value={editData.start_date}
+                  style={{ fontSize: '12px', width: '100%' }}
+                  onChange={(e) =>
+                    setEditData({
+                      ...editData,
+                      start_date: e.target.value,
+                    })
+                  }
+                />
               ) : (
-                <div style={{ display: 'flex', gap: '4px', alignItems: 'center', justifyContent: 'space-between', fontSize: '13px', minWidth: 0 }}>
-                  <span style={{ fontWeight: '500', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.start_date}</span>
-                  <span style={{ fontSize: '12px', color: '#d1d5db', fontWeight: '600', flex: '0 0 auto' }}>—</span>
-                  <span style={{ fontWeight: '500', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.end_date}</span>
-                </div>
+                <span style={{ fontWeight: '500' }}>{s.start_date}</span>
+              )}
+            </div>
+
+            {/* END DATE */}
+            <div>
+              {editingId === s.id ? (
+                <input
+                  type="date"
+                  className="input-field"
+                  style={{ fontSize: '12px', width: '100%' }}
+                  min={editData.start_date}
+                  value={editData.end_date}
+                  onChange={(e) =>
+                    setEditData({
+                      ...editData,
+                      end_date: e.target.value,
+                    })
+                  }
+                />
+              ) : (
+                <span style={{ fontWeight: '500' }}>{s.end_date}</span>
               )}
             </div>
 
@@ -579,7 +618,7 @@ export default function SprintPage() {
             </div>
 
             {/* ACTIONS */}
-            <div className="flex gap-2 flex-wrap">
+            <div className="flex gap-2 flex-wrap" style={{ position: 'relative', alignItems: 'center', justifyContent: 'center' }}>
               {editingId === s.id ? (
                 <>
                   <button
@@ -607,46 +646,16 @@ export default function SprintPage() {
                   </button>
 
                   <button
-                    onClick={() => startEditing(s)}
-                    className="btn btn-secondary"
-                    disabled={!permissionService.canUpdateSprint(permissions)}
-                  >
-                    Edit
-                  </button>
-
-                  {s.status === 'PLANNING' && (
-                    <button
-                      onClick={() => handleStart(s.id)}
-                      className="btn btn-primary"
-                      disabled={!permissionService.canUpdateSprint(permissions)}
-                    >
-                      Start
-                    </button>
-                  )}
-
-                  {s.status === 'ACTIVE' && (
-                    <button
-                      onClick={() => handleComplete(s.id)}
-                      className="btn btn-primary"
-                      disabled={!permissionService.canUpdateSprint(permissions)}
-                    >
-                      Done
-                    </button>
-                  )}
-
-                  <button
-                    onClick={() => {
-                      if (!permissionService.canUpdateSprint(permissions)) {
-                        showToast('Bạn không có quyền xóa sprint', 'error');
-                        return;
-                      }
-                      handleDelete(s.id);
+                    onClick={(e) => {
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      setMenuPosition({ x: rect.right, y: rect.bottom });
+                      setSelectedSprintForMenu(s);
                     }}
                     className="btn btn-secondary"
-                    disabled={!permissionService.canUpdateSprint(permissions)}
-                    title="Delete sprint"
+                    title="More options"
+                    style={{ padding: '6px 12px', minWidth: '40px' }}
                   >
-                    Delete
+                    ⋮
                   </button>
                 </>
               )}
@@ -681,6 +690,198 @@ export default function SprintPage() {
           </div>
         </div>
       )}
-    </div>
+
+      {/* SPRINT DROPDOWN MENU */}
+      {selectedSprintForMenu && menuPosition && (
+        <>
+          <div 
+            className="modal-overlay" 
+            onClick={() => {
+              setSelectedSprintForMenu(null);
+              setMenuPosition(null);
+            }}
+            style={{ background: 'transparent' }}
+          />
+          <div 
+            style={{
+              position: 'fixed',
+              left: menuPosition.x - 160,
+              top: menuPosition.y + 8,
+              zIndex: 1000,
+              backgroundColor: '#ffffff',
+              border: '1px solid #e5e7eb',
+              borderRadius: '8px',
+              boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)',
+              minWidth: '160px',
+              padding: '8px 0'
+            }}
+          >
+            {/* EDIT BUTTON */}
+            <button
+              onClick={() => {
+                if (!permissionService.canUpdateSprint(permissions)) {
+                  showToast('You do not have permission to edit', 'error');
+                  setSelectedSprintForMenu(null);
+                  setMenuPosition(null);
+                  return;
+                }
+                startEditing(selectedSprintForMenu);
+                setSelectedSprintForMenu(null);
+                setMenuPosition(null);
+              }}
+              disabled={!permissionService.canUpdateSprint(permissions)}
+              style={{
+                width: '100%',
+                padding: '10px 16px',
+                border: 'none',
+                backgroundColor: 'transparent',
+                cursor: permissionService.canUpdateSprint(permissions) ? 'pointer' : 'not-allowed',
+                fontSize: '14px',
+                fontWeight: '500',
+                textAlign: 'left',
+                opacity: permissionService.canUpdateSprint(permissions) ? 1 : 0.5,
+                transition: 'background-color 0.15s',
+                color: '#1f2937',
+                display: 'block'
+              }}
+              onMouseEnter={(e) => {
+                if (permissionService.canUpdateSprint(permissions)) {
+                  e.currentTarget.style.backgroundColor = '#f3f4f6';
+                }
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.backgroundColor = 'transparent';
+              }}
+            >
+               Edit
+            </button>
+
+            {/* START BUTTON - only for PLANNING status */}
+            {selectedSprintForMenu.status === 'PLANNING' && (
+              <button
+                onClick={() => {
+                  if (!permissionService.canUpdateSprint(permissions)) {
+                    showToast('You do not have permission to start', 'error');
+                    setSelectedSprintForMenu(null);
+                    setMenuPosition(null);
+                    return;
+                  }
+                  handleStart(selectedSprintForMenu.id);
+                  setSelectedSprintForMenu(null);
+                  setMenuPosition(null);
+                }}
+                disabled={!permissionService.canUpdateSprint(permissions)}
+                style={{
+                  width: '100%',
+                  padding: '10px 16px',
+                  border: 'none',
+                  backgroundColor: 'transparent',
+                  cursor: permissionService.canUpdateSprint(permissions) ? 'pointer' : 'not-allowed',
+                  fontSize: '14px',
+                  fontWeight: '500',
+                  textAlign: 'left',
+                  opacity: permissionService.canUpdateSprint(permissions) ? 1 : 0.5,
+                  transition: 'background-color 0.15s',
+                  color: '#1f2937',
+                  display: 'block'
+                }}
+                onMouseEnter={(e) => {
+                  if (permissionService.canUpdateSprint(permissions)) {
+                    e.currentTarget.style.backgroundColor = '#f3f4f6';
+                  }
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.backgroundColor = 'transparent';
+                }}
+              >
+                 Start
+              </button>
+            )}
+
+            {/* DONE BUTTON - only for ACTIVE status */}
+            {selectedSprintForMenu.status === 'ACTIVE' && (
+              <button
+                onClick={() => {
+                  if (!permissionService.canUpdateSprint(permissions)) {
+                    showToast('You do not have permission to complete', 'error');
+                    setSelectedSprintForMenu(null);
+                    setMenuPosition(null);
+                    return;
+                  }
+                  handleComplete(selectedSprintForMenu.id);
+                  setSelectedSprintForMenu(null);
+                  setMenuPosition(null);
+                }}
+                disabled={!permissionService.canUpdateSprint(permissions)}
+                style={{
+                  width: '100%',
+                  padding: '10px 16px',
+                  border: 'none',
+                  backgroundColor: 'transparent',
+                  cursor: permissionService.canUpdateSprint(permissions) ? 'pointer' : 'not-allowed',
+                  fontSize: '14px',
+                  fontWeight: '500',
+                  textAlign: 'left',
+                  opacity: permissionService.canUpdateSprint(permissions) ? 1 : 0.5,
+                  transition: 'background-color 0.15s',
+                  color: '#1f2937',
+                  display: 'block'
+                }}
+                onMouseEnter={(e) => {
+                  if (permissionService.canUpdateSprint(permissions)) {
+                    e.currentTarget.style.backgroundColor = '#f3f4f6';
+                  }
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.backgroundColor = 'transparent';
+                }}
+              >
+                 Done
+              </button>
+            )}
+
+            {/* DELETE BUTTON */}
+            <button
+              onClick={() => {
+                if (!permissionService.canUpdateSprint(permissions)) {
+                  showToast('You do not have permission to delete', 'error');
+                  setSelectedSprintForMenu(null);
+                  setMenuPosition(null);
+                  return;
+                }
+                handleDelete(selectedSprintForMenu.id);
+                setSelectedSprintForMenu(null);
+                setMenuPosition(null);
+              }}
+              disabled={!permissionService.canUpdateSprint(permissions)}
+              style={{
+                width: '100%',
+                padding: '10px 16px',
+                border: 'none',
+                backgroundColor: 'transparent',
+                cursor: permissionService.canUpdateSprint(permissions) ? 'pointer' : 'not-allowed',
+                fontSize: '14px',
+                fontWeight: '500',
+                textAlign: 'left',
+                color: permissionService.canUpdateSprint(permissions) ? '#dc2626' : '#d1d5db',
+                opacity: permissionService.canUpdateSprint(permissions) ? 1 : 0.5,
+                transition: 'background-color 0.15s',
+                display: 'block'
+              }}
+              onMouseEnter={(e) => {
+                if (permissionService.canUpdateSprint(permissions)) {
+                  e.currentTarget.style.backgroundColor = '#fef2f2';
+                }
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.backgroundColor = 'transparent';
+              }}
+            >
+               Delete
+            </button>
+          </div>
+        </>
+      )}
+    </section>
   );
 }

@@ -2,11 +2,15 @@ import { AppDataSource } from "../config/database";
 import { Task, TaskStatus } from "../models/task.model";
 import { CreateTaskDto, UpdateTaskDto } from "../dtos/task.dto";
 import { TaskHistoryService } from "./taskHistory.service";
-import { TaskHistoryField } from "../models/task-history.model";
+import { TaskHistoryField, TaskHistory } from "../models/task-history.model";
 import { ProjectMember } from "../models/project-member.model";
 import { ProjectMemberPermission, ProjectPermission } from "../models/project-member-permission.model";
 import { TeamMember, TeamMemberStatus } from "../models/team-member.model";
 import { Sprint } from "../models/sprint.model";
+import { TaskComment } from "../models/task-comment.model";
+import { GitlabIssue } from "../models/gitlab-issue.model";
+import { GitlabCommit } from "../models/gitlab-commit.model";
+import { GitlabMergeRequest } from "../models/gitlab-merge-request.model";
 
 export class TaskService {
 
@@ -376,6 +380,19 @@ async delete(id: number, userId: number) {
   if (task.created_by !== userId) {
     await this.checkPermission(member.id, ProjectPermission.DELETE_TASK);
   }
+
+  // Delete related records first to avoid foreign key constraint violations
+  const historyRepo = AppDataSource.getRepository(TaskHistory);
+  const commentRepo = AppDataSource.getRepository(TaskComment);
+  const issueRepo = AppDataSource.getRepository(GitlabIssue);
+  const commitRepo = AppDataSource.getRepository(GitlabCommit);
+  const mergeRequestRepo = AppDataSource.getRepository(GitlabMergeRequest);
+
+  await historyRepo.delete({ task_id: id });
+  await commentRepo.delete({ task_id: id });
+  await issueRepo.delete({ task_id: id });
+  await commitRepo.delete({ task_id: id });
+  await mergeRequestRepo.delete({ task_id: id });
 
   await this.repo.delete(id);
 }
