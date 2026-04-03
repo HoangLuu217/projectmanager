@@ -1,35 +1,117 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { ProfileHeader } from '../components/profile/ProfileHeader';
 import { ProfileInfo } from '../components/profile/ProfileInfo';
 import { ProfileEditForm } from '../components/profile/ProfileEditForm';
-import { userService, type UserInfo } from '../services/user.service';
+import { ActivityTable } from '../components/profile/ActivityTable';
+import { userService, type UserInfo, type UserActivity } from '../services/user.service';
+import { authService } from '../auth/authService';
+import { Modal } from '../components/ui/Modal';
 
 type ProfileCache = {
   user: UserInfo | null;
+  activities: UserActivity[];
   savedAt: number;
 };
 
 let profileCache: ProfileCache | null = null;
 
 export const ProfilePage = () => {
+  const location = useLocation();
+  const navigate = useNavigate();
   const [user, setUser] = useState<UserInfo | null>(profileCache?.user ?? null);
+  const [activities, setActivities] = useState<UserActivity[]>(profileCache?.activities ?? []);
   const [loading, setLoading] = useState(!profileCache);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [connectLoading, setConnectLoading] = useState(false);
+  const [connectModal, setConnectModal] = useState<{ title: string; message: string } | null>(null);
 
   useEffect(() => {
     void loadProfile(Boolean(profileCache));
   }, []);
 
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const status = params.get('gitlab');
+    const gitlabUsername = params.get('gitlab_username');
+    const rawError = params.get('gitlab_error');
+
+    if (!status && !rawError) {
+      return;
+    }
+
+    if (status === 'connected') {
+      const suffix = gitlabUsername ? ` (${gitlabUsername})` : '';
+      setConnectModal({
+        title: 'GitLab Connected',
+        message: `GitLab connected successfully${suffix}.`,
+      });
+
+      if (gitlabUsername) {
+        setUser((prev) => {
+          if (!prev) {
+            return prev;
+          }
+
+          const hasGitlabProvider = prev.providers.some((provider) => provider.provider === 'gitlab');
+          const nextProviders = hasGitlabProvider
+            ? prev.providers.map((provider) =>
+                provider.provider === 'gitlab'
+                  ? { ...provider, provider_email: gitlabUsername }
+                  : provider
+              )
+            : [
+                ...prev.providers,
+                {
+                  provider: 'gitlab',
+                  provider_id: null,
+                  provider_email: gitlabUsername,
+                },
+              ];
+
+          return {
+            ...prev,
+            providers: nextProviders,
+          };
+        });
+      }
+
+      void loadProfile(true);
+    }
+
+    if (rawError) {
+      const errorMap: Record<string, string> = {
+        GITLAB_ACCOUNT_ALREADY_LINKED: 'This GitLab account is already linked to another user.',
+      };
+      setConnectModal({
+        title: 'GitLab Connection Failed',
+        message: errorMap[rawError] ?? rawError,
+      });
+    }
+
+    navigate('/profile', { replace: true });
+  }, [location.search, navigate]);
+
   const loadProfile = async (background = false) => {
     try {
-      if (!background) setLoading(true);
+      if (background) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
       setError(null);
-      const currentUser = await userService.getCurrentUser();
+      const [currentUser, userActivities] = await Promise.all([
+        userService.getCurrentUser(),
+        userService.getUserActivities(50),
+      ]);
 
       setUser(currentUser);
+      setActivities(userActivities);
 
       profileCache = {
         user: currentUser,
+        activities: userActivities,
         savedAt: Date.now(),
       };
     } catch (err) {
@@ -37,12 +119,61 @@ export const ProfilePage = () => {
       setError('Unable to load profile.');
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   };
 
   const gitlabProvider = useMemo(() => {
     return user?.providers?.find((provider) => provider.provider === 'gitlab') ?? null;
   }, [user]);
+
+  const handleConnectGitlab = async () => {
+    try {
+      setConnectLoading(true);
+      const authorizationUrl = await authService.getGitlabConnectUrl();
+      window.location.href = authorizationUrl;
+    } catch (err) {
+      console.error('Failed to start GitLab connect flow:', err);
+      setConnectModal({
+        title: 'GitLab Connection Failed',
+        message: 'Unable to connect GitLab right now. Please try again.',
+      });
+      setConnectLoading(false);
+    }
+  };
+
+  const handleDisconnectGitlab = async () => {
+    try {
+      setConnectLoading(true);
+      await authService.disconnectGitlab();
+
+      setUser((prev) => {
+        if (!prev) {
+          return prev;
+        }
+
+        return {
+          ...prev,
+          providers: prev.providers.filter((provider) => provider.provider !== 'gitlab'),
+        };
+      });
+
+      setConnectModal({
+        title: 'GitLab Disconnected',
+        message: 'GitLab has been disconnected from your account.',
+      });
+
+      void loadProfile(true);
+    } catch (err) {
+      console.error('Failed to disconnect GitLab:', err);
+      setConnectModal({
+        title: 'GitLab Disconnect Failed',
+        message: 'Unable to disconnect GitLab right now. Please try again.',
+      });
+    } finally {
+      setConnectLoading(false);
+    }
+  };
 
   if (error && !user) {
     return (
@@ -83,16 +214,60 @@ export const ProfilePage = () => {
             <p>{gitlabProvider?.provider_email ?? 'No GitLab account linked.'}</p>
           </div>
           <div>
-            <a className="btn btn-primary" href={`${import.meta.env.VITE_API_URL || 'http://localhost:3000/api'}/auth/gitlab/login`}>
-              {gitlabProvider ? 'Reconnect GitLab' : 'Connect GitLab'}
-            </a>
+            {gitlabProvider ? (
+              <div style={{ display: 'flex', gap: '10px' }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => void handleConnectGitlab()}
+                  disabled={connectLoading}
+                >
+                  Reconnect GitLab
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-danger"
+                  onClick={() => void handleDisconnectGitlab()}
+                  disabled={connectLoading}
+                >
+                  Disconnect GitLab
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => void handleConnectGitlab()}
+                disabled={connectLoading}
+              >
+                Connect GitLab
+              </button>
+            )}
           </div>
         </div>
       </section>
 
       {user ? <ProfileEditForm initialName={user.full_name} onProfileUpdated={loadProfile} /> : null}
 
-      {loading ? <div className="helper-text">Refreshing profile...</div> : null}
+      {loading ? (
+        <section className="dashboard-section">
+          <div className="empty-card">
+            <p>Loading recent activity...</p>
+          </div>
+        </section>
+      ) : (
+        <ActivityTable activities={activities} />
+      )}
+
+      {refreshing ? <div className="helper-text">Refreshing profile...</div> : null}
+
+      {connectModal ? (
+        <Modal
+          title={connectModal.title}
+          message={connectModal.message}
+          onClose={() => setConnectModal(null)}
+        />
+      ) : null}
     </>
   );
 };

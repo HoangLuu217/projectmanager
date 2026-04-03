@@ -25,51 +25,60 @@ const ACCESS_TOKEN_KEY = 'access_token';
 const REFRESH_TOKEN_KEY = 'refresh_token';
 const PROVIDER_KEY = 'auth_provider';
 
+const readStoredValue = (key: string): string | null => {
+  const localValue = localStorage.getItem(key);
+  if (localValue) {
+    return localValue;
+  }
+  return sessionStorage.getItem(key);
+};
+
+const writeStoredValue = (key: string, value: string | null, persist: boolean): void => {
+  if (persist) {
+    if (value) {
+      localStorage.setItem(key, value);
+    } else {
+      localStorage.removeItem(key);
+    }
+    sessionStorage.removeItem(key);
+    return;
+  }
+
+  if (value) {
+    sessionStorage.setItem(key, value);
+  } else {
+    sessionStorage.removeItem(key);
+  }
+  localStorage.removeItem(key);
+};
+
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [accessToken, setAccessToken] = useState<string | null>(() => {
-    // Only restore from localStorage (GitLab sessions)
-    return localStorage.getItem(ACCESS_TOKEN_KEY);
+    return readStoredValue(ACCESS_TOKEN_KEY);
   });
   const [refreshToken, setRefreshToken] = useState<string | null>(() => {
-    return localStorage.getItem(REFRESH_TOKEN_KEY);
+    return readStoredValue(REFRESH_TOKEN_KEY);
   });
   const [authProvider, setAuthProvider] = useState<string | null>(() => {
-    return localStorage.getItem(PROVIDER_KEY);
+    return readStoredValue(PROVIDER_KEY);
   });
   const [shouldPersist, setShouldPersist] = useState<boolean>(() => {
-    // Check if we have persisted tokens (GitLab login)
+    // Persist only when token came from localStorage (OAuth/GitLab remember-me style).
     return !!localStorage.getItem(ACCESS_TOKEN_KEY);
   });
   const navigate = useNavigate();
 
-  // Only persist to localStorage for GitLab login
   useEffect(() => {
-    if (shouldPersist) {
-      if (accessToken) {
-        localStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
-      } else {
-        localStorage.removeItem(ACCESS_TOKEN_KEY);
-      }
-    }
+    writeStoredValue(ACCESS_TOKEN_KEY, accessToken, shouldPersist);
   }, [accessToken, shouldPersist]);
 
   useEffect(() => {
-    if (shouldPersist) {
-      if (refreshToken) {
-        localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
-      } else {
-        localStorage.removeItem(REFRESH_TOKEN_KEY);
-      }
-    }
+    writeStoredValue(REFRESH_TOKEN_KEY, refreshToken, shouldPersist);
   }, [refreshToken, shouldPersist]);
 
   useEffect(() => {
-    if (authProvider) {
-      localStorage.setItem(PROVIDER_KEY, authProvider);
-    } else {
-      localStorage.removeItem(PROVIDER_KEY);
-    }
-  }, [authProvider]);
+    writeStoredValue(PROVIDER_KEY, authProvider, shouldPersist);
+  }, [authProvider, shouldPersist]);
 
   const login = useCallback((
     token: string,
@@ -101,6 +110,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       localStorage.removeItem(ACCESS_TOKEN_KEY);
       localStorage.removeItem(REFRESH_TOKEN_KEY);
       localStorage.removeItem(PROVIDER_KEY);
+      sessionStorage.removeItem(ACCESS_TOKEN_KEY);
+      sessionStorage.removeItem(REFRESH_TOKEN_KEY);
+      sessionStorage.removeItem(PROVIDER_KEY);
       
       navigate('/login');
     }
