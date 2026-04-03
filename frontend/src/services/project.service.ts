@@ -9,7 +9,9 @@ export type Project = {
   created_by: number;
   gitlabProjectId?: string | null;
   gitlabProjectUrl?: string | null;
+  gitlabVisibility?: string | null;
   status?: string;
+  memberRole?: string;
 };
 
 export type ProjectStatus = 'planning' | 'active' | 'on_hold' | 'completed' | 'cancelled';

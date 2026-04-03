@@ -245,7 +245,24 @@ export class ProjectService {
       relations: ['project'],
     });
 
-    return userMemberships.map(m => m.project);
+    let visibilityByRepoId = new Map<string, string>();
+    try {
+      const gitlabAccessToken = await this.getGitlabAccessTokenForUser(userId);
+      const gitlabProjects = await gitlabService.listUserProjects(gitlabAccessToken);
+      visibilityByRepoId = new Map(
+        gitlabProjects.map((repo) => [String(repo.id), String(repo.visibility ?? '').toLowerCase()]),
+      );
+    } catch {
+      // Keep project listing resilient if GitLab visibility cannot be fetched.
+    }
+
+    return userMemberships.map((membership) => ({
+      ...membership.project,
+      memberRole: membership.role,
+      gitlabVisibility: membership.project.gitlabProjectId
+        ? visibilityByRepoId.get(String(membership.project.gitlabProjectId)) ?? null
+        : null,
+    }));
   }
 
   async getFavoriteProjects(userId: number) {

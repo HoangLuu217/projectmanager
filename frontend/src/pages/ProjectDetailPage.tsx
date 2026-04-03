@@ -627,25 +627,7 @@ export const ProjectDetailPage = () => {
 				<div className="project-detail-hero__content">
 					<div className="project-detail-hero__title-row">
 						<div className="project-detail-hero__title">
-							<p className="project-detail-hero__eyebrow">Project management workspace</p>
 							<h1>{project.name}</h1>
-						</div>
-						<div className="project-detail-hero__actions">
-							<Link className="btn btn-primary" to={`/projects/${projectId}/sprint`}>
-								Manage sprints
-							</Link>
-							<Link className="btn btn-secondary" to={manageTasksHref}>
-								Manage tasks
-							</Link>
-							<Link className="btn btn-secondary" to={`/projects/${projectId}/gitlab/issues`}>
-								GitLab Issues
-							</Link>
-							<Link className="btn btn-secondary" to={`/projects/${projectId}/gitlab`}>
-								GitLab hub
-							</Link>
-							<Link className="btn btn-secondary" to={`/projects/${projectId}/teams`}>
-								Manage teams
-							</Link>
 						</div>
 					</div>
 					<p className="project-detail-hero__description">{project.description || 'This project has no description yet. You can update it in project settings.'}</p>
@@ -654,8 +636,6 @@ export const ProjectDetailPage = () => {
 						<span className={`project-signal ${isGitlabLinked ? 'is-linked' : ''}`}>
 							{isGitlabLinked ? 'GitLab linked' : 'GitLab unlinked'}
 						</span>
-						<span className="project-detail-chip">Project #{project.id}</span>
-						<span className="project-detail-chip">Owner {creatorLabel}</span>
 					</div>
 				</div>
 			</header>
