@@ -51,8 +51,8 @@ export class Invitation {
   @Column({ type: 'timestamptz', nullable: true })
   token_expired_at: Date | null;
 
-  @Column({ type: 'timestamptz' })
-  expired_at: Date;
+  @Column({ type: 'timestamptz', nullable: true, default: () => `NOW() + INTERVAL '30 days'` })
+  expired_at: Date | null;
 
   @Column({ type: 'int' })
   created_by: number;

@@ -64,6 +64,13 @@ export default function GitlabCommits() {
 
   return (
     <section className="gl-commits-container">
+      <nav className="gl-breadcrumb">
+        <Link to="/projects">Project Hub</Link>
+        <span className="gl-breadcrumb-separator">/</span>
+        <Link to={`/projects/${projectId}`}>Projects</Link>
+        <span className="gl-breadcrumb-separator">/</span>
+        <Link to={`/projects/${projectId}/gitlab/commits`} className="gl-breadcrumb-current">Commits</Link>
+      </nav>
       <div className="gl-commits-toolbar">
         <div className="gl-toolbar-left">
           <button className="gl-branch-selector" title="Select branch">
@@ -74,7 +81,7 @@ export default function GitlabCommits() {
           <span className="gl-commits-path">Project Repository</span>
         </div>
         <div className="gl-toolbar-right">
-          <div className="gl-commits-search" style={{ marginLeft: '8px' }}>
+          <div className="gl-commits-search">
             <i className="bi bi-search" />
             <input
               type="text"

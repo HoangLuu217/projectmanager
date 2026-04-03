@@ -6,6 +6,39 @@
 	background: linear-gradient(135deg, #e8f0ef 0%, #e7eef5 30%, #f4eee6 72%, #fff7d8 100%);
 }
 
+.gl-breadcrumb {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 20px 24px 0px 24px;
+	background: rgba(255, 255, 255, 0.5);
+	border-bottom: 1px solid #e2e8f0;
+	font-size: 13px;
+	flex-wrap: wrap;
+}
+
+.gl-breadcrumb a {
+	color: #0f766e;
+	text-decoration: none;
+	font-weight: 500;
+	transition: color 0.2s;
+}
+
+.gl-breadcrumb a:hover {
+	color: #0d5a52;
+	text-decoration: underline;
+}
+
+.gl-breadcrumb-separator {
+	color: #94a3b8;
+	margin: 0 2px;
+}
+
+.gl-breadcrumb-current {
+	color: #334155;
+	font-weight: 600;
+}
+
 .gl-page-path {
 	padding: 14px 24px;
 	border-bottom: 1px solid #dbe7f5;
@@ -20,7 +53,9 @@
 	display: flex;
 	justify-content: space-between;
 	align-items: center;
-	padding: 12px 24px;
+	flex-wrap: wrap;
+	gap: 10px;
+	padding: 15px 20px 15px 40px;
 	background: rgba(255, 255, 255, 0.72);
 	backdrop-filter: blur(8px);
 	border-bottom: 1px solid #dbe7f5;
@@ -30,6 +65,14 @@
 	display: flex;
 	align-items: center;
 	gap: 12px;
+	min-width: 0;
+}
+
+.gl-toolbar-right {
+	display: flex;
+	justify-content: flex-end;
+	flex: 1 1 280px;
+	min-width: 0;
 }
 
 .gl-branch-selector {
@@ -59,14 +102,27 @@
 	border-radius: 6px;
 	padding: 0 10px;
 	background: #fff;
+	width: min(100%, 420px);
+	margin-left: auto;
 }
 
 .gl-commits-search input {
 	border: 0;
 	outline: none;
 	padding: 8px 0;
-	min-width: 220px;
+	width: 100%;
+	min-width: 0;
 	background: transparent;
+}
+
+@media (max-width: 900px) {
+	.gl-toolbar-right {
+		flex-basis: 100%;
+	}
+
+	.gl-commits-search {
+		width: 100%;
+	}
 }
 
 .gl-commits-content {
