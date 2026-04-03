@@ -367,11 +367,14 @@ export const TeamDetailPage = () => {
         return;
       }
 
+      const targetMember = members.find((member) => member.user_id === confirmRemoveUserId);
+      const removedMemberName = targetMember?.user?.full_name || targetMember?.user?.email || `User #${confirmRemoveUserId}`;
+
       setRemovingUserId(confirmRemoveUserId);
       await teamService.removeTeamMember(parsedProjectId, parsedTeamId, confirmRemoveUserId);
       setMembers((prev) => prev.filter((member) => member.user_id !== confirmRemoveUserId));
       setConfirmRemoveUserId(null);
-      setAddMemberNotice('Team member removed successfully.');
+      setAddMemberNotice(`${removedMemberName} removed from team successfully.`);
     } catch (err) {
       console.error('Failed to remove team member:', err);
       setAddMemberNotice(getTeamMemberErrorNotice(err, 'Unable to remove team member from this team.'));
@@ -402,6 +405,15 @@ export const TeamDetailPage = () => {
         return;
       }
 
+      const targetProjectMember = projectMembers.find((projectMember) => projectMember.userId === parsedUserId);
+      const addedMemberName = targetProjectMember
+        ? getProjectMemberName(targetProjectMember)
+        : selectedProjectMember?.user?.full_name ||
+          selectedProjectMember?.userName ||
+          selectedProjectMember?.user?.email ||
+          selectedProjectMember?.email ||
+          `User #${parsedUserId}`;
+
       setAddingMember(true);
       const createdMember = await teamService.addTeamMember(parsedProjectId, parsedTeamId, parsedUserId);
       setMembers((prev) => {
@@ -414,7 +426,7 @@ export const TeamDetailPage = () => {
       setMemberSearchQuery('');
       setSelectedProjectMember(null);
       setIsAddMemberModalOpen(false);
-      setAddMemberNotice('User added to team successfully.');
+      setAddMemberNotice(`${addedMemberName} added to team successfully.`);
     } catch (err) {
       console.error('Failed to add team member:', err);
       setAddMemberNotice(getTeamMemberErrorNotice(err, 'Unable to add user to this team.'));
@@ -787,7 +799,7 @@ export const TeamDetailPage = () => {
                 <table className="simple-table team-members-table">
                   <thead>
                     <tr>
-                      <th>User ID</th>
+                      <th>STT</th>
                       <th>Name</th>
                       <th>Status</th>
                       <th>Joined At</th>
@@ -795,14 +807,14 @@ export const TeamDetailPage = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {members.map((member) => {
+                    {members.map((member, index) => {
                       const roleKey = String(memberRoleByUserId.get(member.user_id) || '').toLowerCase();
                       const roleTone = ROLE_TONE[roleKey] || 'default';
                       const roleLabel = roleKey || 'member';
                       const isCurrentUser = user?.id === member.user_id;
                       return (
                         <tr key={member.id}>
-                          <td>{member.user_id}</td>
+                          <td>{index + 1}</td>
                           <td>
                             <div className="team-member-name-cell">
                               <span className="team-member-avatar" aria-hidden="true">
