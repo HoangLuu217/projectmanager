@@ -217,7 +217,7 @@ export const ActivityTable = ({ activities }: ActivityTableProps) => {
   return (
     <section className="dashboard-section project-detail-panel align-content-start">
       <p className="small text-muted mb-2">
-        Project Hub / Profile / <strong className="text-body">Activity</strong>
+        Project Hub / <strong className="text-body">Activity</strong>
       </p>
       {activities.length === 0 ? (
         <div className="empty-card">
