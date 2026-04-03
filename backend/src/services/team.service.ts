@@ -9,9 +9,11 @@ import {
 } from '../dtos/team.dto';
 import {
   emitInternTrackingChanged,
+  emitProjectActivityChanged,
   emitTeamMemberUpdated,
   emitTeamUpdated,
 } from '../socket/team-realtime.socket';
+import { ProjectActivityService } from './project-activity.service';
 
 export class TeamService {
   private teamRepository = AppDataSource.getRepository(Team);
@@ -245,6 +247,46 @@ export class TeamService {
 
     const created = await this.teamMemberRepository.save(teamMember);
 
+    const targetMember = await this.projectMemberRepository.findOne({
+      where: {
+        projectId,
+        userId: data.user_id,
+      },
+      relations: ['user'],
+    });
+    const targetName = targetMember?.user?.full_name || null;
+    const targetEmail = targetMember?.user?.email || null;
+    await ProjectActivityService.log({
+      projectId: team.project_id,
+      userId: actorUserId,
+      type: 'ADD_TEAM_MEMBER',
+      entityType: 'TEAM_MEMBER',
+      entityId: String(created.id),
+      description: JSON.stringify({
+        user_id: data.user_id,
+        team_id: team.id,
+        team_name: team.name,
+        target_user: {
+          id: data.user_id,
+          name: targetName,
+          email: targetEmail,
+        },
+      }),
+    });
+
+    emitProjectActivityChanged({
+      type: 'changed',
+      team_id: team.id,
+      project_id: team.project_id,
+      source: 'team',
+      occurred_at: new Date().toISOString(),
+      data: {
+        reason: 'team-member-added',
+        team_member_id: created.id,
+        user_id: data.user_id,
+      },
+    });
+
     emitTeamMemberUpdated({
       type: 'added',
       team_id: teamId,
@@ -378,6 +420,48 @@ export class TeamService {
     teamMember.status = TeamMemberStatus.REMOVED;
     teamMember.left_at = new Date();
     const updated = await this.teamMemberRepository.save(teamMember);
+
+    const targetMember = await this.projectMemberRepository.findOne({
+      where: {
+        projectId,
+        userId,
+      },
+      relations: ['user'],
+    });
+    const targetName = targetMember?.user?.full_name || null;
+    const targetEmail = targetMember?.user?.email || null;
+    await ProjectActivityService.log({
+      projectId: team.project_id,
+      userId: actorUserId,
+      type: 'REMOVE_TEAM_MEMBER',
+      entityType: 'TEAM_MEMBER',
+      entityId: String(updated.id),
+      description: JSON.stringify({
+        user_id: userId,
+        team_id: team.id,
+        team_name: team.name,
+        target_user: {
+          id: userId,
+          name: targetName,
+          email: targetEmail,
+        },
+        previous_status: TeamMemberStatus.ACTIVE,
+        next_status: TeamMemberStatus.REMOVED,
+      }),
+    });
+
+    emitProjectActivityChanged({
+      type: 'changed',
+      team_id: team.id,
+      project_id: team.project_id,
+      source: 'team',
+      occurred_at: new Date().toISOString(),
+      data: {
+        reason: 'team-member-removed',
+        team_member_id: updated.id,
+        user_id: userId,
+      },
+    });
 
     emitTeamMemberUpdated({
       type: 'removed',

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuth } from '../auth/AuthContext';
-import { projectService, type Project, type ProjectActivity } from '../services/project.service';
+import { projectService, type Project, type ProjectActivity, type ProjectMember } from '../services/project.service';
 import { formatVietnamDateTime } from '../utils/datetime';
 import { gitlabService } from '../services/gitlab.service';
 import {
@@ -18,6 +18,7 @@ export const ProjectActivityPage = () => {
 
   const [project, setProject] = useState<Project | null>(null);
   const [activities, setActivities] = useState<ProjectActivity[]>([]);
+  const [projectMembers, setProjectMembers] = useState<ProjectMember[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [sourceFilter, setSourceFilter] = useState<'ALL' | 'GITLAB' | 'INTERNAL'>('GITLAB');
@@ -79,12 +80,14 @@ export const ProjectActivityPage = () => {
     try {
       setLoading(true);
       setError(null);
-      const [projectData, activityData] = await Promise.all([
+      const [projectData, activityData, memberData] = await Promise.all([
         projectService.getProjectById(projectId),
         projectService.getProjectActivities(projectId),
+        projectService.getProjectMembers(projectId),
       ]);
       setProject(projectData);
       setActivities(activityData);
+      setProjectMembers(memberData);
     } catch (err: any) {
       const message = err?.response?.data?.error || 'Unable to load project activity.';
       setError(message);
@@ -214,6 +217,34 @@ export const ProjectActivityPage = () => {
 
   const getActorName = (activity: ProjectActivity) => activity.actor?.name || activity.actor?.username || 'Unknown user';
   const getActorHandle = (activity: ProjectActivity) => activity.actor?.username || activity.actor?.email || null;
+  const memberDisplayNameByUserId = useMemo(() => {
+    const map = new Map<number, string>();
+    projectMembers.forEach((member) => {
+      const displayName =
+        member.user?.full_name ||
+        member.userName ||
+        member.user?.email ||
+        member.email ||
+        null;
+      if (displayName) {
+        map.set(member.userId, displayName);
+      }
+    });
+    return map;
+  }, [projectMembers]);
+  const formatActivityLineText = (activity: ProjectActivity) => {
+    const label = formatActivityLabel(activity);
+    if (activity.source !== 'INTERNAL') {
+      return label;
+    }
+    return label.replace(/User\s+#(\d+)/gi, (_, rawUserId: string) => {
+      const userId = Number(rawUserId);
+      if (!Number.isFinite(userId)) {
+        return `User #${rawUserId}`;
+      }
+      return memberDisplayNameByUserId.get(userId) || `User #${rawUserId}`;
+    });
+  };
   const rawGitlabProjectUrl = project?.gitlabProjectUrl?.replace(/\/$/, '') || null;
   const gitlabProjectHost = useMemo(() => {
     if (!rawGitlabProjectUrl) return null;
@@ -467,7 +498,7 @@ export const ProjectActivityPage = () => {
                     </div>
                     <div className="small activity-entry__line activity-entry__summary">
                       <i className={`bi ${getEventIconClass(activity)} activity-entry__icon`} aria-hidden="true" />
-                      <span className="activity-entry__line-text">{formatActivityLabel(activity)}</span>
+                      <span className="activity-entry__line-text">{formatActivityLineText(activity)}</span>
                       {activity.source === 'GITLAB' && getEntityUrl(activity) ? (
                         <>
                           <span className="text-muted">-</span>

@@ -6,7 +6,9 @@ export type ProjectActivityType =
   | "UPDATE_PROJECT"
   | "DELETE_PROJECT"
   | "ADD_MEMBER"
+  | "ADD_TEAM_MEMBER"
   | "REMOVE_MEMBER"
+  | "REMOVE_TEAM_MEMBER"
   | "UPDATE_MEMBER_ROLE"
   | "GRANT_PERMISSION"
   | "REVOKE_PERMISSION";
@@ -158,6 +160,18 @@ const buildInternalAction = (type: string, description: string | null): string =
     return `Added member ${targetText}${payload?.role ? ` as ${payload.role}` : ""}`;
   }
 
+  if (normalizedType === "ADD_TEAM_MEMBER") {
+    const target = payload?.target_user ?? { id: payload?.user_id };
+    const targetText = target?.name || target?.email || `User #${target?.id ?? "unknown"}`;
+    const teamName =
+      payload && typeof payload === "object" && "team_name" in payload
+        ? String((payload as Record<string, unknown>).team_name ?? "").trim()
+        : "";
+    return teamName
+      ? `Added ${targetText} to team ${teamName}`
+      : `Added ${targetText} to team`;
+  }
+
   if (normalizedType === "UPDATE_MEMBER_ROLE") {
     const target = payload?.target_user ?? { id: payload?.user_id };
     const targetText = target?.name || target?.email || `User #${target?.id ?? "unknown"}`;
@@ -170,6 +184,18 @@ const buildInternalAction = (type: string, description: string | null): string =
     const target = payload?.target_user ?? { id: payload?.user_id };
     const targetText = target?.name || target?.email || `User #${target?.id ?? "unknown"}`;
     return `Removed member ${targetText}${payload?.role ? ` (${payload.role})` : ""}`;
+  }
+
+  if (normalizedType === "REMOVE_TEAM_MEMBER") {
+    const target = payload?.target_user ?? { id: payload?.user_id };
+    const targetText = target?.name || target?.email || `User #${target?.id ?? "unknown"}`;
+    const teamName =
+      payload && typeof payload === "object" && "team_name" in payload
+        ? String((payload as Record<string, unknown>).team_name ?? "").trim()
+        : "";
+    return teamName
+      ? `Removed ${targetText} from team ${teamName}`
+      : `Removed ${targetText} from team`;
   }
 
   if (normalizedType === "GRANT_PERMISSION") {
