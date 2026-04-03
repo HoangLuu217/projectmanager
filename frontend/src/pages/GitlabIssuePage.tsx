@@ -38,12 +38,14 @@ export default function GitlabIssuePage() {
     assignee_id: '',
     task_id: '',
     due_date: '',
+    priority: 'MEDIUM',
   });
   const [editFormData, setEditFormData] = useState({
     title: '',
     description: '',
     labels: '',
     assignee_id: '',
+    priority: 'MEDIUM',
   });
 
   const [projectMembers, setProjectMembers] = useState<Array<{ id: number; full_name: string }>>([]);
@@ -171,6 +173,7 @@ export default function GitlabIssuePage() {
       description: issue.description || '',
       labels: issue.labels?.join(', ') || '',
       assignee_id: String(issue.assignee_id || ''),
+      priority: issue.priority || 'MEDIUM',
     };
     const matchedMember = projectMembers.find(m => String(m.id) === formData.assignee_id);
     console.log('[handleSelectIssue] Issue selected:', {
@@ -260,6 +263,7 @@ export default function GitlabIssuePage() {
         title: createFormData.title,
         description: createFormData.description || undefined,
         labels,
+        priority: createFormData.priority as any,
         assignee_id: createFormData.assignee_id ? Number(createFormData.assignee_id) : null,
         task_id: validTaskId,
         due_date: createFormData.due_date || null,
@@ -273,7 +277,7 @@ export default function GitlabIssuePage() {
       };
 
       setIssues((prev) => [enrichedIssue, ...prev]);
-      setCreateFormData({ title: '', description: '', labels: '', assignee_id: '', task_id: '', due_date: '' });
+      setCreateFormData({ title: '', description: '', labels: '', assignee_id: '', task_id: '', due_date: '', priority: 'MEDIUM' });
       setShowCreateForm(false);
       showToast('Issue created successfully');
     } catch (err) {
@@ -305,6 +309,7 @@ export default function GitlabIssuePage() {
         description: editFormData.description,
         labels,
         assignee_id: assigneeId,
+        priority: editFormData.priority,
         editFormData_assignee_id: editFormData.assignee_id,
         selectedAssigneeLabel: projectMembers.find(m => String(m.id) === editFormData.assignee_id)?.full_name,
       });
@@ -313,6 +318,7 @@ export default function GitlabIssuePage() {
         title: editFormData.title,
         description: editFormData.description || undefined,
         labels,
+        priority: editFormData.priority as any,
         assignee_id: assigneeId,
       });
 
@@ -393,6 +399,19 @@ export default function GitlabIssuePage() {
               placeholder="Enter detailed description (optional)"
               rows={4}
             />
+          </div>
+
+          <div className="gitlab-issues-form-group">
+            <label>Priority</label>
+            <select
+              value={createFormData.priority}
+              onChange={(e) => setCreateFormData({ ...createFormData, priority: e.target.value })}
+            >
+              <option value="CRITICAL">Critical</option>
+              <option value="HIGH">High</option>
+              <option value="MEDIUM">Medium</option>
+              <option value="LOW">Low</option>
+            </select>
           </div>
 
           <div className="gitlab-issues-form-group">
@@ -501,7 +520,7 @@ export default function GitlabIssuePage() {
                 onClick={() => handleSelectIssue(issue)}
               >
                 <div className="gitlab-issues-item-header">
-                  <h3>{issue.title}</h3>
+                  <h3>Issue #{issue.id}: {issue.title}</h3>
                   <span className={`gitlab-issues-badge gitlab-issues-badge-${issue.status.toLowerCase()}`}>
                     {issue.status === 'OPENED' && 'Opened'}
                     {issue.status === 'CLOSED' && 'Closed'}
@@ -514,11 +533,14 @@ export default function GitlabIssuePage() {
                     {issue.priority}
                   </span>
                   <span className="gitlab-issues-date">{new Date(issue.created_at).toLocaleDateString('en-US')}</span>
+                  {issue.assignee && (
+                    <span className="gitlab-issues-assignee">{issue.assignee.full_name}</span>
+                  )}
                 </div>
 
                 {issue.task && (
                   <div className="gitlab-issues-item-task">
-                    <span className="gitlab-issues-task-name">{issue.task.title}</span>
+                    <span className="gitlab-issues-task-name">Task: {issue.task.title}</span>
                   </div>
                 )}
 
@@ -539,7 +561,7 @@ export default function GitlabIssuePage() {
         <div className="gitlab-issues-detail">
           {selectedIssue ? (
             <>
-              <h2>{selectedIssue.title}</h2>
+              <h2>Issue #{selectedIssue.id}: {selectedIssue.title}</h2>
 
               <div className="gitlab-issues-detail-info">
                 <div className="gitlab-issues-detail-row">
@@ -665,6 +687,19 @@ export default function GitlabIssuePage() {
                       placeholder="Enter detailed description (optional)"
                       rows={4}
                     />
+                  </div>
+
+                  <div className="gitlab-issues-form-group">
+                    <label>Priority</label>
+                    <select
+                      value={editFormData.priority}
+                      onChange={(e) => setEditFormData({ ...editFormData, priority: e.target.value })}
+                    >
+                      <option value="CRITICAL">Critical</option>
+                      <option value="HIGH">High</option>
+                      <option value="MEDIUM">Medium</option>
+                      <option value="LOW">Low</option>
+                    </select>
                   </div>
 
                   <div className="gitlab-issues-form-group">

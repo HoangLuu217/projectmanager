@@ -81,6 +81,7 @@ export default function TaskPage() {
   const [showCommentsModal, setShowCommentsModal] = useState(false);
   const [draggedTaskId, setDraggedTaskId] = useState<number | null>(null);
   const [draggedTaskSourceStatus, setDraggedTaskSourceStatus] = useState<string>('');
+  const [selectedDateTasks, setSelectedDateTasks] = useState<{ date: Date; tasks: Task[] } | null>(null);
 
   // Create task form
   const defaultTaskForm = {
@@ -144,6 +145,12 @@ export default function TaskPage() {
   const isDueSoon = (dueDate?: string): boolean => {
     const days = getDaysUntilDue(dueDate);
     return days !== null && days <= 3 && days >= 0;
+  };
+
+  // Check if task is overdue
+  const isOverdue = (dueDate?: string): boolean => {
+    const days = getDaysUntilDue(dueDate);
+    return days !== null && days < 0;
   };
 
   const getIssueCountForTask = (taskId: number): number => {
@@ -342,6 +349,7 @@ export default function TaskPage() {
   };
 
   const handleDeleteTask = async (id: number) => {
+    setEditingTask(null);
     showConfirm('Delete this task?', async () => {
       try {
         await taskService.delete(id);
@@ -511,7 +519,7 @@ export default function TaskPage() {
                   </button>
                   <div>
                     <h2 style={{ margin: 0 }}>{sprint.name}</h2>
-                    <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: '#6b7280', fontWeight: '500' }}>Tasks Management</p>
+                    <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: '#6b7280', fontWeight: '500' }}></p>
                   </div>
                 </div>
               </div>
@@ -738,7 +746,17 @@ export default function TaskPage() {
 
                                 {/* DUE DATE */}
                                 {task.due_date && (
-                                  <span className={`task-due-date ${isDueSoon(task.due_date) ? 'task-due-soon' : ''}`}>
+                                  <span 
+                                    className={`task-due-date ${isDueSoon(task.due_date) ? 'task-due-soon' : ''}`}
+                                    style={isOverdue(task.due_date) ? { 
+                                      backgroundColor: '#000000', 
+                                      color: '#ffffff', 
+                                      border: '1px solid #000000',
+                                      padding: '2px 6px',
+                                      borderRadius: '3px',
+                                      fontWeight: '600'
+                                    } : undefined}
+                                  >
                                     Due: {new Date(task.due_date).toLocaleDateString('en-US')}
                                   </span>
                                 )}
@@ -916,14 +934,24 @@ export default function TaskPage() {
                             </div>
                           ))}
                           {tasksOnDate.length > 2 && (
-                            <div style={{
-                              fontSize: '10px',
-                              color: '#666',
-                              fontWeight: '500',
-                              paddingLeft: '4px'
-                            }}>
+                            <button
+                              onClick={() => setSelectedDateTasks({ date, tasks: tasksOnDate })}
+                              style={{
+                                fontSize: '10px',
+                                color: '#0284c7',
+                                fontWeight: '600',
+                                paddingLeft: '4px',
+                                background: 'none',
+                                border: 'none',
+                                cursor: 'pointer',
+                                textDecoration: 'underline',
+                                padding: '0',
+                                textAlign: 'left'
+                              }}
+                              title="Click to view all tasks"
+                            >
                               +{tasksOnDate.length - 2} more
-                            </div>
+                            </button>
                           )}
                         </div>
                       )}
@@ -932,6 +960,81 @@ export default function TaskPage() {
                 </div>
               );
             })}
+          </div>
+        </div>
+      )}
+
+      {/* MODAL HIỂN THỊ TASKS TRONG NGÀY */}
+      {selectedDateTasks && (
+        <div className="modal-overlay" onClick={() => setSelectedDateTasks(null)}>
+          <div className="notification-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '500px', maxHeight: '80vh', overflowY: 'auto' }}>
+            <div style={{ padding: '24px' }}>
+              {/* HEADER */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', borderBottom: '1px solid #e5e7eb', paddingBottom: '12px' }}>
+                <h2 style={{ margin: 0, fontSize: '18px' }}>Tasks on {selectedDateTasks.date.toLocaleDateString('en-US')}</h2>
+                <button
+                  onClick={() => setSelectedDateTasks(null)}
+                  style={{ background: 'none', border: 'none', fontSize: '24px', cursor: 'pointer', color: '#999' }}
+                >
+                  ×
+                </button>
+              </div>
+
+              {/* TASKS LIST */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                {selectedDateTasks.tasks.map((task) => (
+                  <div
+                    key={task.id}
+                    onClick={() => {
+                      setSelectedTask(task);
+                      setEditingTask({ ...task });
+                      setSelectedDateTasks(null);
+                    }}
+                    style={{
+                      padding: '12px',
+                      borderRadius: '6px',
+                      backgroundColor: '#f8fafc',
+                      border: '1px solid #e5e7eb',
+                      cursor: 'pointer',
+                      transition: 'all 0.2s',
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.backgroundColor = '#eff6ff';
+                      e.currentTarget.style.borderColor = '#0284c7';
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.backgroundColor = '#f8fafc';
+                      e.currentTarget.style.borderColor = '#e5e7eb';
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', marginBottom: '8px' }}>
+                      <h4 style={{ margin: 0, fontSize: '14px', fontWeight: '600', color: '#0c4a6e', flex: 1 }}>{task.title}</h4>
+                      <span
+                        style={{
+                          background: PRIORITY_COLORS[task.priority] || '#6b7280',
+                          color: '#ffffff',
+                          fontSize: '10px',
+                          padding: '4px 8px',
+                          borderRadius: '3px',
+                          fontWeight: '600',
+                          whiteSpace: 'nowrap',
+                          marginLeft: '8px'
+                        }}
+                      >
+                        {task.priority}
+                      </span>
+                    </div>
+                    {task.description && (
+                      <p style={{ margin: '6px 0', fontSize: '13px', color: '#666', lineHeight: '1.4' }}>{task.description.substring(0, 100)}{task.description.length > 100 ? '...' : ''}</p>
+                    )}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px', color: '#666', marginTop: '8px' }}>
+                      <span> {STATUS_LABELS[task.status]}</span>
+                      <span> {getUserName(task.assigned_to)}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
         </div>
       )}

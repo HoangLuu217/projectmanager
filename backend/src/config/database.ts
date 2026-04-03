@@ -22,7 +22,7 @@ const migrationsPattern = isCompiled ? 'dist/migrations/*.js' : 'src/migrations/
 
 const dbConfig: any = {
   type: 'postgres',
-  synchronize: false,
+  synchronize: false, 
   logging: isDev,
   entities: [modelsPattern],
   migrations: [migrationsPattern],

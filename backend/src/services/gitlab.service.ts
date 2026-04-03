@@ -1743,7 +1743,14 @@ export async function deleteGitlabIssue(projectId: number, issueId: number): Pro
 	const configRepo = AppDataSource.getRepository(GitlabConfig);
 	const config = await configRepo.findOneBy({ project_id: projectId });
 	const issueRepo = AppDataSource.getRepository(GitlabIssue);
-	const issue = await getIssueById(projectId, issueId);
+	
+	// Load issue without relations to avoid lazy loading issues during deletion
+	const issue = await issueRepo.findOne({
+		where: { 
+			id: issueId,
+			...(config && { gitlab_config_id: config.id })
+		}
+	});
 	
 	if (!issue) {
 		throw new Error(`Không tìm thấy issue ${issueId}`);
