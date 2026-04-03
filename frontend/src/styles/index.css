@@ -478,6 +478,41 @@ body::before {
   white-space: nowrap;
 }
 
+.sidebar-favorites-section {
+  display: grid;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.sidebar-favorites-section__header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  color: var(--muted);
+  font-weight: 600;
+  cursor: default;
+}
+
+.sidebar-favorites-section__header-icon {
+  font-size: 14px;
+  line-height: 1;
+  opacity: 0.9;
+}
+
+.sidebar-favorites-section__list {
+  margin-left: 10px;
+  margin-right: 4px;
+  padding: 10px;
+  border-radius: 12px;
+  background: #f8fafc;
+  display: grid;
+  gap: 4px;
+  color: rgba(17, 24, 39, 1);
+}
+
 .sidebar-divider {
   height: 1px;
   background: var(--line);
@@ -1132,6 +1167,7 @@ body::before {
   background: rgba(15, 23, 42, 0.38);
   display: grid;
   place-items: center;
+  overflow-y: auto;
   z-index: 1000;
 }
 
@@ -3688,9 +3724,8 @@ body::before {
 }
 
 .project-setting-modal {
-  width: min(860px, calc(100vw - 32px));
-  max-height: min(88vh, 760px);
-  overflow-y: auto;
+  width: fit-content;
+  max-width: min(860px, calc(100vw - 32px));
   border-radius: 22px;
   border: 1px solid rgba(15, 23, 42, 0.12);
   background: linear-gradient(180deg, #ffffff, #f9fbff);
@@ -3701,7 +3736,7 @@ body::before {
 }
 
 .project-setting-modal--token {
-  overflow: hidden;
+  overflow: visible;
 }
 
 .project-setting-modal--token .project-token-create-card .project-scope-picker {
@@ -3715,11 +3750,12 @@ body::before {
   gap: 14px;
   padding: 18px 22px 12px;
   border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+  height: 60px;
 }
 
 .project-setting-modal__header h2 {
   font-family: 'Space Grotesk', sans-serif;
-  font-size: 32px;
+  font-size: 28px;
   line-height: 1.08;
 }
 
@@ -3879,6 +3915,8 @@ body::before {
   align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
+  width: 469px;
+  height: 40px;
 }
 
 .project-token-current-card__label {
