@@ -692,6 +692,18 @@ body::before {
   position: relative;
 }
 
+.topbar-actions .btn.btn-primary {
+  background: #198754;
+  color: #ffffff;
+  border: 1px solid #198754;
+}
+
+.topbar-actions .btn.btn-primary:hover:not(:disabled) {
+  background: #157347;
+  color: #ffffff;
+  border-color: #157347;
+}
+
 /* OLD - REPLACED BY NEW VERSION BELOW */
 /* .content-area {
   padding: 28px;
@@ -5265,22 +5277,25 @@ textarea {
 .project-overview-page .activity-event-tabs {
   height: 50px;
   min-height: 50px;
-  margin-bottom: 10px !important;
+  margin-bottom: 6px !important;
   overflow: visible;
 }
 
 .project-overview-page .activity-source-tabs .nav-item,
 .project-overview-page .activity-event-tabs .nav-item {
-  min-height: 50px;
+  min-height: 42px;
   display: flex;
   align-items: stretch;
 }
 
 .project-overview-page .activity-source-tabs .nav-link,
 .project-overview-page .activity-event-tabs .nav-link {
-  min-height: 50px;
+  height: 42px;
+  min-height: 42px;
   display: inline-flex;
   align-items: center;
+  padding-top: 0.35rem;
+  padding-bottom: 0.35rem;
 }
 
 .project-overview-page .activity-feed {
@@ -5325,6 +5340,13 @@ textarea {
   background-color: rgba(255, 255, 255, 1);
   color: #0b5ed7;
   border-color: #0b5ed7;
+}
+
+.project-overview-page .activity-source-tabs .btn.btn-outline-primary {
+  height: 42px;
+  min-height: 42px;
+  padding-top: 0.35rem;
+  padding-bottom: 0.35rem;
 }
 
 .activity-source-tabs .nav-link:hover {
