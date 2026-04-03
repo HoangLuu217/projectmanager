@@ -3,7 +3,6 @@ import { TaskHistory } from "../models/task-history.model";
 import { Task } from '../models/task.model';
 import { TeamMember, TeamMemberStatus } from '../models/team-member.model';
 import {
-  emitInternTrackingChanged,
   emitTaskHistoryChanged,
 } from '../socket/team-realtime.socket';
 
@@ -65,19 +64,6 @@ export class TaskHistoryService {
           old_value: oldValue,
           new_value: newValue,
           history_id: saved.id,
-        },
-      });
-
-      emitInternTrackingChanged({
-        type: 'changed',
-        team_id: teamId,
-        source: 'intern-tracking',
-        occurred_at: occurredAt,
-        data: {
-          reason: 'task-history-updated',
-          task_id: taskId,
-          changed_by: userId,
-          field_name: field,
         },
       });
     }
