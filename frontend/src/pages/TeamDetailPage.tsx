@@ -205,7 +205,9 @@ export const TeamDetailPage = () => {
       setTeam(teams.find((item) => item.id === parsedTeamId) ?? null);
       setMembers(teamMembers);
       setProjectMembers(membersOfProject);
-      await loadInternTracking(requesterCanManage);
+
+      // Load intern tracking in background so Team Detail content can appear immediately.
+      void loadInternTracking(requesterCanManage);
 
       if (requestSeq !== loadRequestSeqRef.current) {
         return;
@@ -508,12 +510,12 @@ export const TeamDetailPage = () => {
 
       setWarningUserId(row.user_id);
       const internName = row.intern.full_name || row.intern.email || `User #${row.user_id}`;
-      const warningContent = `Bạn đang ở mức cảnh báo đỏ trong team ${team?.name ?? parsedTeamId}.\nCác vấn đề cần chú ý: ${row.criticalAlerts.join(', ')}.`;
+      const warningContent = `You are currently at red alert level in team ${team?.name ?? parsedTeamId}.\nPlease pay attention to: ${row.criticalAlerts.join(', ')}.`;
 
       await notificationService.create({
         user_id: row.user_id,
         type: 'SPRINT_DEADLINE',
-        title: 'Canh bao hieu suat team',
+        title: 'Team performance warning',
         content: warningContent,
         ref_id: String(parsedTeamId),
       });
@@ -826,7 +828,7 @@ export const TeamDetailPage = () => {
                               <span
                                 className={`movement-action ${movement.action === 'JOIN' ? 'join' : 'leave'}`}
                               >
-                                {movement.action === 'JOIN' ? 'Vào team' : 'Rời team'}
+                                {movement.action === 'JOIN' ? 'Joined team' : 'Left team'}
                               </span>
                             </td>
                             <td>{new Date(movement.occurred_at).toLocaleString()}</td>
@@ -969,7 +971,7 @@ export const TeamDetailPage = () => {
                 <div className="panel-card">
                   <h3 className="panel-title">Red Alert List</h3>
                   {redAlertRows.length === 0 ? (
-                    <p className="muted">Không có intern nào ở mức cảnh báo đỏ.</p>
+                    <p className="muted">No intern is currently at red alert level.</p>
                   ) : (
                     <table className="simple-table">
                       <thead>
