@@ -49,8 +49,8 @@ export class GitlabCommit {
   @Column({ type: 'int', nullable: true })
   task_id: number | null;
 
-  @Column({ type: 'timestamp' })
-  committed_at: Date;
+  @Column({ type: 'timestamptz', nullable: true })
+  committed_at: Date | null;
 
   @ManyToOne(() => GitlabConfig)
   @JoinColumn({ name: 'gitlab_config_id' })

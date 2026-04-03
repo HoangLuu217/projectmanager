@@ -32,6 +32,6 @@ export class ProjectMember {
   @Column({ type: 'enum', enum: ProjectRole, default: ProjectRole.DEVELOPER })
   role!: ProjectRole;
 
-  @CreateDateColumn()
+  @CreateDateColumn({ type: 'timestamptz' })
   joinedAt!: Date;
 }
