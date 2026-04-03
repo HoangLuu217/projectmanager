@@ -319,15 +319,11 @@ export const TeamListPage = () => {
     <>
       <section className="dashboard-section team-list-page">
         <p className="team-list-breadcrumb">
-          Project Hub / Projects / <strong>Team</strong>
+          Project Hub / Projects / <strong>Teams</strong>
         </p>
 
         <div className="team-list-hero">
           <div className="team-list-topbar">
-            <div className="section-header team-list-header">
-              <h2>Teams</h2>
-            </div>
-
             <div className="team-list-controls">
               <label className="team-list-search" aria-label="Search teams">
                 <i className="bi bi-search" aria-hidden="true" />

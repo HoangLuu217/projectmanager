@@ -656,7 +656,7 @@ export const TeamDetailPage = () => {
     <>
       <section className="dashboard-section team-detail-layout">
         <p className="team-detail-breadcrumb">
-          Project Hub / Projects / <strong>Team</strong>
+          Project Hub / Projects / Teams / <strong>Team</strong>
         </p>
 
         <motion.div
@@ -667,9 +667,6 @@ export const TeamDetailPage = () => {
         >
           <div className="section-header">
             <h2>{team?.name ?? `Team #${parsedTeamId}`}</h2>
-            <p>
-              Project #{parsedProjectId} · Team #{parsedTeamId}
-            </p>
           </div>
 
           <div className="project-actions team-detail-actions">
