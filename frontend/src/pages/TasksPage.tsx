@@ -484,24 +484,25 @@ export default function TaskPage() {
 
   if (loading)
     return (
-      <div className="content-area">
+      <section className="dashboard-section projects-hub">
         <p>Loading...</p>
-      </div>
+      </section>
     );
 
   if (error || !projectId || !sprint) {
     return (
-      <div className="content-area" style={{ display: 'grid', gap: '16px' }}>
+      <section className="dashboard-section projects-hub" style={{ display: 'grid', gap: '16px' }}>
         <p className="error-text">{error || 'Sprint not found'}</p>
         <button className="btn btn-secondary" onClick={() => navigate(`/projects/${projectId || 1}/sprints`)}>
           Back to Sprints
         </button>
-      </div>
+      </section>
     );
   }
 
   return (
-    <div className="tasks-container" style={{ display: 'flex', flexDirection: 'column', gap: '0', width: '100%' }}>
+    <section className="dashboard-section projects-hub">
+      <div className="tasks-container" style={{ display: 'flex', flexDirection: 'column', gap: '0', width: '100%' }}>
       {/* LEFT SIDE - KANBAN BOARD */}
       <div className="tasks-board-wrapper" style={{ width: '100%', flex: '1', display: 'flex', flexDirection: 'column' }}>
         <div className="tasks-board-content" style={{ width: '100%', display: 'flex', flexDirection: 'column', flex: '1' }}>
@@ -1236,8 +1237,9 @@ export default function TaskPage() {
         </div>
       )}
     </div>
-    </div>
-    </div>
+  </div>
+</div>
+  </section>
   );
 }
 

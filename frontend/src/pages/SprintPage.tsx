@@ -24,6 +24,7 @@ export default function SprintPage() {
   const [permissions, setPermissions] = useState<string[]>([]);
   const [loadingPermissions, setLoadingPermissions] = useState(true);
   const [selectedSprintForMenu, setSelectedSprintForMenu] = useState<any | null>(null);
+  const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null);
 
   const defaultForm = {
     name: '',
@@ -329,7 +330,7 @@ export default function SprintPage() {
   };
 
   return (
-    <div className="content-area">
+    <section className="dashboard-section projects-hub">
       {/* HEADER */}
       <div className="section-header">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -488,12 +489,13 @@ export default function SprintPage() {
       <div className="sprint-table-wrapper" style={{ marginTop: 16 }}>
         <div className="sprint-table-content">
           <div className="sprint-table-row table-header">
-            <div style={{ minWidth: '150px' }}>Name</div>
-            <div style={{ textAlign: 'center', minWidth: '80px' }}>Tasks</div>
-            <div style={{ minWidth: '180px' }}>Goal</div>
-            <div style={{ minWidth: '200px' }}>Start - End</div>
-            <div style={{ textAlign: 'center', minWidth: '120px' }}>Status</div>
-            <div style={{ minWidth: '60px' }}>Actions</div>
+            <div style={{ minWidth: '90px' }}>Name</div>
+            <div style={{ textAlign: 'center', minWidth: '50px' }}>Tasks</div>
+            <div style={{ minWidth: '70px' }}>Goal</div>
+            <div style={{ minWidth: '80px' }}>Start</div>
+            <div style={{ minWidth: '80px' }}>End</div>
+            <div style={{ textAlign: 'center', minWidth: '80px' }}>Status</div>
+            <div style={{ minWidth: '90px' }}>Actions</div>
           </div>
 
         {filteredSprints.map((s) => (
@@ -543,47 +545,44 @@ export default function SprintPage() {
               )}
             </div>
 
-            {/* DATE */}
+            {/* START DATE */}
             <div>
               {editingId === s.id ? (
-                <div style={{ display: 'flex', gap: '4px', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '2px', flex: 1, minWidth: 0 }}>
-                    <input
-                      type="date"
-                      className="input-field"
-                      value={editData.start_date}
-                      style={{ fontSize: '12px', width: '100%' }}
-                      onChange={(e) =>
-                        setEditData({
-                          ...editData,
-                          start_date: e.target.value,
-                        })
-                      }
-                    />
-                  </div>
-                  <div style={{ fontSize: '11px', color: '#ccc', fontWeight: '600', flex: '0 0 auto' }}>—</div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '2px', flex: 1, minWidth: 0 }}>
-                    <input
-                      type="date"
-                      className="input-field"
-                      style={{ fontSize: '12px', width: '100%' }}
-                      min={editData.start_date}
-                      value={editData.end_date}
-                      onChange={(e) =>
-                        setEditData({
-                          ...editData,
-                          end_date: e.target.value,
-                        })
-                      }
-                    />
-                  </div>
-                </div>
+                <input
+                  type="date"
+                  className="input-field"
+                  value={editData.start_date}
+                  style={{ fontSize: '12px', width: '100%' }}
+                  onChange={(e) =>
+                    setEditData({
+                      ...editData,
+                      start_date: e.target.value,
+                    })
+                  }
+                />
               ) : (
-                <div style={{ display: 'flex', gap: '4px', alignItems: 'center', justifyContent: 'space-between', fontSize: '13px', minWidth: 0 }}>
-                  <span style={{ fontWeight: '500', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.start_date}</span>
-                  <span style={{ fontSize: '12px', color: '#d1d5db', fontWeight: '600', flex: '0 0 auto' }}>—</span>
-                  <span style={{ fontWeight: '500', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.end_date}</span>
-                </div>
+                <span style={{ fontWeight: '500' }}>{s.start_date}</span>
+              )}
+            </div>
+
+            {/* END DATE */}
+            <div>
+              {editingId === s.id ? (
+                <input
+                  type="date"
+                  className="input-field"
+                  style={{ fontSize: '12px', width: '100%' }}
+                  min={editData.start_date}
+                  value={editData.end_date}
+                  onChange={(e) =>
+                    setEditData({
+                      ...editData,
+                      end_date: e.target.value,
+                    })
+                  }
+                />
+              ) : (
+                <span style={{ fontWeight: '500' }}>{s.end_date}</span>
               )}
             </div>
 
@@ -634,7 +633,11 @@ export default function SprintPage() {
                   </button>
 
                   <button
-                    onClick={() => setSelectedSprintForMenu(s)}
+                    onClick={(e) => {
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      setMenuPosition({ x: rect.right, y: rect.bottom });
+                      setSelectedSprintForMenu(s);
+                    }}
                     className="btn btn-secondary"
                     title="More options"
                     style={{ padding: '6px 12px', minWidth: '40px' }}
@@ -675,186 +678,197 @@ export default function SprintPage() {
         </div>
       )}
 
-      {/* SPRINT MENU MODAL */}
-      {selectedSprintForMenu && (
-        <div className="modal-overlay" onClick={() => setSelectedSprintForMenu(null)}>
-          <div className="notification-modal" onClick={(e) => e.stopPropagation()} style={{ minWidth: '400px', maxWidth: '500px' }}>
-            <div style={{ padding: '24px' }}>
-              <h3 style={{ margin: '0 0 24px 0', fontSize: '16px', fontWeight: '600' }}>
-                {selectedSprintForMenu.name}
-              </h3>
-              
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                {/* EDIT BUTTON */}
-                <button
-                  onClick={() => {
-                    if (!permissionService.canUpdateSprint(permissions)) {
-                      showToast('You do not have permission to edit', 'error');
-                      setSelectedSprintForMenu(null);
-                      return;
-                    }
-                    startEditing(selectedSprintForMenu);
+      {/* SPRINT DROPDOWN MENU */}
+      {selectedSprintForMenu && menuPosition && (
+        <>
+          <div 
+            className="modal-overlay" 
+            onClick={() => {
+              setSelectedSprintForMenu(null);
+              setMenuPosition(null);
+            }}
+            style={{ background: 'transparent' }}
+          />
+          <div 
+            style={{
+              position: 'fixed',
+              left: menuPosition.x - 160,
+              top: menuPosition.y + 8,
+              zIndex: 1000,
+              backgroundColor: '#ffffff',
+              border: '1px solid #e5e7eb',
+              borderRadius: '8px',
+              boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)',
+              minWidth: '160px',
+              padding: '8px 0'
+            }}
+          >
+            {/* EDIT BUTTON */}
+            <button
+              onClick={() => {
+                if (!permissionService.canUpdateSprint(permissions)) {
+                  showToast('You do not have permission to edit', 'error');
+                  setSelectedSprintForMenu(null);
+                  setMenuPosition(null);
+                  return;
+                }
+                startEditing(selectedSprintForMenu);
+                setSelectedSprintForMenu(null);
+                setMenuPosition(null);
+              }}
+              disabled={!permissionService.canUpdateSprint(permissions)}
+              style={{
+                width: '100%',
+                padding: '10px 16px',
+                border: 'none',
+                backgroundColor: 'transparent',
+                cursor: permissionService.canUpdateSprint(permissions) ? 'pointer' : 'not-allowed',
+                fontSize: '14px',
+                fontWeight: '500',
+                textAlign: 'left',
+                opacity: permissionService.canUpdateSprint(permissions) ? 1 : 0.5,
+                transition: 'background-color 0.15s',
+                color: '#1f2937',
+                display: 'block'
+              }}
+              onMouseEnter={(e) => {
+                if (permissionService.canUpdateSprint(permissions)) {
+                  e.currentTarget.style.backgroundColor = '#f3f4f6';
+                }
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.backgroundColor = 'transparent';
+              }}
+            >
+               Edit
+            </button>
+
+            {/* START BUTTON - only for PLANNING status */}
+            {selectedSprintForMenu.status === 'PLANNING' && (
+              <button
+                onClick={() => {
+                  if (!permissionService.canUpdateSprint(permissions)) {
+                    showToast('You do not have permission to start', 'error');
                     setSelectedSprintForMenu(null);
-                  }}
-                  disabled={!permissionService.canUpdateSprint(permissions)}
-                  style={{
-                    padding: '12px 16px',
-                    backgroundColor: permissionService.canUpdateSprint(permissions) ? '#f0f9ff' : '#f3f4f6',
-                    border: '1px solid #e0e7ff',
-                    borderRadius: '8px',
-                    cursor: permissionService.canUpdateSprint(permissions) ? 'pointer' : 'not-allowed',
-                    fontSize: '14px',
-                    fontWeight: '500',
-                    textAlign: 'left',
-                    opacity: permissionService.canUpdateSprint(permissions) ? 1 : 0.5,
-                    transition: 'background-color 0.2s'
-                  }}
-                  onMouseEnter={(e) => {
-                    if (permissionService.canUpdateSprint(permissions)) {
-                      e.currentTarget.style.backgroundColor = '#e0e7ff';
-                    }
-                  }}
-                  onMouseLeave={(e) => {
-                    if (permissionService.canUpdateSprint(permissions)) {
-                      e.currentTarget.style.backgroundColor = '#f0f9ff';
-                    }
-                  }}
-                >
-                   Edit
-                </button>
+                    setMenuPosition(null);
+                    return;
+                  }
+                  handleStart(selectedSprintForMenu.id);
+                  setSelectedSprintForMenu(null);
+                  setMenuPosition(null);
+                }}
+                disabled={!permissionService.canUpdateSprint(permissions)}
+                style={{
+                  width: '100%',
+                  padding: '10px 16px',
+                  border: 'none',
+                  backgroundColor: 'transparent',
+                  cursor: permissionService.canUpdateSprint(permissions) ? 'pointer' : 'not-allowed',
+                  fontSize: '14px',
+                  fontWeight: '500',
+                  textAlign: 'left',
+                  opacity: permissionService.canUpdateSprint(permissions) ? 1 : 0.5,
+                  transition: 'background-color 0.15s',
+                  color: '#1f2937',
+                  display: 'block'
+                }}
+                onMouseEnter={(e) => {
+                  if (permissionService.canUpdateSprint(permissions)) {
+                    e.currentTarget.style.backgroundColor = '#f3f4f6';
+                  }
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.backgroundColor = 'transparent';
+                }}
+              >
+                 Start
+              </button>
+            )}
 
-                {/* START BUTTON - only for PLANNING status */}
-                {selectedSprintForMenu.status === 'PLANNING' && (
-                  <button
-                    onClick={() => {
-                      if (!permissionService.canUpdateSprint(permissions)) {
-                        showToast('You do not have permission to start', 'error');
-                        setSelectedSprintForMenu(null);
-                        return;
-                      }
-                      handleStart(selectedSprintForMenu.id);
-                      setSelectedSprintForMenu(null);
-                    }}
-                    disabled={!permissionService.canUpdateSprint(permissions)}
-                    style={{
-                      padding: '12px 16px',
-                      backgroundColor: permissionService.canUpdateSprint(permissions) ? '#f0fdf4' : '#f3f4f6',
-                      border: '1px solid #dcfce7',
-                      borderRadius: '8px',
-                      cursor: permissionService.canUpdateSprint(permissions) ? 'pointer' : 'not-allowed',
-                      fontSize: '14px',
-                      fontWeight: '500',
-                      textAlign: 'left',
-                      opacity: permissionService.canUpdateSprint(permissions) ? 1 : 0.5,
-                      transition: 'background-color 0.2s'
-                    }}
-                    onMouseEnter={(e) => {
-                      if (permissionService.canUpdateSprint(permissions)) {
-                        e.currentTarget.style.backgroundColor = '#dcfce7';
-                      }
-                    }}
-                    onMouseLeave={(e) => {
-                      if (permissionService.canUpdateSprint(permissions)) {
-                        e.currentTarget.style.backgroundColor = '#f0fdf4';
-                      }
-                    }}
-                  >
-                     Start
-                  </button>
-                )}
-
-                {/* DONE BUTTON - only for ACTIVE status */}
-                {selectedSprintForMenu.status === 'ACTIVE' && (
-                  <button
-                    onClick={() => {
-                      if (!permissionService.canUpdateSprint(permissions)) {
-                        showToast('You do not have permission to complete', 'error');
-                        setSelectedSprintForMenu(null);
-                        return;
-                      }
-                      handleComplete(selectedSprintForMenu.id);
-                      setSelectedSprintForMenu(null);
-                    }}
-                    disabled={!permissionService.canUpdateSprint(permissions)}
-                    style={{
-                      padding: '12px 16px',
-                      backgroundColor: permissionService.canUpdateSprint(permissions) ? '#fef3c7' : '#f3f4f6',
-                      border: '1px solid #fde68a',
-                      borderRadius: '8px',
-                      cursor: permissionService.canUpdateSprint(permissions) ? 'pointer' : 'not-allowed',
-                      fontSize: '14px',
-                      fontWeight: '500',
-                      textAlign: 'left',
-                      opacity: permissionService.canUpdateSprint(permissions) ? 1 : 0.5,
-                      transition: 'background-color 0.2s'
-                    }}
-                    onMouseEnter={(e) => {
-                      if (permissionService.canUpdateSprint(permissions)) {
-                        e.currentTarget.style.backgroundColor = '#fde68a';
-                      }
-                    }}
-                    onMouseLeave={(e) => {
-                      if (permissionService.canUpdateSprint(permissions)) {
-                        e.currentTarget.style.backgroundColor = '#fef3c7';
-                      }
-                    }}
-                  >
-                     Done
-                  </button>
-                )}
-
-                {/* DELETE BUTTON */}
-                <button
-                  onClick={() => {
-                    if (!permissionService.canUpdateSprint(permissions)) {
-                      showToast('You do not have permission to delete', 'error');
-                      setSelectedSprintForMenu(null);
-                      return;
-                    }
-                    handleDelete(selectedSprintForMenu.id);
+            {/* DONE BUTTON - only for ACTIVE status */}
+            {selectedSprintForMenu.status === 'ACTIVE' && (
+              <button
+                onClick={() => {
+                  if (!permissionService.canUpdateSprint(permissions)) {
+                    showToast('You do not have permission to complete', 'error');
                     setSelectedSprintForMenu(null);
-                  }}
-                  disabled={!permissionService.canUpdateSprint(permissions)}
-                  style={{
-                    padding: '12px 16px',
-                    backgroundColor: permissionService.canUpdateSprint(permissions) ? '#fef2f2' : '#f3f4f6',
-                    border: '1px solid #fee2e2',
-                    borderRadius: '8px',
-                    cursor: permissionService.canUpdateSprint(permissions) ? 'pointer' : 'not-allowed',
-                    fontSize: '14px',
-                    fontWeight: '500',
-                    textAlign: 'left',
-                    color: '#dc2626',
-                    opacity: permissionService.canUpdateSprint(permissions) ? 1 : 0.5,
-                    transition: 'background-color 0.2s'
-                  }}
-                  onMouseEnter={(e) => {
-                    if (permissionService.canUpdateSprint(permissions)) {
-                      e.currentTarget.style.backgroundColor = '#fee2e2';
-                    }
-                  }}
-                  onMouseLeave={(e) => {
-                    if (permissionService.canUpdateSprint(permissions)) {
-                      e.currentTarget.style.backgroundColor = '#fef2f2';
-                    }
-                  }}
-                >
-                   Delete
-                </button>
-              </div>
+                    setMenuPosition(null);
+                    return;
+                  }
+                  handleComplete(selectedSprintForMenu.id);
+                  setSelectedSprintForMenu(null);
+                  setMenuPosition(null);
+                }}
+                disabled={!permissionService.canUpdateSprint(permissions)}
+                style={{
+                  width: '100%',
+                  padding: '10px 16px',
+                  border: 'none',
+                  backgroundColor: 'transparent',
+                  cursor: permissionService.canUpdateSprint(permissions) ? 'pointer' : 'not-allowed',
+                  fontSize: '14px',
+                  fontWeight: '500',
+                  textAlign: 'left',
+                  opacity: permissionService.canUpdateSprint(permissions) ? 1 : 0.5,
+                  transition: 'background-color 0.15s',
+                  color: '#1f2937',
+                  display: 'block'
+                }}
+                onMouseEnter={(e) => {
+                  if (permissionService.canUpdateSprint(permissions)) {
+                    e.currentTarget.style.backgroundColor = '#f3f4f6';
+                  }
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.backgroundColor = 'transparent';
+                }}
+              >
+                 Done
+              </button>
+            )}
 
-              <div style={{ marginTop: '24px', textAlign: 'center' }}>
-                <button 
-                  onClick={() => setSelectedSprintForMenu(null)}
-                  className="btn btn-secondary"
-                >
-                  Close
-                </button>
-              </div>
-            </div>
+            {/* DELETE BUTTON */}
+            <button
+              onClick={() => {
+                if (!permissionService.canUpdateSprint(permissions)) {
+                  showToast('You do not have permission to delete', 'error');
+                  setSelectedSprintForMenu(null);
+                  setMenuPosition(null);
+                  return;
+                }
+                handleDelete(selectedSprintForMenu.id);
+                setSelectedSprintForMenu(null);
+                setMenuPosition(null);
+              }}
+              disabled={!permissionService.canUpdateSprint(permissions)}
+              style={{
+                width: '100%',
+                padding: '10px 16px',
+                border: 'none',
+                backgroundColor: 'transparent',
+                cursor: permissionService.canUpdateSprint(permissions) ? 'pointer' : 'not-allowed',
+                fontSize: '14px',
+                fontWeight: '500',
+                textAlign: 'left',
+                color: permissionService.canUpdateSprint(permissions) ? '#dc2626' : '#d1d5db',
+                opacity: permissionService.canUpdateSprint(permissions) ? 1 : 0.5,
+                transition: 'background-color 0.15s',
+                display: 'block'
+              }}
+              onMouseEnter={(e) => {
+                if (permissionService.canUpdateSprint(permissions)) {
+                  e.currentTarget.style.backgroundColor = '#fef2f2';
+                }
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.backgroundColor = 'transparent';
+              }}
+            >
+               Delete
+            </button>
           </div>
-        </div>
+        </>
       )}
-    </div>
+    </section>
   );
 }
