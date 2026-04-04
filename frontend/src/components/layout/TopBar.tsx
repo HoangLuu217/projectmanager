@@ -255,7 +255,7 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
     emitProjectsRefresh({ projectId: project.id, mode });
     setToastMessage(mode === 'gitlab' ? 'Project created from GitLab successfully.' : 'Project created successfully.');
     setIsCreateOpen(false);
-    navigate(`/projects/${project.id}`);
+    navigate(`/projects/${project.id}`, { state: { project } });
   };
 
   return (

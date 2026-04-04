@@ -26,16 +26,21 @@ const tokenExpiryDayOptions = [
 	{ value: '', label: 'No expiry' },
 ] as const;
 
+type ProjectDetailLocationState = {
+	project?: Project;
+};
+
 export const ProjectDetailPage = () => {
 	const navigate = useNavigate();
 	const location = useLocation();
 	const { id } = useParams();
 	const projectId = Number(id);
+	const prefetchedProject = ((location.state as ProjectDetailLocationState | null)?.project ?? null);
 
-	const [project, setProject] = useState<Project | null>(null);
+	const [project, setProject] = useState<Project | null>(prefetchedProject);
 	const [members, setMembers] = useState<ProjectMember[]>([]);
 	const [sprints, setSprints] = useState<any[]>([]);
-	const [loading, setLoading] = useState(true);
+	const [loading, setLoading] = useState(prefetchedProject === null);
 	const [error, setError] = useState<string | null>(null);
 	const [tokenLoading, setTokenLoading] = useState(false);
 	const [tokenInfoLoading, setTokenInfoLoading] = useState(false);
@@ -210,16 +215,21 @@ export const ProjectDetailPage = () => {
 			setLoading(true);
 			setError(null);
 
-			const [projectData, memberData] = await Promise.all([
-				projectService.getProjectById(projectId),
-				projectService.getProjectMembers(projectId),
-			]);
-
+			const projectData = await projectService.getProjectById(projectId);
 			setProject(projectData);
-			setMembers(memberData);
+
+			try {
+				const memberData = await projectService.getProjectMembers(projectId);
+				setMembers(memberData);
+			} catch (memberErr: any) {
+				console.error('Failed to load project members:', memberErr);
+				setMembers([]);
+			}
 		} catch (err: any) {
-			const message = err?.response?.data?.error || 'Unable to load project details.';
+			const message = getApiErrorMessage(err, 'Unable to load project details.');
 			setError(message);
+			setProject(null);
+			setMembers([]);
 		} finally {
 			setLoading(false);
 		}
@@ -502,7 +512,7 @@ export const ProjectDetailPage = () => {
 		}
 	};
 
-	if (loading) {
+	if (loading && !project) {
 		return (
 			<div className="page-shell">
 				<p>Loading project details...</p>
@@ -709,7 +719,11 @@ export const ProjectDetailPage = () => {
 									</div>
 								);
 							})}
-							<Link className="pm-inline-link" to={`/projects/${projectId}/members`}>
+							<Link
+								className="pm-inline-link"
+								to={`/projects/${projectId}/members`}
+								state={{ project, members }}
+							>
 								Open full member directory
 							</Link>
 						</div>

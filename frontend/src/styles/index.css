@@ -4616,16 +4616,29 @@ body::before {
 }
 
 .project-members-header {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) auto;
+  align-items: end;
+  gap: 14px 18px;
+}
+
+.project-members-controls {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 14px;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  min-width: 0;
+}
+
+.project-members-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .project-members-search {
   display: grid;
-  max-width: 420px;
-  width: min(420px, 100%);
+  width: clamp(220px, 30vw, 360px);
 }
 
 .project-member-list--crud .project-member-list__header,
@@ -4960,8 +4973,20 @@ body::before {
   }
 
   .project-members-header {
+    grid-template-columns: 1fr;
+    align-items: stretch;
+  }
+
+  .project-members-controls {
+    width: 100%;
     flex-direction: column;
     align-items: stretch;
+  }
+
+  .project-members-tabs {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .project-members-search {
