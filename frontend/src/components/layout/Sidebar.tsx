@@ -36,10 +36,12 @@ export const Sidebar = () => {
     setManagePinned(
       location.pathname.endsWith('/members') ||
       location.pathname.includes('/teams') ||
+      location.pathname.includes('/sprint') ||
       location.pathname.endsWith('/activity'),
     );
-    setSettingsPinned(false);
-  }, [location.pathname, isGitlabRoute]);
+    const settingsQueryOpen = new URLSearchParams(location.search).has('settings');
+    setSettingsPinned(location.pathname.endsWith('/webhook') || settingsQueryOpen);
+  }, [location.pathname, location.search, isGitlabRoute]);
 
   useEffect(() => {
     void loadFavoriteProjects();
