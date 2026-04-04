@@ -36,10 +36,12 @@ export const Sidebar = () => {
     setManagePinned(
       location.pathname.endsWith('/members') ||
       location.pathname.includes('/teams') ||
+      location.pathname.includes('/sprint') ||
       location.pathname.endsWith('/activity'),
     );
-    setSettingsPinned(false);
-  }, [location.pathname, isGitlabRoute]);
+    const settingsQueryOpen = new URLSearchParams(location.search).has('settings');
+    setSettingsPinned(location.pathname.endsWith('/webhook') || settingsQueryOpen);
+  }, [location.pathname, location.search, isGitlabRoute]);
 
   useEffect(() => {
     void loadFavoriteProjects();
@@ -304,6 +306,10 @@ export const Sidebar = () => {
             <NavLink to="/activity" className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
               <i className="bi bi-activity sidebar-link__icon" aria-hidden="true" />
               <span>Activity</span>
+            </NavLink>
+            <NavLink to="/notifications" className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
+              <i className="bi bi-bell sidebar-link__icon" aria-hidden="true" />
+              <span>Notifications</span>
             </NavLink>
             <NavLink to="/profile" className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
               <i className="bi bi-person-circle sidebar-link__icon" aria-hidden="true" />

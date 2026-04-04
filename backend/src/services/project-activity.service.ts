@@ -49,6 +49,12 @@ export interface ProjectActivityLogDto {
   };
   target_iid?: string | null;
   target_title?: string | null;
+  /** Present for GitLab "commented on" / Note events when payload includes `note`. */
+  gitlab_note?: {
+    id: string;
+    noteable_type: string | null;
+    noteable_iid: string | null;
+  } | null;
 }
 
 const isGitlabBotAccount = (username: string | null, name: string | null): boolean => {
@@ -245,6 +251,11 @@ export class ProjectActivityService {
             author_username?: string;
             target_iid?: number | string;
             target_title?: string;
+            note?: {
+              id?: number | string;
+              noteable_type?: string | null;
+              noteable_iid?: number | string | null;
+            };
             push_data?: {
               ref?: string;
               action?: string;
@@ -263,6 +274,18 @@ export class ProjectActivityService {
       const targetIidRaw = payload?.target_iid;
       const targetIid = targetIidRaw == null ? null : String(targetIidRaw);
       const targetTitle = payload?.target_title ?? null;
+      const rawNote = payload?.note;
+      const gitlab_note =
+        rawNote != null && rawNote.id != null
+          ? {
+              id: String(rawNote.id),
+              noteable_type: rawNote.noteable_type ?? null,
+              noteable_iid:
+                rawNote.noteable_iid != null
+                  ? String(rawNote.noteable_iid)
+                  : targetIid,
+            }
+          : null;
       const isBot = isGitlabBotAccount(gitlabUsername, gitlabName);
       const normalizedType = String(activity.type ?? '').toUpperCase();
       const normalizedAction = String(activity.gitlab_action_name ?? '').trim();
@@ -300,6 +323,7 @@ export class ProjectActivityService {
           : undefined,
         target_iid: targetIid,
         target_title: targetTitle,
+        gitlab_note,
       };
     });
 

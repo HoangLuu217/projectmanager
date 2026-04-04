@@ -37,6 +37,19 @@ export const onNotificationNew = (handler: (notification: NotificationItem) => v
   };
 };
 
+export const onNotificationDeleted = (handler: (ids: number[]) => void) => {
+  if (!socket) return () => undefined;
+  const listener = (payload: { ids: number[] }) => {
+    if (payload?.ids?.length) {
+      handler(payload.ids);
+    }
+  };
+  socket.on('notification:deleted', listener);
+  return () => {
+    socket?.off('notification:deleted', listener);
+  };
+};
+
 export const disconnectNotificationSocket = () => {
   if (!socket) return;
   socket.disconnect();

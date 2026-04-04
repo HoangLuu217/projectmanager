@@ -25,28 +25,12 @@ export const ActivityPage = () => {
     }
   };
 
-  if (loading) {
-    return (
-      <section className="dashboard-section">
-        <div className="empty-card">
-          <p>Loading activity feed...</p>
-        </div>
-      </section>
-    );
-  }
-
-  if (error) {
-    return (
-      <section className="dashboard-section">
-        <div className="empty-card">
-          <p className="error-text">{error}</p>
-          <button type="button" className="btn btn-secondary" onClick={() => void loadActivities()}>
-            Try again
-          </button>
-        </div>
-      </section>
-    );
-  }
-
-  return <ActivityTable activities={activities} />;
+  return (
+    <ActivityTable
+      activities={activities}
+      loading={loading}
+      error={error}
+      onRetry={() => void loadActivities()}
+    />
+  );
 };

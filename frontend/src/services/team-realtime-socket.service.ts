@@ -11,7 +11,7 @@ export type TeamRealtimeEventPayload = {
   type: 'created' | 'updated' | 'deleted' | 'added' | 'removed' | 'changed';
   team_id: number;
   project_id?: number;
-  source: 'team' | 'team-member' | 'task-history' | 'intern-tracking' | 'gitlab-activity';
+  source: 'team' | 'team-member' | 'task-history' | 'intern-tracking' | 'gitlab-activity' | 'internal-project';
   occurred_at: string;
   data?: Record<string, unknown>;
 };

@@ -862,6 +862,50 @@ body::before {
   margin-bottom: 10px;
 }
 
+.notifications-page-panel {
+  margin-top: 4px;
+}
+
+.notifications-page-panel__list {
+  max-height: none;
+  margin-bottom: 0;
+}
+
+.notifications-page-grouped {
+  display: grid;
+  gap: 20px;
+}
+
+.notification-section__title {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 15px;
+  font-weight: 600;
+  color: #0f172a;
+  margin: 0 0 10px;
+}
+
+.notification-row__join {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+}
+
+.notification-row__join .btn {
+  font-size: 13px;
+  padding: 6px 12px;
+}
+
+.notification-row__title-link {
+  color: #0f766e;
+  text-decoration: none;
+}
+
+.notification-row__title-link:hover {
+  text-decoration: underline;
+}
+
 .notification-row {
   position: relative;
   display: grid;
