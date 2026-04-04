@@ -355,10 +355,11 @@ export default function GitlabFileChanges() {
             ) : (
               <>
                 <div className="gl-diff-header">
-                  <strong>{selectedFile.new_path || selectedFile.old_path}</strong>
+                  <strong>{selectedFile.new_path || selectedFile.old_path}
                   <span className={`gl-file-status ${getFileStatusLabel(selectedFile)}`}>
                     {getFileStatusLabel(selectedFile)}
                   </span>
+                  </strong>
                 </div>
 
                 {selectedFile.too_large ? (

@@ -376,6 +376,7 @@
   background: rgba(59, 130, 246, 0.14);
   color: #1d4ed8;
   border-color: rgba(59, 130, 246, 0.26);
+  margin-left: 16px;
 }
 
 .gl-file-status.new {
@@ -446,6 +447,7 @@
   color: #0f172a;
   font-size: 14px;
   overflow-wrap: anywhere;
+  
 }
 
 .gl-diff-code {
