@@ -406,6 +406,88 @@ export class GitlabController {
     }
   }
 
+  // POST /api/gitlab/:projectId/merge-requests/:mrIid/notes
+  async addMergeRequestComment(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const mrIid = String(req.params.mrIid);
+      const { body } = req.body;
+      const userId = Number(req.user?.sub);
+
+      if (!body) {
+        return res.status(400).json({ message: 'Comment body rỗng' });
+      }
+      
+      if (!userId || isNaN(userId)) {
+        return res.status(401).json({ message: 'Unauthorized' });
+      }
+
+      const data = await gitlabService.addMergeRequestComment(projectId, mrIid, body, userId);
+      return res.status(200).json(data);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Lỗi gửi comment';
+      return res.status(500).json({ message });
+    }
+  }
+
+  // PUT /api/gitlab/:projectId/merge-requests/:mrIid/notes/:noteId
+  async updateMergeRequestComment(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const mrIid = String(req.params.mrIid);
+      const noteId = Number(req.params.noteId);
+      const { body } = req.body;
+      const userId = Number(req.user?.sub);
+
+      if (!body) {
+        return res.status(400).json({ message: 'Comment body rỗng' });
+      }
+
+      if (!userId || isNaN(userId)) {
+        return res.status(401).json({ message: 'Unauthorized' });
+      }
+
+      const data = await gitlabService.updateMergeRequestComment(projectId, mrIid, noteId, body, userId);
+      return res.status(200).json(data);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Lỗi cập nhật comment';
+      return res.status(500).json({ message });
+    }
+  }
+
+  // DELETE /api/gitlab/:projectId/merge-requests/:mrIid/notes/:noteId
+  async deleteMergeRequestComment(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const mrIid = String(req.params.mrIid);
+      const noteId = Number(req.params.noteId);
+      const userId = Number(req.user?.sub);
+
+      if (!userId || isNaN(userId)) {
+        return res.status(401).json({ message: 'Unauthorized' });
+      }
+
+      const data = await gitlabService.deleteMergeRequestComment(projectId, mrIid, noteId, userId);
+      return res.status(200).json(data);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Lỗi xóa comment';
+      return res.status(500).json({ message });
+    }
+  }
+
+  // GET /api/gitlab/:projectId/merge-requests/:mrIid/notes
+  async getMergeRequestComments(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const mrIid = String(req.params.mrIid);
+      const data = await gitlabService.getMergeRequestComments(projectId, mrIid);
+      return res.status(200).json(data);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Lỗi lấy comment';
+      return res.status(500).json({ message });
+    }
+  }
+
   // GET /api/gitlab/:projectId/merge-requests
   async getMergeRequests(req: Request, res: Response): Promise<Response> {
     try {

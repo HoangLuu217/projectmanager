@@ -613,13 +613,11 @@ class AuthService {
 	}
 
 	async logout(userId: number): Promise<void> {
-		// Reset refresh token to revoke the only active session immediately.
-		// Clear all provider tokens for security
+		// Dừng việc xoá token của các OAuth source khác như Google/GitLab
+		// Chỉ làm vô hiệu hoá phiên làm việc app hiện tại bằng cách xóa refresh_token của LOCAL/hiện tại
 		await this.providerRepository.update(
-			{ user_id: userId },
+			{ user_id: userId, provider: AuthProvider.LOCAL },
 			{
-				access_token: () => 'NULL',
-				access_token_expires_at: () => 'NULL',
 				refresh_token: () => 'NULL',
 				token_expires_at: () => 'NULL',
 			},

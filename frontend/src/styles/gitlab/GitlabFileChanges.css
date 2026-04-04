@@ -272,15 +272,15 @@
 
 .gl-changes-content {
   display: grid;
-  grid-template-columns: 350px 1fr;
+  grid-template-columns: 350px minmax(0, 1fr);
   height: calc(100vh - 220px);
   min-height: 520px;
   margin: 14px 2px 0;
   border: 1px solid rgba(148, 163, 184, 0.35);
   border-radius: 16px;
-  overflow: hidden;
   background: rgba(255, 255, 255, 0.92);
   box-shadow: var(--gl-shadow);
+  overflow: hidden;
 }
 
 .gl-files-panel {
@@ -336,10 +336,18 @@
   background: rgba(255, 255, 255, 0.84);
   text-align: left;
   padding: 10px 11px;
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   cursor: pointer;
   margin-bottom: 6px;
   transition: all 0.18s ease;
+}
+
+.gl-file-item__body {
+  flex: 1;
+  min-width: 0;
 }
 
 .gl-file-item__main {
@@ -347,6 +355,46 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
+}
+
+.gl-file-item__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 0;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.gl-diff-file-stats {
+  margin-top: 0;
+  margin-left: auto;
+  justify-content: flex-end;
+}
+
+.gl-file-stat {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  border-radius: 0;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  background: transparent;
+  border: 0;
+}
+
+.gl-file-stat.additions {
+  color: #166534;
+}
+
+.gl-file-stat.deletions {
+  color: #b91c1c;
 }
 
 .gl-file-item:hover {
@@ -431,32 +479,326 @@
   flex-direction: column;
   background: #ffffff;
   min-height: 0;
+  min-width: 0;
 }
 
 .gl-diff-header {
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  justify-content: space-between;
   gap: 10px;
   padding: 13px 16px;
   border-bottom: 1px solid rgba(148, 163, 184, 0.3);
   background: #ffffff;
+  position: relative;
+  z-index: 10;
+}
+
+.gl-diff-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.gl-diff-header-left {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+
+.gl-diff-header-left strong {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.gl-diff-file-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gl-diff-header-left .gl-file-status {
+  margin-left: 10px;
+  flex-shrink: 0;
+}
+
+.gl-diff-header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.gl-viewed-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #374151;
+  font-size: 13px;
+  font-weight: 600;
+  user-select: none;
+  min-width: 0;
+  max-width: 170px;
+  flex-shrink: 1;
+}
+
+.gl-viewed-toggle span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 1360px) {
+  .gl-viewed-toggle span {
+    max-width: 92px;
+  }
+}
+
+@media (max-width: 1200px) {
+  .gl-viewed-toggle span {
+    display: none;
+  }
+}
+
+.gl-viewed-toggle input {
+  width: 18px;
+  height: 18px;
+  accent-color: #0f766e;
+}
+
+.gl-header-icon-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 10px;
+  background: #ffffff;
+  color: #334155;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  flex-shrink: 0;
+}
+
+.gl-header-icon-btn:hover {
+  border-color: rgba(37, 99, 235, 0.32);
+  color: #1d4ed8;
+  transform: translateY(-1px);
+}
+
+.gl-header-icon-btn i {
+  font-size: 16px;
+  line-height: 1;
+}
+
+.gl-header-badge {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #0f766e;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gl-menu-anchor {
+  position: relative;
+}
+
+.gl-action-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 220px;
+  padding: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.16);
+  z-index: 20;
+}
+
+.gl-action-menu button {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: #0f172a;
+  text-align: left;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gl-action-menu button:hover {
+  background: rgba(15, 118, 110, 0.08);
+  color: #0f766e;
+}
+
+.gl-comment-panel {
+  margin: 0 16px 12px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 14px 30px rgba(15, 23, 42, 0.08);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.gl-comment-panel__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.gl-comment-panel__body {
+  max-height: 220px;
+  overflow: auto;
+  padding: 12px 14px;
+  display: grid;
+  gap: 10px;
+}
+
+.gl-comment-empty {
+  color: #94a3b8;
+  font-size: 13px;
+  text-align: center;
+  padding: 10px 0;
+}
+
+.gl-comment-item {
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: #ffffff;
+}
+
+.gl-comment-item__meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.gl-comment-item p {
+  margin: 0;
+  color: #0f172a;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.gl-comment-panel__footer {
+  border-top: 1px solid rgba(148, 163, 184, 0.2);
+  padding: 12px 14px 14px;
+  background: #ffffff;
+}
+
+.gl-comment-panel__footer textarea {
+  width: 100%;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-family: inherit;
+  font-size: 13px;
+  color: #0f172a;
+  resize: vertical;
+  outline: none;
+}
+
+.gl-comment-panel__footer textarea:focus {
+  border-color: rgba(15, 118, 110, 0.5);
+  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.08);
+}
+
+.gl-comment-panel__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.gl-control-btn-primary {
+  border-color: rgba(15, 118, 110, 0.28);
+  background: rgba(15, 118, 110, 0.1);
+  color: #0f766e;
+}
+
+.gl-control-btn-primary:hover {
+  border-color: rgba(15, 118, 110, 0.42);
+  background: rgba(15, 118, 110, 0.14);
+  color: #0b5f57;
+}
+
+.gl-view-mode-banner {
+  margin: 0 16px 10px;
+  padding: 10px 12px;
+  border: 1px solid rgba(59, 130, 246, 0.22);
+  border-radius: 12px;
+  background: rgba(59, 130, 246, 0.08);
+  color: #1d4ed8;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .gl-diff-header strong {
   color: #0f172a;
   font-size: 14px;
-  overflow-wrap: anywhere;
-  
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  width: 100%;
+}
+
+.gl-diff-file-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .gl-diff-code {
-  flex: 1;
+  flex: 1 0 auto;
   min-height: 0;
   margin: 0;
   padding: 12px;
-  overflow: auto;
-  overscroll-behavior: contain;
+  overflow-x: auto;
+  overflow-y: visible;
   font-family: 'Cascadia Code', 'Consolas', 'Courier New', monospace;
   font-size: 12px;
   line-height: 1.48;
@@ -552,7 +894,7 @@
   }
 
   .gl-changes-content {
-    grid-template-columns: 300px 1fr;
+    grid-template-columns: 300px minmax(0, 1fr);
     height: calc(100vh - 230px);
   }
 
@@ -637,4 +979,76 @@
     border-bottom: 1px solid rgba(148, 163, 184, 0.3);
     max-height: 280px;
   }
+}
+
+.gl-comment-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.gl-comment-actions button {
+  background: none;
+  border: none;
+  font-size: 14px;
+  color: #6b7280;
+  cursor: pointer;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  transition: all 0.2s ease;
+}
+
+.gl-comment-actions button i {
+  font-size: 15px;
+}
+
+.gl-comment-actions button:hover {
+  color: #111827;
+  background-color: #f3f4f6;
+}
+
+.gl-comment-actions button.gl-btn-danger:hover {
+  color: #dc2626;
+  background-color: #fee2e2;
+}
+
+.gl-comment-actions button.gl-btn-primary {
+  font-size: 13px;
+  font-weight: 500;
+  color: #fff;
+  background-color: #3b82f6;
+  padding: 6px 12px;
+}
+
+.gl-comment-actions button.gl-btn-primary:hover {
+  background-color: #2563eb;
+  color: #fff;
+}
+
+.gl-comment-edit-box {
+  margin-top: 8px;
+  padding: 8px;
+  background: #f9fafb;
+  border-radius: 6px;
+  border: 1px solid #e5e7eb;
+}
+
+.gl-comment-edit-input {
+  width: 100%;
+  border: 1px solid #d1d5db;
+  border-radius: 4px;
+  padding: 6px 8px;
+  font-size: 13px;
+  font-family: inherit;
+  resize: vertical;
+  background: #fff;
+}
+
+.gl-comment-reply-box {
+  margin-top: 8px;
+  padding-left: 12px;
+  border-left: 2px solid #e5e7eb;
 }

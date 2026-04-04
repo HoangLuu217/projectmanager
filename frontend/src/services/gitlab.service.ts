@@ -137,6 +137,17 @@ export type GitlabChangedFile = {
   too_large?: boolean;
 };
 
+export type GitlabMergeRequestComment = {
+  id: number;
+  body: string;
+  system?: boolean;
+  created_at: string;
+  author?: {
+    name?: string;
+    username?: string;
+  };
+};
+
 export type VulnerabilityStatus = 'OPEN' | 'ACKNOWLEDGED' | 'IN_PROGRESS' | 'FIXED' | 'VERIFIED';
 export type VulnerabilitySeverity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
 
@@ -303,6 +314,26 @@ class GitlabService {
 
   async deleteIssue(projectId: number, issueId: number): Promise<{ message: string }> {
     const response = await api.delete<{ message: string }>(`/gitlab/${projectId}/issues/${issueId}`);
+    return response.data;
+  }
+
+  async addMergeRequestComment(projectId: number, mrIid: string, body: string): Promise<any> {
+    const response = await api.post(`/gitlab/${projectId}/merge-requests/${mrIid}/notes`, { body });
+    return response.data;
+  }
+
+  async updateMergeRequestComment(projectId: number, mrIid: string, noteId: number, body: string): Promise<any> {
+    const response = await api.put(`/gitlab/${projectId}/merge-requests/${mrIid}/notes/${noteId}`, { body });
+    return response.data;
+  }
+
+  async deleteMergeRequestComment(projectId: number, mrIid: string, noteId: number): Promise<any> {
+    const response = await api.delete(`/gitlab/${projectId}/merge-requests/${mrIid}/notes/${noteId}`);
+    return response.data;
+  }
+
+  async getMergeRequestComments(projectId: number, mrIid: string): Promise<GitlabMergeRequestComment[]> {
+    const response = await api.get<GitlabMergeRequestComment[]>(`/gitlab/${projectId}/merge-requests/${mrIid}/notes`);
     return response.data;
   }
 

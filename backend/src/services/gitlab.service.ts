@@ -1868,6 +1868,140 @@ export async function getCommitDetails(projectId: number, sha: string) {
 	};
 }
 
+export async function addMergeRequestComment(
+  projectId: number,
+  mrIid: string,
+  body: string,
+  userId: number
+) {
+  const config = await getConfig(projectId);
+  
+  const userProviderRepo = AppDataSource.getRepository(UserProvider);
+  const provider = await userProviderRepo.findOne({
+    where: {
+      user_id: userId,
+      provider: AuthProvider.GITLAB,
+    }
+  });
+
+  const headers: Record<string, string> = {};
+  if (provider?.access_token) {
+    console.log('[DEBUG] Posting comment with User OAuth token for user_id:', userId);
+    headers['Authorization'] = `Bearer ${provider.access_token}`;
+  } else {
+    console.log('[DEBUG] FALLBACK: Posting comment with Project Access Token because no provider token found for user_id:', userId, 'provider:', provider);
+    headers['PRIVATE-TOKEN'] = config.access_token;
+  }
+
+  const encodedMrIid = encodeURIComponent(mrIid);
+  const { data } = await axios.post(
+    `${gitlabApiBaseUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}/notes`,
+    { body },
+    { headers }
+  );
+  return data;
+}
+
+export async function updateMergeRequestComment(
+  projectId: number,
+  mrIid: string,
+  noteId: number,
+  body: string,
+  userId: number
+) {
+  const config = await getConfig(projectId);
+
+  const userProviderRepo = AppDataSource.getRepository(UserProvider);
+  const provider = await userProviderRepo.findOne({
+    where: {
+      user_id: userId,
+      provider: AuthProvider.GITLAB,
+    }
+  });
+
+  const headers: Record<string, string> = {};
+  if (provider?.access_token) {
+    headers['Authorization'] = `Bearer ${provider.access_token}`;
+  } else {
+    headers['PRIVATE-TOKEN'] = config.access_token;
+  }
+
+  const encodedMrIid = encodeURIComponent(mrIid);
+  const { data } = await axios.put(
+    `${gitlabApiBaseUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}/notes/${noteId}`,
+    { body },
+    { headers }
+  );
+  return data;
+}
+
+export async function deleteMergeRequestComment(
+  projectId: number,
+  mrIid: string,
+  noteId: number,
+  userId: number
+) {
+  const config = await getConfig(projectId);
+
+  const userProviderRepo = AppDataSource.getRepository(UserProvider);
+  const provider = await userProviderRepo.findOne({
+    where: {
+      user_id: userId,
+      provider: AuthProvider.GITLAB,
+    }
+  });
+
+  const headers: Record<string, string> = {};
+  if (provider?.access_token) {
+    headers['Authorization'] = `Bearer ${provider.access_token}`;
+  } else {
+    headers['PRIVATE-TOKEN'] = config.access_token;
+  }
+
+  const encodedMrIid = encodeURIComponent(mrIid);
+  const { data } = await axios.delete(
+    `${gitlabApiBaseUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}/notes/${noteId}`,
+    { headers }
+  );
+  return data;
+}
+
+export async function getMergeRequestComments(
+	projectId: number,
+	mrIid: string,
+) {
+	const config = await getConfig(projectId);
+	const headers = { 'PRIVATE-TOKEN': config.access_token };
+	const encodedMrIid = encodeURIComponent(mrIid);
+
+	const [notesResponse, discussionsResponse] = await Promise.all([
+		axios.get(
+			`${gitlabApiBaseUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}/notes`,
+			{ headers },
+		),
+		axios.get(
+			`${gitlabApiBaseUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}/discussions`,
+			{ headers },
+		),
+	]);
+
+	const notes = Array.isArray(notesResponse.data) ? notesResponse.data : [];
+	const discussions = Array.isArray(discussionsResponse.data) ? discussionsResponse.data : [];
+	const discussionNotes = discussions.flatMap((discussion: any) =>
+		Array.isArray(discussion?.notes) ? discussion.notes : [],
+	);
+
+	const merged = [...notes, ...discussionNotes];
+	const uniqueById = new Map<number, any>();
+	merged.forEach((note: any) => {
+		if (note && Number.isFinite(Number(note.id))) {
+			uniqueById.set(Number(note.id), note);
+		}
+	});
+
+	return Array.from(uniqueById.values());
+}
+
 export async function getMergeRequests(projectId: number) {
 	const config = await getConfig(projectId);
 	const repo = AppDataSource.getRepository(GitlabMergeRequest);
