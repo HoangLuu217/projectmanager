@@ -38,6 +38,9 @@ function getDefaultPermissionsForRole(role: ProjectRole): ProjectPermission[] {
         ProjectPermission.MERGE_MR,
         ProjectPermission.VIEW_QUALITY_SCORE,
         ProjectPermission.VIEW_SECURITY,
+        ProjectPermission.CREATE_SPRINT,
+        ProjectPermission.UPDATE_SPRINT,
+        ProjectPermission.DELETE_SPRINT,
       ];
     case ProjectRole.DEVELOPER:
       return [

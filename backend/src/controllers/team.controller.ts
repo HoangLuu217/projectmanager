@@ -249,9 +249,41 @@ export class TeamController {
       }
 
       const limit = Math.min(Math.max(parseInt(req.query.limit as string) || 10, 1), 20);
-      const teams = await this.teamService.searchTeams(userId, query, limit);
+      const teams = await teamService.searchTeams(userId, query, limit);
       res.json(teams);
     } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  }
+
+  /**
+   * DELETE /projects/:projectId/teams/:teamId/leave
+   * Current user leaves team
+   */
+  async leaveTeam(req: Request, res: Response): Promise<void> {
+    try {
+      const projectId = parseInt(req.params.projectId as string);
+      const teamId = parseInt(req.params.teamId as string);
+      const actorUserId = (req as AuthenticatedRequest).user.sub;
+
+      const teamMember = await teamService.leaveTeam(projectId, teamId, actorUserId);
+      res.json(teamMember);
+    } catch (error: any) {
+      if (
+        error.message === 'Team member not found' ||
+        error.message === 'Active team member not found'
+      ) {
+        res.status(404).json({ error: error.message });
+        return;
+      }
+      if (error.message === 'Team does not belong to this project') {
+        res.status(403).json({ error: error.message });
+        return;
+      }
+      if (error.message === 'Forbidden: team members only') {
+        res.status(403).json({ error: error.message });
+        return;
+      }
       res.status(500).json({ error: error.message });
     }
   }
