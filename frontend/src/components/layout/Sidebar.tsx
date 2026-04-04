@@ -305,6 +305,10 @@ export const Sidebar = () => {
               <i className="bi bi-activity sidebar-link__icon" aria-hidden="true" />
               <span>Activity</span>
             </NavLink>
+            <NavLink to="/notifications" className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
+              <i className="bi bi-bell sidebar-link__icon" aria-hidden="true" />
+              <span>Notifications</span>
+            </NavLink>
             <NavLink to="/profile" className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
               <i className="bi bi-person-circle sidebar-link__icon" aria-hidden="true" />
               <span>Profile</span>

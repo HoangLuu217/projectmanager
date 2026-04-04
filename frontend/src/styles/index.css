@@ -862,6 +862,15 @@ body::before {
   margin-bottom: 10px;
 }
 
+.notifications-page-panel {
+  margin-top: 4px;
+}
+
+.notifications-page-panel__list {
+  max-height: none;
+  margin-bottom: 0;
+}
+
 .notification-row {
   position: relative;
   display: grid;
