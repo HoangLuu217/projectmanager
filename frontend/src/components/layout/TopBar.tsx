@@ -51,9 +51,9 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
 
   const firstName = useMemo(() => {
     const name = user?.full_name?.trim();
-    if (!name) return 'there';
+    if (!name) return '';
     const parts = name.split(' ').filter(Boolean);
-    return parts[parts.length - 1] ?? 'there';
+    return parts[parts.length - 1] ?? '';
   }, [user?.full_name]);
 
   const isGitlabConnected = useMemo(() => {
