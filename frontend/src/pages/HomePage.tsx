@@ -3,7 +3,11 @@ import { userService, type UserInfo } from '../services/user.service';
 import { projectService, type Project } from '../services/project.service';
 import { notificationService, type NotificationItem } from '../services/notification.service';
 import { useAuth } from '../auth/AuthContext';
-import { connectNotificationSocket, onNotificationNew } from '../services/notification-socket.service';
+import {
+  connectNotificationSocket,
+  onNotificationDeleted,
+  onNotificationNew,
+} from '../services/notification-socket.service';
 
 type HomeCache = {
   user: UserInfo | null;
@@ -41,9 +45,13 @@ export const HomePage = () => {
         return [notification, ...prev];
       });
     });
+    const offDeleted = onNotificationDeleted((ids) => {
+      setNotifications((prev) => prev.filter((item) => !ids.includes(item.id)));
+    });
 
     return () => {
       offNew();
+      offDeleted();
     };
   }, [user?.id, accessToken]);
 

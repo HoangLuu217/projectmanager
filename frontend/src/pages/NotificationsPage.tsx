@@ -1,16 +1,35 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
+import { NotificationItemRow } from '../components/notifications/NotificationItemRow';
 import { userService, type UserInfo } from '../services/user.service';
-import { notificationService, type NotificationItem } from '../services/notification.service';
-import { connectNotificationSocket, onNotificationNew } from '../services/notification-socket.service';
+import {
+  notificationService,
+  NOTIFICATION_SECTION_LABELS,
+  NOTIFICATION_SECTION_ORDER,
+  notificationSectionForType,
+  type NotificationItem,
+  type NotificationSectionKey,
+} from '../services/notification.service';
+import { invitationService } from '../services/invitation.service';
+import {
+  connectNotificationSocket,
+  onNotificationDeleted,
+  onNotificationNew,
+} from '../services/notification-socket.service';
 
 export const NotificationsPage = () => {
+  const navigate = useNavigate();
   const { accessToken } = useAuth();
   const [user, setUser] = useState<UserInfo | null>(null);
   const [userReady, setUserReady] = useState(false);
   const [notificationsLoading, setNotificationsLoading] = useState(false);
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [expandedNotificationId, setExpandedNotificationId] = useState<number | null>(null);
+  const [joinBusy, setJoinBusy] = useState<{ invitationId: number; action: 'approve' | 'reject' } | null>(
+    null
+  );
+  const [acceptInviteBusyToken, setAcceptInviteBusyToken] = useState<string | null>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -73,13 +92,40 @@ export const NotificationsPage = () => {
         return [notification, ...prev];
       });
     });
+    const offDeleted = onNotificationDeleted((ids) => {
+      setItems((prev) => prev.filter((item) => !ids.includes(item.id)));
+      setExpandedNotificationId((prev) => (prev != null && ids.includes(prev) ? null : prev));
+    });
 
     return () => {
       offNew();
+      offDeleted();
     };
   }, [user?.id, accessToken]);
 
   const unreadCount = useMemo(() => items.filter((item) => !item.is_read).length, [items]);
+
+  const groupedBySection = useMemo(() => {
+    const buckets: Record<NotificationSectionKey, NotificationItem[]> = {
+      join: [],
+      task: [],
+      review: [],
+      security: [],
+      sprint: [],
+      build: [],
+      account: [],
+      other: [],
+    };
+    for (const item of items) {
+      buckets[notificationSectionForType(item.type)].push(item);
+    }
+    return buckets;
+  }, [items]);
+
+  const sectionKeysToRender = useMemo(
+    () => NOTIFICATION_SECTION_ORDER.filter((key) => groupedBySection[key].length > 0),
+    [groupedBySection]
+  );
 
   const actionsLocked = !userReady || !user?.id || notificationsLoading;
 
@@ -124,6 +170,47 @@ export const NotificationsPage = () => {
     }
   };
 
+  const handleJoinApprove = async (notification: NotificationItem, invitationId: number) => {
+    setJoinBusy({ invitationId, action: 'approve' });
+    try {
+      await invitationService.approveInvitation(invitationId);
+      await notificationService.markAsRead(notification.id, true);
+      await loadNotifications();
+    } catch (error) {
+      console.error('Failed to approve join request:', error);
+    } finally {
+      setJoinBusy(null);
+    }
+  };
+
+  const handleJoinReject = async (notification: NotificationItem, invitationId: number) => {
+    setJoinBusy({ invitationId, action: 'reject' });
+    try {
+      await invitationService.rejectInvitation(invitationId);
+      await notificationService.markAsRead(notification.id, true);
+      await loadNotifications();
+    } catch (error) {
+      console.error('Failed to reject join request:', error);
+    } finally {
+      setJoinBusy(null);
+    }
+  };
+
+  const handleAcceptInvite = async (notification: NotificationItem, token: string) => {
+    setAcceptInviteBusyToken(token);
+    try {
+      const preview = await invitationService.getInvitationByToken(token);
+      await invitationService.acceptInvitation(token);
+      await notificationService.markAsRead(notification.id, true);
+      await loadNotifications();
+      navigate(`/projects/${preview.project_id}/members`, { replace: true });
+    } catch (error) {
+      console.error('Failed to accept invitation:', error);
+    } finally {
+      setAcceptInviteBusyToken(null);
+    }
+  };
+
   let panelBody: ReactNode;
   if (!userReady) {
     panelBody = <p className="notification-empty">Loading account…</p>;
@@ -135,33 +222,26 @@ export const NotificationsPage = () => {
     panelBody = <p className="notification-empty">No notifications yet.</p>;
   } else {
     panelBody = (
-      <div className="notification-popover__list notifications-page-panel__list">
-        {items.map((item) => (
-          <article
-            key={item.id}
-            className={`notification-row${item.is_read ? '' : ' unread'}${expandedNotificationId === item.id ? ' active' : ''}`}
-            role="button"
-            tabIndex={0}
-            aria-expanded={expandedNotificationId === item.id}
-            onClick={() => void handleOpenDetail(item)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault();
-                void handleOpenDetail(item);
-              }
-            }}
-          >
-            <div className="notification-row__content">
-              <strong>{item.title}</strong>
-              <span>{new Date(item.created_at).toLocaleString()}</span>
+      <div className="notifications-page-grouped">
+        {sectionKeysToRender.map((sectionKey) => (
+          <div key={sectionKey} className="notification-section">
+            <h3 className="notification-section__title">{NOTIFICATION_SECTION_LABELS[sectionKey]}</h3>
+            <div className="notification-popover__list notifications-page-panel__list">
+              {groupedBySection[sectionKey].map((item) => (
+                <NotificationItemRow
+                  key={item.id}
+                  item={item}
+                  expanded={expandedNotificationId === item.id}
+                  onActivate={(n) => void handleOpenDetail(n)}
+                  joinBusy={joinBusy}
+                  onJoinApprove={(n, id) => void handleJoinApprove(n, id)}
+                  onJoinReject={(n, id) => void handleJoinReject(n, id)}
+                  acceptInviteBusyToken={acceptInviteBusyToken}
+                  onAcceptInvite={(n, token) => void handleAcceptInvite(n, token)}
+                />
+              ))}
             </div>
-            {!item.is_read && <span className="notification-unread-dot" aria-hidden="true" />}
-            {expandedNotificationId === item.id && (
-              <div className="notification-detail">
-                <p>{item.content}</p>
-              </div>
-            )}
-          </article>
+          </div>
         ))}
       </div>
     );

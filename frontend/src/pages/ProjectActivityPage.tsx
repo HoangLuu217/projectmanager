@@ -49,7 +49,11 @@ export const ProjectActivityPage = () => {
         return;
       }
 
-      if (event.source === 'team' || event.source === 'gitlab-activity') {
+      if (
+        event.source === 'team' ||
+        event.source === 'gitlab-activity' ||
+        event.source === 'internal-project'
+      ) {
         void refreshActivities();
       }
     });
