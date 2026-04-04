@@ -16,6 +16,21 @@
 	font-weight: 600;
 }
 
+.gl-breadcrumb-item {
+    cursor: pointer;
+    color: #405652;
+    transition: color 0.2s ease;
+}
+
+.gl-breadcrumb-item:hover {
+    color: #2f5f57;
+    text-decoration: underline;
+}
+
+.gl-sec-breadcrumb-sep {
+    color: #405652;
+}
+
 .gl-mr-top-actions {
 	display: flex;
 	gap: 8px;

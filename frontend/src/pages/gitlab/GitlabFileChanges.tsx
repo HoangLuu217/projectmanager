@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { gitlabService, type GitlabChangedFile } from '../../services/gitlab.service';
 import { userService } from '../../services/user.service';
@@ -242,6 +242,7 @@ const getTimeAgo = (dateString?: string | null) => {
 
 export default function GitlabFileChanges() {
   const { projectId, mrId } = useParams();
+  const navigate = useNavigate();
   const numericProjectId = Number(projectId);
   const { mergeRequests } = useGitlabContext();
   const { accessToken } = useAuth();
@@ -495,7 +496,17 @@ export default function GitlabFileChanges() {
   return (
     <section className="gl-changes-container">
       <div className="gl-page-path">
-        Project Hub / Projects / Gitlab / Merge Requests / <strong>Changes</strong>
+        <span className="gl-breadcrumb-item" onClick={() => navigate('/')}>Project Hub</span>
+        <span className="gl-sec-breadcrumb-sep" style={{ margin: '0 6px' }}>/</span>
+        <span className="gl-breadcrumb-item" onClick={() => navigate(`/projects/${projectId}`)}>Projects</span>
+        <span className="gl-sec-breadcrumb-sep" style={{ margin: '0 6px' }}>/</span>
+        <span className="gl-breadcrumb-item" onClick={() => navigate(`/projects/${projectId}/gitlab/overview`)}>Gitlab</span>
+        <span className="gl-sec-breadcrumb-sep" style={{ margin: '0 6px' }}>/</span>
+        <span className="gl-breadcrumb-item" onClick={() => navigate(`/projects/${projectId}/gitlab/merge-requests`)}>Merge Requests</span>
+        <span className="gl-sec-breadcrumb-sep" style={{ margin: '0 6px' }}>/</span>
+        <span className="gl-breadcrumb-item">!{mrId || ''}</span>
+        <span className="gl-sec-breadcrumb-sep" style={{ margin: '0 6px' }}>/</span>
+        <span className="gl-breadcrumb-item">Changes</span>
       </div>
 
       <div className="gl-mr-detail-head">
@@ -508,18 +519,18 @@ export default function GitlabFileChanges() {
 
         <div className="gl-mr-detail-tabs-row">
           <div className="gl-mr-detail-tabs" role="tablist" aria-label="Merge request tabs">
-            <button type="button" className="gl-mr-detail-tab" disabled title="Coming soon">
-              Overview
-            </button>
-            <button type="button" className="gl-mr-detail-tab" disabled title="Coming soon">
-              Commits
-            </button>
-            <button type="button" className="gl-mr-detail-tab" disabled title="Coming soon">
-              Pipelines
-            </button>
-            <button type="button" className="gl-mr-detail-tab active" aria-current="page">
-              Changes
-            </button>
+              <Link to={`/projects/${projectId}/gitlab/merge-requests/${mrId}/overview`} className="gl-mr-detail-tab" title="Overview">
+                Overview
+              </Link>
+              <Link to={`/projects/${projectId}/gitlab/merge-requests/${mrId}/commits`} className="gl-mr-detail-tab" title="Commits">
+                Commits
+              </Link>
+              <Link to={`/projects/${projectId}/gitlab/merge-requests/${mrId}/pipelines`} className="gl-mr-detail-tab" title="Pipelines">
+                Pipelines
+              </Link>
+              <button type="button" className="gl-mr-detail-tab active" aria-current="page">
+                Changes
+              </button>
           </div>
 
           <div className="gl-diff-counters gl-mr-diff-counters" aria-label="Diff summary">

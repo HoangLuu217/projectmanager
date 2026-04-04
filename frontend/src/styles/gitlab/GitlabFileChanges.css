@@ -50,6 +50,21 @@
   font-weight: 700;
 }
 
+.gl-breadcrumb-item {
+  cursor: pointer;
+  color: #6b7280;
+  transition: color 0.15s ease;
+}
+
+.gl-breadcrumb-item:hover {
+  color: #111827;
+  text-decoration: underline;
+}
+
+.gl-sec-breadcrumb-sep {
+  color: #6b7280;
+}
+
 .gl-mr-detail-head {
   margin: 12px 2px 0;
   padding: 16px 18px 0;

@@ -160,17 +160,17 @@ export default function GitlabSecurity() {
 
   return (
     <div className="gl-sec-container">
-      <div className="gl-sec-header">
-        <div className="gl-sec-breadcrumb">
-          <span className="gl-breadcrumb-item" onClick={() => navigate('/')}>Project Hub</span>
-          <span className="gl-sec-breadcrumb-sep">/</span>
-          <span className="gl-breadcrumb-item" onClick={() => navigate(`/projects/${projectId}`)}>Projects</span>
-          <span className="gl-sec-breadcrumb-sep">/</span>
-          <span className="gl-breadcrumb-item">Security</span>
-        </div>
-        <h3><i className="bi bi-shield-check"></i> Vulnerability Report</h3>
+      <div className="gl-page-path">
+        <span className="gl-breadcrumb-item" onClick={() => navigate('/')}>Project Hub</span>
+        <span className="gl-sec-breadcrumb-sep" style={{ margin: '0 6px' }}>/</span>
+        <span className="gl-breadcrumb-item" onClick={() => navigate(`/projects/${projectId}`)}>Projects</span>
+        <span className="gl-sec-breadcrumb-sep" style={{ margin: '0 6px' }}>/</span>
+        <span className="gl-breadcrumb-item" onClick={() => navigate(`/projects/${projectId}/gitlab/overview`)}>Gitlab</span>
+        <span className="gl-sec-breadcrumb-sep" style={{ margin: '0 6px' }}>/</span>
+        <span className="gl-breadcrumb-item">Security</span>
       </div>
-
+      <div className="gl-sec-header">
+        <h3><i className="bi bi-shield-check"></i> Vulnerability Report</h3>      </div>
       <div className="gl-sec-filterbar">
         <div className="gl-sec-filters-left">
           <div className="gl-sec-filter-group">

@@ -69,6 +69,8 @@ export default function GitlabCommits() {
         <span className="gl-breadcrumb-separator">/</span>
         <Link to={`/projects/${projectId}`}>Projects</Link>
         <span className="gl-breadcrumb-separator">/</span>
+        <Link to={`/projects/${projectId}/gitlab/overview`}>Gitlab</Link>
+        <span className="gl-breadcrumb-separator">/</span>
         <Link to={`/projects/${projectId}/gitlab/commits`} className="gl-breadcrumb-current">Commits</Link>
       </nav>
       <div className="gl-commits-toolbar">
@@ -156,74 +158,126 @@ export default function GitlabCommits() {
         )}
       </div>
 
-      {selectedCommit ? (
-        <div className="gl-commit-modal-overlay" onClick={() => setSelectedCommit(null)}>
-          <div className="gl-commit-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="gl-commit-modal-head">
-              <h4>{selectedCommit.title || selectedCommit.short_id}</h4>
-              <button type="button" onClick={() => setSelectedCommit(null)}>&times;</button>
-            </div>
-            <div className="gl-commit-modal-body">
-              <p className="gl-commit-modal-message">{selectedCommit.message}</p>
-              <div className="gl-commit-modal-meta">
-                <span>Author: {selectedCommit.author_name} ({selectedCommit.author_email})</span>
-                <span>Commit: {selectedCommit.short_id}</span>
-                <span>Date: {formatVietnamDateTime(selectedCommit.committed_date)}</span>
-                {selectedCommit.web_url ? (
-                  <a href={selectedCommit.web_url} target="_blank" rel="noreferrer">Open in GitLab</a>
-                ) : null}
-              </div>
+      {selectedCommit && (() => {
+        const originalCommit = commits.find(c => c.commit_hash === selectedCommit.id);
+        const avatarUrl = resolveAvatarUrl(originalCommit?.author?.avatar_url ?? null);
 
-              <div className="gl-commit-section">
-                <h5>Related Merge Requests</h5>
+        return (
+          <div className="gl-commit-modal-overlay" onClick={() => setSelectedCommit(null)}>
+            <div className="gl-commit-modal" onClick={(e) => e.stopPropagation()}>
+              <div className="gl-commit-modal-header">
+                <h3>{selectedCommit.title || selectedCommit.short_id}</h3>
+                <button className="gl-commit-modal-close" onClick={() => setSelectedCommit(null)}>
+                  <i className="bi bi-x-lg" />
+                </button>
+              </div>
+              
+              <div className="gl-commit-modal-body">
+                <div className="gl-commit-modal-meta-list">
+                  <div className="gl-commit-modal-meta-item">
+                    <span className="gl-meta-label">Author:</span>
+                    <div className="gl-commit-author-wrapper">
+                      <div className="gl-commit-avatar-small">
+                        {avatarUrl ? (
+                          <img 
+                            src={avatarUrl} 
+                            alt={selectedCommit.author_name} 
+                            style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }} 
+                            onError={(e) => {
+                              (e.target as HTMLImageElement).style.display = 'none';
+                              const fallback = (e.target as HTMLImageElement).nextElementSibling as HTMLDivElement;
+                              if (fallback) fallback.style.display = 'flex';
+                            }}
+                          />
+                        ) : null}
+                        <div 
+                          className="gl-avatar-fallback" 
+                          style={{ display: avatarUrl ? 'none' : 'flex' }}
+                        >
+                          {getAvatarInitials(selectedCommit.author_name)}
+                        </div>
+                      </div>
+                      <span className="gl-commit-author-name"><strong>{selectedCommit.author_name}</strong></span> 
+                      <span className="gl-commit-author-email">({selectedCommit.author_email})</span>
+                    </div>
+                  </div>
+                  <div className="gl-commit-modal-meta-item">
+                    <span className="gl-meta-label">Commit:</span> <strong>{selectedCommit.short_id}</strong>
+                  </div>
+                  <div className="gl-commit-modal-meta-item">
+                    <span className="gl-meta-label">Date:</span> <strong>{formatVietnamDateTime(selectedCommit.committed_date)}</strong>
+                  </div>
+                  {selectedCommit.web_url && (
+                    <div className="gl-commit-modal-meta-item">
+                      <a href={selectedCommit.web_url} target="_blank" rel="noreferrer" className="gl-commit-modal-link">
+                        <i className="bi bi-box-arrow-up-right" style={{ marginRight: '6px' }} />
+                        <strong>Open in GitLab</strong>
+                      </a>
+                    </div>
+                  )}
+                </div>
+
+              <div className="gl-commit-modal-section">
+                <h4 className="gl-commit-modal-section-title">RELATED MERGE REQUESTS</h4>
                 {selectedCommit.merge_requests.length === 0 ? (
-                  <p className="gl-commit-empty">No related merge requests found.</p>
+                  <div className="gl-commit-empty">No related merge requests found.</div>
                 ) : (
-                  selectedCommit.merge_requests.map((mr) => (
-                    <a key={mr.id} href={mr.web_url} target="_blank" rel="noreferrer" className="gl-commit-link-row">
-                      !{mr.iid} - {mr.title} ({mr.state})
-                    </a>
-                  ))
+                  <div className="gl-commit-list-group">
+                    {selectedCommit.merge_requests.map((mr) => (
+                      <a key={mr.id} href={mr.web_url} target="_blank" rel="noreferrer" className="gl-commit-list-item">
+                        <span className="gl-item-id">!{mr.iid}</span>
+                        <span className="gl-item-title">{mr.title}</span>
+                        <span className={`gl-status-badge ${mr.state}`}>{mr.state}</span>
+                      </a>
+                    ))}
+                  </div>
                 )}
               </div>
 
-              <div className="gl-commit-section">
-                <h5>Related Pipelines</h5>
+              <div className="gl-commit-modal-section">
+                <h4 className="gl-commit-modal-section-title">RELATED PIPELINES</h4>
                 {selectedCommit.pipelines.length === 0 ? (
-                  <p className="gl-commit-empty">No related pipelines found.</p>
+                  <div className="gl-commit-empty">No related pipelines found.</div>
                 ) : (
-                  selectedCommit.pipelines.map((pipeline) => (
-                    <div key={pipeline.id} className="gl-commit-pipeline-row">
-                      <span>#{pipeline.id}</span>
-                      <span>{pipeline.status}</span>
-                      <span>{pipeline.ref || '-'}</span>
-                      {pipeline.web_url ? (
-                        <a href={pipeline.web_url} target="_blank" rel="noreferrer">Open</a>
-                      ) : (
-                        <span>-</span>
-                      )}
-                    </div>
-                  ))
+                  <div className="gl-commit-list-group">
+                    {selectedCommit.pipelines.map((pipeline) => (
+                      <div key={pipeline.id} className="gl-commit-list-item">
+                        <span className="gl-item-id">#{pipeline.id}</span>
+                        <span className={`gl-status-badge ${pipeline.status}`}>{pipeline.status}</span>
+                        <span className="gl-item-ref">{pipeline.ref || '-'}</span>
+                        {pipeline.web_url ? (
+                          <a href={pipeline.web_url} target="_blank" rel="noreferrer" className="gl-commit-item-link">Open</a>
+                        ) : (
+                          <span className="gl-item-empty">-</span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
                 )}
               </div>
 
-              <div className="gl-commit-section">
-                <h5>Changed Files</h5>
+              <div className="gl-commit-modal-section">
+                <h4 className="gl-commit-modal-section-title">CHANGED FILES</h4>
                 {selectedCommit.diff.length === 0 ? (
-                  <p className="gl-commit-empty">No diff details available.</p>
+                  <div className="gl-commit-empty">No diff details available.</div>
                 ) : (
-                  selectedCommit.diff.slice(0, 30).map((entry, idx) => (
-                    <div key={`${entry.new_path}-${idx}`} className="gl-commit-diff-row">
-                      <strong>{entry.new_path}</strong>
-                      <span>{entry.new_file ? 'new' : entry.deleted_file ? 'deleted' : entry.rename_file ? 'renamed' : 'modified'}</span>
-                    </div>
-                  ))
+                  <div className="gl-commit-list-group">
+                    {selectedCommit.diff.slice(0, 30).map((entry, idx) => {
+                      const status = entry.new_file ? 'new' : entry.deleted_file ? 'deleted' : entry.rename_file ? 'renamed' : 'modified';
+                      return (
+                        <div key={`${entry.new_path}-${idx}`} className="gl-commit-list-item">
+                          <span className="gl-item-filepath">{entry.new_path}</span>
+                          <span className={`gl-file-status gl-file-${status}`}>{status}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
                 )}
               </div>
             </div>
           </div>
         </div>
-      ) : null}
+      );})()}
     </section>
   );
 }

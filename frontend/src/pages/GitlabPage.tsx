@@ -346,18 +346,15 @@ export default function GitlabPage() {
     );
   }
 
-  const showHeader = location.pathname.endsWith('/overview');
+  const showHeader = location.pathname.match(/\/projects\/\d+\/gitlab\/overview$/);
 
   return (
     <section className={`dashboard-section gitlab-page ${!showHeader ? 'full-page' : ''}`}>
       {showHeader && (
         <div className="section-header gitlab-header">
-          <div>
+          
             <h2>DevOps Dashboard + Security</h2>
-            <p>
-              Project: <strong>{project?.name ?? `#${effectiveProjectId}`}</strong>
-            </p>
-          </div>
+          
           <div className="gitlab-actions">
             <div className={`gitlab-sync-meta ${isDataStale ? 'is-stale' : ''}`}>
               {lastSyncedAt ? `Last sync ${formatVietnamDateTime(lastSyncedAt)}${isDataStale ? ' • stale' : ''}` : 'Not synced yet'}

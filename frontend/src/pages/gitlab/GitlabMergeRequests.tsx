@@ -1,5 +1,5 @@
 ﻿import { useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useNavigate } from 'react-router-dom';
 import { useGitlabContext } from './GitlabContext.ts';
 import '../../styles/gitlab/GitlabMergeRequests.css';
 import { formatVietnamDateTime } from '../../utils/datetime';
@@ -23,6 +23,7 @@ const getTimeAgo = (dateString?: string | null) => {
 export default function GitlabMergeRequests() {
   const { mergeRequests, configMissing } = useGitlabContext();
   const { projectId } = useParams();
+  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<'OPEN' | 'MERGED' | 'CLOSED' | 'ALL'>('OPEN');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -47,6 +48,16 @@ export default function GitlabMergeRequests() {
 
   return (
     <section className="gl-mr-container">
+      <div className="gl-page-path">
+        <span className="gl-breadcrumb-item" onClick={() => navigate('/')}>Project Hub</span>
+        <span className="gl-sec-breadcrumb-sep" style={{ margin: '0 6px' }}>/</span>
+        <span className="gl-breadcrumb-item" onClick={() => navigate(`/projects/${projectId}`)}>Projects</span>
+        <span className="gl-sec-breadcrumb-sep" style={{ margin: '0 6px' }}>/</span>
+        <span className="gl-breadcrumb-item" onClick={() => navigate(`/projects/${projectId}/gitlab/overview`)}>Gitlab</span>
+        <span className="gl-sec-breadcrumb-sep" style={{ margin: '0 6px' }}>/</span>
+        <span className="gl-breadcrumb-item">Merge Requests</span>
+      </div>
+
       <div className="gl-mr-top-actions">
         <button type="button" className="gl-control-btn">Bulk edit</button>
         <button type="button" className="gl-control-btn gl-control-btn-primary">New merge request</button>
