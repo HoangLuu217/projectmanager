@@ -26,7 +26,7 @@ import {
   AddProjectMemberPermissionDto,
   RemoveProjectMemberPermissionDto,
 } from "../dtos/project.dto";
-import { In } from "typeorm";
+import { In, ILike } from "typeorm";
 
 export class ProjectService {
   private projectRepo = AppDataSource.getRepository(Project);
@@ -500,6 +500,47 @@ export class ProjectService {
       where: { project_member_id: member.id },
     });
     return perms.map((p) => p.permission);
+  }
+
+  async searchProjects(userId: number, query: string, limit: number = 10) {
+    const sanitizedQuery = String(query || '').trim();
+    if (sanitizedQuery.length < 2) {
+      return [];
+    }
+
+    // Get projects user is member of
+    const userMemberships = await this.projectMemberRepo.find({
+      where: { userId },
+      relations: ['project'],
+    });
+
+    const userProjectIds = userMemberships.map((m) => m.project.id);
+
+    if (userProjectIds.length === 0) {
+      return [];
+    }
+
+    // Search within those projects
+    const projects = await this.projectRepo.find({
+      where: [
+        {
+          id: In(userProjectIds),
+          name: ILike(`%${sanitizedQuery}%`),
+        },
+        {
+          id: In(userProjectIds),
+          description: ILike(`%${sanitizedQuery}%`),
+        },
+      ],
+      take: limit,
+    });
+
+    return projects.map((project) => ({
+      id: project.id,
+      name: project.name,
+      description: project.description,
+      type: 'project' as const,
+    }));
   }
 
   private async findProjectMemberOrThrow(projectId: number, userId: number): Promise<ProjectMember> {

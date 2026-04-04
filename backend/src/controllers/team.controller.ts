@@ -233,4 +233,26 @@ export class TeamController {
       res.status(500).json({ error: error.message });
     }
   }
+
+  async searchTeams(req: any, res: any) {
+    try {
+      const userId = req.user?.sub;
+      if (!userId) {
+        res.status(401).json({ error: 'Not authenticated' });
+        return;
+      }
+
+      const query = String(req.query.query || '').trim();
+
+      if (query.length < 2) {
+        return res.json([]);
+      }
+
+      const limit = Math.min(Math.max(parseInt(req.query.limit as string) || 10, 1), 20);
+      const teams = await this.teamService.searchTeams(userId, query, limit);
+      res.json(teams);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  }
 }

@@ -12,6 +12,7 @@ import {
   emitTeamMemberUpdated,
   emitTeamUpdated,
 } from '../socket/team-realtime.socket';
+import { In, ILike } from 'typeorm';
 
 export class TeamService {
   private teamRepository = AppDataSource.getRepository(Team);
@@ -449,5 +450,40 @@ export class TeamService {
     return await this.teamMemberRepository.findOne({
       where: { id: teamMemberId, status: TeamMemberStatus.ACTIVE },
     });
+  }
+
+  async searchTeams(userId: number, query: string, limit: number = 10) {
+    const sanitizedQuery = String(query || '').trim();
+    if (sanitizedQuery.length < 2) {
+      return [];
+    }
+
+    // Get projects user is member of
+    const userMemberships = await this.projectMemberRepository.find({
+      where: { userId },
+    });
+
+    const userProjectIds = userMemberships.map((m) => m.projectId);
+
+    if (userProjectIds.length === 0) {
+      return [];
+    }
+
+    // Search teams in those projects
+    const teams = await this.teamRepository.find({
+      where: {
+        project_id: In(userProjectIds),
+        name: ILike(`%${sanitizedQuery}%`),
+      },
+      take: limit,
+    });
+
+    return teams.map((team) => ({
+      id: team.id,
+      name: team.name,
+      description: team.description,
+      project_id: team.project_id,
+      type: 'team' as const,
+    }));
   }
 }

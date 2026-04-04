@@ -7,6 +7,7 @@ import { ProjectMember } from "../models/project-member.model";
 import { ProjectMemberPermission, ProjectPermission } from "../models/project-member-permission.model";
 import { TeamMember, TeamMemberStatus } from "../models/team-member.model";
 import { Sprint } from "../models/sprint.model";
+import { In, ILike } from "typeorm";
 
 export class TaskService {
 
@@ -415,5 +416,46 @@ async getByProject(projectId: number, userId: number) {
   await this.checkProjectMember(projectId, userId);
 
   return tasks;
+}
+
+async searchTasks(userId: number, query: string, limit: number = 10) {
+  const sanitizedQuery = String(query || '').trim();
+  if (sanitizedQuery.length < 2) {
+    return [];
+  }
+
+  // Get projects user is member of
+  const userMemberships = await this.memberRepo.find({
+    where: { userId },
+  });
+
+  const userProjectIds = userMemberships.map((m) => m.projectId);
+
+  if (userProjectIds.length === 0) {
+    return [];
+  }
+
+  // Search tasks in those projects
+  const tasks = await this.repo.find({
+    where: [
+      {
+        project_id: In(userProjectIds),
+        name: ILike(`%${sanitizedQuery}%`),
+      },
+      {
+        project_id: In(userProjectIds),
+        description: ILike(`%${sanitizedQuery}%`),
+      },
+    ],
+    take: limit,
+  });
+
+  return tasks.map((task) => ({
+    id: task.id,
+    name: task.name,
+    description: task.description,
+    project_id: task.project_id,
+    type: 'task' as const,
+  }));
 }
 }

@@ -31,4 +31,6 @@ router.get('/projects/:projectId/teams/:teamId/members', (req, res) => teamContr
 
 router.delete('/projects/:projectId/teams/:teamId/members/:userId', (req, res) => teamController.removeTeamMember(req, res));
 
+router.get('/search/list', (req, res) => teamController.searchTeams(req, res));
+
 export default router;
