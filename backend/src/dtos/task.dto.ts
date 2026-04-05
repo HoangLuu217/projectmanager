@@ -33,6 +33,10 @@ assigned_to?: number | null;
 @IsOptional()
 @IsString()
 due_date?: string | null;
+
+@IsOptional()
+@IsString()
+gitlab_mr_url?: string | null;
 }
 
 export class ChangeStatusDto {
@@ -73,4 +77,8 @@ assigned_to?: number;
 @IsOptional()
 @IsString()
 due_date?: string;
+
+@IsOptional()
+@IsString()
+gitlab_mr_url?: string | null;
 }

@@ -330,11 +330,15 @@ export default function SprintPage() {
   };
 
   return (
-    <section className="dashboard-section projects-hub" style={{ backgroundColor: '#ffffff' }}>
+    <section className="dashboard-section projects-hub" style={{ backgroundColor: '#ffffff', display: 'flex', flexDirection: 'column', height: '100%', minHeight: '100vh' }}>
       {/* BREADCRUMB + FILTERS + BUTTONS */}
       <div style={{ padding: '16px 0' }}>
-        <p className="small text-muted mb-2">
-          Project Hub / Projects / <strong className="text-body">Sprints</strong>
+        <p className="small text-muted mb-2" style={{ margin: 0 }}>
+          <span onClick={() => navigate('/home')} style={{ cursor: 'pointer', color: '#0284c7', textDecoration: 'none' }}>Project Hub</span>
+          {' / '}
+          <span onClick={() => navigate(`/projects/${id}`)} style={{ cursor: 'pointer', color: '#0284c7', textDecoration: 'none' }}>Projects</span>
+          {' / '}
+          <strong className="text-body">Sprints</strong>
         </p>
       </div>
 
@@ -516,7 +520,9 @@ export default function SprintPage() {
             {/* NAME */}
             <div
               className="cursor-pointer text-blue-600"
-              onDoubleClick={() => navigate(`/projects/${id}/sprint/${s.id}/tasks`)}
+              onDoubleClick={() => {
+                setTimeout(() => navigate(`/projects/${id}/sprint/${s.id}/tasks`), 1500);
+              }}
               title="Double click to open tasks"
             >
               {editingId === s.id ? (
@@ -638,7 +644,9 @@ export default function SprintPage() {
               ) : (
                 <>
                   <button
-                    onClick={() => navigate(`/projects/${id}/sprint/${s.id}/tasks`)}
+                    onClick={() => {
+                      setTimeout(() => navigate(`/projects/${id}/sprint/${s.id}/tasks`), 1500);
+                    }}
                     className="btn btn-primary"
                     title="View and manage tasks in this sprint"
                   >

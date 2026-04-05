@@ -5,6 +5,7 @@ import {
   CreateDateColumn,
   ManyToOne,
   JoinColumn,
+  OneToMany,
 } from "typeorm";
 
 import { Task } from "./task.model";
@@ -25,6 +26,9 @@ export class TaskComment {
   @Column("text")
   content: string;
 
+  @Column({ nullable: true })
+  reply_to?: number;
+
   @CreateDateColumn({ type: 'timestamptz' })
   created_at: Date;
 
@@ -35,4 +39,11 @@ export class TaskComment {
   @ManyToOne(() => User)
   @JoinColumn({ name: "user_id" })
   user: User;
+
+  @ManyToOne(() => TaskComment, { nullable: true })
+  @JoinColumn({ name: "reply_to" })
+  parentComment?: TaskComment;
+
+  @OneToMany(() => TaskComment, comment => comment.parentComment)
+  replies?: TaskComment[];
 }
