@@ -242,8 +242,7 @@ export class InvitationService {
       userId,
       role: invitation.requested_role,
     });
-    const savedMember = await this.projectMemberRepo.save(projectMember);
-    await this.assignDefaultPermissions(savedMember);
+    await this.projectMemberRepo.save(projectMember);
 
     await this.tryAddGitlabMember(invitation.project_id, userId, invitation.requested_role);
 
@@ -257,7 +256,7 @@ export class InvitationService {
       refTable: null,
     });
 
-    return { invitation: saved, member: savedMember };
+    return { invitation: saved, member: projectMember };
   }
 
   async approveInvitation(invitationId: number, approverId: number) {
@@ -300,8 +299,7 @@ export class InvitationService {
       userId: invitation.user_id,
       role: invitation.requested_role,
     });
-    const savedMember = await this.projectMemberRepo.save(projectMember);
-    await this.assignDefaultPermissions(savedMember);
+    await this.projectMemberRepo.save(projectMember);
 
     await this.tryAddGitlabMember(invitation.project_id, invitation.user_id, invitation.requested_role);
 
@@ -315,7 +313,7 @@ export class InvitationService {
       refTable: null,
     });
 
-    return { invitation: saved, member: savedMember };
+    return { invitation: saved, member: projectMember };
   }
 
   async rejectInvitation(invitationId: number, reviewerId: number) {
@@ -815,82 +813,6 @@ export class InvitationService {
   private isValidEmail(email: string): boolean {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     return emailRegex.test(email);
-  }
-
-  private getDefaultPermissionsForRole(role: ProjectRole): ProjectPermission[] {
-    switch (role) {
-      case ProjectRole.OWNER:
-        return [
-          ProjectPermission.VIEW_PROJECT,
-          ProjectPermission.VIEW_MEMBERS,
-          ProjectPermission.MANAGE_PERMISSIONS,
-          ProjectPermission.VIEW_TASK,
-          ProjectPermission.CREATE_TASK,
-          ProjectPermission.UPDATE_TASK,
-          ProjectPermission.DELETE_TASK,
-          ProjectPermission.CREATE_SPRINT,
-          ProjectPermission.UPDATE_SPRINT,
-          ProjectPermission.DELETE_SPRINT,
-          ProjectPermission.REVIEW_MR,
-          ProjectPermission.MERGE_MR,
-          ProjectPermission.VIEW_QUALITY_SCORE,
-          ProjectPermission.VIEW_SECURITY,
-          ProjectPermission.DELETE_PROJECT,
-        ];
-      case ProjectRole.MENTOR:
-        return [
-          ProjectPermission.VIEW_PROJECT,
-          ProjectPermission.VIEW_MEMBERS,
-          ProjectPermission.CREATE_TASK,
-          ProjectPermission.UPDATE_TASK,
-          ProjectPermission.DELETE_TASK,
-          ProjectPermission.VIEW_TASK,
-          ProjectPermission.REVIEW_MR,
-          ProjectPermission.MERGE_MR,
-          ProjectPermission.VIEW_QUALITY_SCORE,
-          ProjectPermission.VIEW_SECURITY,
-        ];
-      case ProjectRole.DEVELOPER:
-        return [
-          ProjectPermission.VIEW_PROJECT,
-          ProjectPermission.VIEW_MEMBERS,
-          ProjectPermission.VIEW_TASK,
-          ProjectPermission.UPDATE_TASK,
-          ProjectPermission.VIEW_QUALITY_SCORE,
-          ProjectPermission.VIEW_SECURITY,
-        ];
-      case ProjectRole.VIEWER:
-        return [
-          ProjectPermission.VIEW_PROJECT,
-          ProjectPermission.VIEW_TASK,
-          ProjectPermission.VIEW_QUALITY_SCORE,
-        ];
-      default:
-        return [ProjectPermission.VIEW_PROJECT];
-    }
-  }
-
-  private async assignDefaultPermissions(member: ProjectMember) {
-    const desired = this.getDefaultPermissionsForRole(member.role);
-    const existing = await this.projectMemberPermissionRepo.find({
-      where: { project_member_id: member.id },
-    });
-
-    const existingSet = new Set(existing.map((p) => p.permission));
-    const missing = desired.filter((p) => !existingSet.has(p));
-
-    if (missing.length === 0) {
-      return;
-    }
-
-    const toSave = missing.map((permission) =>
-      this.projectMemberPermissionRepo.create({
-        project_member_id: member.id,
-        permission,
-      }),
-    );
-
-    await this.projectMemberPermissionRepo.save(toSave);
   }
 }
 

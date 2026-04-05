@@ -1536,37 +1536,6 @@ export async function getCommitDetails(projectId: number, sha: string) {
 
 export async function getMergeRequests(projectId: number) {
 	const config = await getConfig(projectId);
-
-	const statusMap: Record<string, MergeRequestStatus> = {
-		opened: MergeRequestStatus.OPEN,
-		merged: MergeRequestStatus.MERGED,
-		closed: MergeRequestStatus.CLOSED,
-	};
-
-	try {
-		const { data } = await axios.get(
-			`${gitlabApiBaseUrl}/projects/${config.repo_id}/merge_requests`,
-			{ headers: { 'PRIVATE-TOKEN': config.access_token } },
-		);
-
-		if (Array.isArray(data)) {
-			return data.map((item: any) => ({
-				// IMPORTANT: use GitLab IID so frontend can call changed-files?mr_iid=<iid> correctly
-				id: Number(item.iid),
-				gitlab_config_id: config.id,
-				title: item.title,
-				status: statusMap[item.state] ?? MergeRequestStatus.OPEN,
-				author_id: null,
-				task_id: null,
-				created_at: item.created_at,
-				merged_at: item.merged_at,
-				updated_at: item.updated_at,
-			}));
-		}
-	} catch {
-		// Fallback to local DB cache if live GitLab request fails.
-	}
-
 	return AppDataSource.getRepository(GitlabMergeRequest).find({
 		where: { gitlab_config_id: config.id },
 		order: { created_at: 'DESC' },
