@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
-import { useParams } from 'react-router-dom';
+import { useLocation, useParams } from 'react-router-dom';
 import { projectService, type Project, type ProjectMember } from '../services/project.service';
 import {
   invitationService,
@@ -16,6 +16,13 @@ type InviteTarget = {
   email: string;
   full_name?: string;
   avatar_url?: string | null;
+};
+
+type ProjectMembersLocationState = {
+  project?: Project;
+  members?: ProjectMember[];
+  permissions?: string[];
+  invitations?: InvitationItem[];
 };
 
 const getApiOrigin = (): string => {
@@ -75,15 +82,21 @@ const maskEmail = (email: string): string => {
 };
 
 export const ProjectMembersPage = () => {
+  const location = useLocation();
   const { projectId } = useParams();
   const parsedProjectId = Number(projectId);
+  const prefetchedState = (location.state as ProjectMembersLocationState | null) ?? null;
+  const prefetchedProject = prefetchedState?.project ?? null;
+  const prefetchedMembers = prefetchedState?.members ?? [];
+  const prefetchedPermissions = prefetchedState?.permissions ?? [];
+  const prefetchedInvitations = prefetchedState?.invitations ?? [];
 
-  const [project, setProject] = useState<Project | null>(null);
-  const [members, setMembers] = useState<ProjectMember[]>([]);
-  const [invitations, setInvitations] = useState<InvitationItem[]>([]);
-  const [permissions, setPermissions] = useState<string[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadingPermissions, setLoadingPermissions] = useState(true);
+  const [project, setProject] = useState<Project | null>(prefetchedProject);
+  const [members, setMembers] = useState<ProjectMember[]>(prefetchedMembers);
+  const [invitations, setInvitations] = useState<InvitationItem[]>(prefetchedInvitations);
+  const [permissions, setPermissions] = useState<string[]>(prefetchedPermissions);
+  const [loading, setLoading] = useState(prefetchedProject === null);
+  const [loadingPermissions, setLoadingPermissions] = useState(prefetchedPermissions.length === 0);
   const [loadingInvitations, setLoadingInvitations] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [memberMessage, setMemberMessage] = useState<string | null>(null);
@@ -258,22 +271,40 @@ export const ProjectMembersPage = () => {
         return;
       }
 
-      setLoading(true);
+      setLoading(project === null);
       setError(null);
       setMemberMessage(null);
 
-      const [projectData, memberData, permissionData, invitationData] = await Promise.all([
-        projectService.getProjectById(parsedProjectId),
+      const projectData = await projectService.getProjectById(parsedProjectId);
+      setProject(projectData);
+
+      const [membersResult, permissionsResult, invitationsResult] = await Promise.allSettled([
         projectService.getProjectMembers(parsedProjectId),
-        projectService.getMyPermissions(parsedProjectId).catch(() => []),
-        invitationService.getProjectInvitations(parsedProjectId).catch(() => []),
+        projectService.getMyPermissions(parsedProjectId),
+        invitationService.getProjectInvitations(parsedProjectId),
       ]);
 
-      setProject(projectData);
-      setMembers(memberData);
-      setPermissions(permissionData);
-      setInvitations(invitationData);
-      setRoleDraftByUserId(buildRoleDraftMap(memberData));
+      if (membersResult.status === 'fulfilled') {
+        setMembers(membersResult.value);
+        setRoleDraftByUserId(buildRoleDraftMap(membersResult.value));
+      } else {
+        console.error('Failed to load members:', membersResult.reason);
+        setMembers((prev) => prev);
+      }
+
+      if (permissionsResult.status === 'fulfilled') {
+        setPermissions(permissionsResult.value);
+      } else {
+        console.error('Failed to load permissions:', permissionsResult.reason);
+        setPermissions((prev) => prev);
+      }
+
+      if (invitationsResult.status === 'fulfilled') {
+        setInvitations(invitationsResult.value);
+      } else {
+        console.error('Failed to load invitations:', invitationsResult.reason);
+        setInvitations((prev) => prev);
+      }
     } catch (err: any) {
       const message = err?.response?.data?.error || err?.response?.data?.message || 'Unable to load project members.';
       setError(message);
@@ -619,18 +650,10 @@ export const ProjectMembersPage = () => {
     }
   };
 
-  if (loading) {
+  if (error && !project) {
     return (
       <div className="page-shell">
-        <p>Loading project members...</p>
-      </div>
-    );
-  }
-
-  if (error || !project) {
-    return (
-      <div className="page-shell">
-        <p className="error-text">{error ?? 'Project not found.'}</p>
+        <p className="error-text">{error}</p>
         <button type="button" className="btn btn-secondary" onClick={() => void loadData()}>
           Try again
         </button>
@@ -664,44 +687,48 @@ export const ProjectMembersPage = () => {
       </header>
 
       <section id="project-members" className="project-detail-panel project-detail-members">
-        <div className="project-members-header" style={{ alignItems: 'flex-end' }}>
+        <div className="project-members-header">
           <div className="project-detail-panel__header">
             <h2>People directory</h2>
-            <p>Manage direct members and invitations for this project.</p>
           </div>
 
-          <div className="project-members-search" style={{ display: 'flex', gap: 8, marginLeft: 'auto', width: 'auto', justifyContent: 'flex-end' }}>
-            <button
-              type="button"
-              className={activeTab === 'members' ? 'btn btn-primary' : 'btn btn-secondary'}
-              onClick={() => setActiveTab('members')}
-            >
-              Members
-            </button>
-            <button
-              type="button"
-              className={activeTab === 'invitations' ? 'btn btn-primary' : 'btn btn-secondary'}
-              onClick={() => {
-                setActiveTab('invitations');
-                void refreshInvitations();
-              }}
-            >
-              Invitations
-            </button>
+          <div className="project-members-controls">
+            {activeTab === 'members' ? (
+              <div className="project-members-search">
+                <input
+                  type="text"
+                  className="input-field"
+                  placeholder="Search member by name, email, or role"
+                  value={memberSearchQuery}
+                  onChange={(event) => setMemberSearchQuery(event.target.value)}
+                />
+              </div>
+            ) : null}
+
+            <div className="project-members-tabs">
+              <button
+                type="button"
+                className={activeTab === 'members' ? 'btn btn-primary' : 'btn btn-secondary'}
+                onClick={() => setActiveTab('members')}
+              >
+                Members
+              </button>
+              <button
+                type="button"
+                className={activeTab === 'invitations' ? 'btn btn-primary' : 'btn btn-secondary'}
+                onClick={() => {
+                  setActiveTab('invitations');
+                  void refreshInvitations();
+                }}
+              >
+                Invitations
+              </button>
+            </div>
           </div>
         </div>
 
         {activeTab === 'members' ? (
           <>
-            <div className="project-members-search" style={{ marginTop: 16 }}>
-              <input
-                type="text"
-                className="input-field"
-                placeholder="Search member by name, email, or role"
-                value={memberSearchQuery}
-                onChange={(event) => setMemberSearchQuery(event.target.value)}
-              />
-            </div>
             {members.length === 0 ? (
               <div className="empty-card">
                 <p>No members found.</p>

@@ -58,4 +58,9 @@ router.delete("/:id", authenticateAccessToken, requireProjectPermission(ProjectP
   controller.delete(req as AuthenticatedRequest, res as Response)
 );
 
+// SEARCH tasks
+router.get("/search/list", authenticateAccessToken, (req, res) =>
+  controller.searchTasks(req as AuthenticatedRequest, res as Response)
+);
+
 export default router;

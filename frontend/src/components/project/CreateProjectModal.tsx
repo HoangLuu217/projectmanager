@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   projectService,
   type GitlabVisibility,
@@ -118,7 +119,7 @@ export const CreateProjectModal = ({
     return null;
   }
 
-  return (
+  return createPortal(
     <div className="modal-overlay" onClick={handleClose}>
       <div className="notification-modal create-project-modal" onClick={(event) => event.stopPropagation()}>
         <div className="notification-modal__header">
@@ -250,6 +251,7 @@ export const CreateProjectModal = ({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };
