@@ -2370,3 +2370,76 @@ export async function syncVulnerabilitiesFromReport(projectId: number, reportCon
 		throw new Error(`Lỗi parse SAST report: ${error.message}`);
 	}
 }
+
+export async function getMergeRequestSummary(projectId: number, mrIid: string) {
+  const config = await getConfig(projectId);
+  const headers = { 'PRIVATE-TOKEN': config.access_token };
+  const encodedMrIid = encodeURIComponent(mrIid);
+  const gbUrl = process.env.GITLAB_API_BASE_URL || 'https://gitlab.com/api/v4';
+  
+  const [mrResponse, commitsResponse, changesResponse, pipelinesResponse] = await Promise.all([
+    axios.get(`${gbUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}`, { headers }),
+    axios.get(`${gbUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}/commits`, { headers, params: { per_page: 100 } }),
+    axios.get(`${gbUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}/changes`, { headers }),
+    axios.get(`${gbUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}/pipelines`, { headers, params: { per_page: 100 } })
+  ]);
+  
+  const commitsCountHeader = Number(commitsResponse.headers?.['x-total']);
+  const pipelinesCountHeader = Number(pipelinesResponse.headers?.['x-total']);
+  const changes = Array.isArray(changesResponse.data?.changes) ? changesResponse.data.changes : [];
+  
+  return {
+    id: mrResponse.data?.id,
+    iid: mrResponse.data?.iid,
+    title: mrResponse.data?.title,
+    description: mrResponse.data?.description ?? '',
+    state: String(mrResponse.data?.state ?? '').toUpperCase(),
+    source_branch: mrResponse.data?.source_branch ?? null,
+    target_branch: mrResponse.data?.target_branch ?? null,
+    sha: mrResponse.data?.sha ?? null,
+    web_url: mrResponse.data?.web_url ?? null,
+    updated_at: mrResponse.data?.updated_at ?? null,
+    commits_count: Number.isFinite(commitsCountHeader) ? commitsCountHeader : (Array.isArray(commitsResponse.data) ? commitsResponse.data.length : 0),
+    pipelines_count: Number.isFinite(pipelinesCountHeader) ? pipelinesCountHeader : (Array.isArray(pipelinesResponse.data) ? pipelinesResponse.data.length : 0),
+    changes_count: changes.length,
+  };
+}
+
+export async function updateMergeRequest(projectId: number, mrIid: string, payload: any, userId: number) {
+  const config = await getConfig(projectId);
+  const userProviderRepo = AppDataSource.getRepository(UserProvider);
+  const provider = await userProviderRepo.findOne({ where: { user_id: userId, provider: AuthProvider.GITLAB } });
+  
+  const headers: Record<string, string> = {};
+  if (provider?.access_token) { 
+    headers['Authorization'] = 'Bearer ' + provider.access_token; 
+  } else { 
+    headers['PRIVATE-TOKEN'] = config.access_token; 
+  }
+  
+  const encodedMrIid = encodeURIComponent(mrIid);
+  const gbUrl = process.env.GITLAB_API_BASE_URL || 'https://gitlab.com/api/v4';
+  const apiUrl = `${gbUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}`;
+  
+  try {
+    const { data } = await axios.put(apiUrl, payload, { headers });
+    return data;
+  } catch (error: any) {
+    if (headers['Authorization'] && error.response?.status === 401) {
+      delete headers['Authorization']; 
+      headers['PRIVATE-TOKEN'] = config.access_token;
+      const { data } = await axios.put(apiUrl, payload, { headers });
+      return data;
+    }
+    throw error;
+  }
+}
+
+export async function closeMergeRequest(projectId: number, mrIid: string, userId: number) {
+  return await updateMergeRequest(projectId, mrIid, { state_event: 'close' }, userId);
+}
+
+export async function reopenMergeRequest(projectId: number, mrIid: string, userId: number) {
+  return await updateMergeRequest(projectId, mrIid, { state_event: 'reopen' }, userId);
+}
+
