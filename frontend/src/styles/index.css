@@ -4894,159 +4894,255 @@ textarea {
 
 /* ============ GitLab Issues Page Styles ============ */
 
+/* GitLab Issues - Simple White Design */
 .gitlab-issues-container {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 20px;
-  padding: 20px;
-  max-width: 1400px;
-  margin: 0 auto;
+  gap: 0;
+  padding: 0;
+  max-width: 100%;
+  margin: 0;
+  width: 100%;
+  background: #ffffff;
+}
+
+/* Breadcrumb Navigation */
+.gitlab-issues-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 16px 24px 12px 24px;
+  font-size: 13px;
+  color: #6b7280;
+  flex-wrap: wrap;
+  margin-bottom: 0;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+@media (max-width: 768px) {
+  .gitlab-issues-breadcrumb {
+    padding: 12px 16px 10px 16px;
+    font-size: 12px;
+    gap: 3px;
+  }
+}
+
+.breadcrumb-link {
+  background: none;
+  border: none;
+  color: #6b7280;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 0;
+  border-radius: 0;
+  transition: color 0.2s ease;
+  text-decoration: none;
+}
+
+.breadcrumb-link:hover {
+  background: none;
+  color: #1f2937;
+  text-decoration: none;
+}
+
+.breadcrumb-separator {
+  color: #d1d5db;
+  font-weight: 400;
+  margin: 0 2px;
+}
+
+.breadcrumb-current {
+  color: #1f2937;
+  font-weight: 600;
 }
 
 .gitlab-issues-header {
-  padding: 24px;
-  border-radius: 16px;
-  background: linear-gradient(135deg, rgba(15, 118, 110, 0.15) 0%, rgba(249, 115, 22, 0.1) 100%);
-  box-shadow: var(--shadow);
+  padding: 20px 24px;
+  border-radius: 0;
+  background: #ffffff;
+  box-shadow: none;
+  border-bottom: 1px solid #e5e7eb;
 }
 
 .gitlab-issues-header h1 {
   font-family: 'Space Grotesk', sans-serif;
-  font-size: 32px;
+  font-size: 28px;
   margin: 0;
-  color: var(--ink);
+  color: #111827;
+  font-weight: 600;
+}
+
+@media (max-width: 768px) {
+  .gitlab-issues-header {
+    padding: 16px;
+    border-radius: 0;
+  }
+  
+  .gitlab-issues-header h1 {
+    font-size: 22px;
+  }
 }
 
 .gitlab-issues-project-name {
-  color: var(--muted);
-  font-size: 14px;
-  margin-top: 8px;
+  color: #6b7280;
+  font-size: 13px;
+  margin-top: 6px;
 }
 
 .gitlab-issues-alert {
-  padding: 16px;
-  border-radius: 12px;
-  font-size: 14px;
+  padding: 12px 16px;
+  border-radius: 6px;
+  font-size: 13px;
   animation: slideIn 0.3s ease-out;
   position: fixed;
   bottom: 20px;
   right: 20px;
   z-index: 9999;
   max-width: 400px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-}
-
-@keyframes slideIn {
-  from {
-    opacity: 0;
-    transform: translateY(-10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  border: 1px solid #e5e7eb;
 }
 
 .gitlab-issues-alert-error {
-  background: rgba(239, 68, 68, 0.15);
-  color: #b91c1c;
-  border-left: 4px solid #ef4444;
+  background: #fef2f2;
+  color: #991b1b;
+  border-left: 3px solid #dc2626;
+  border: 1px solid #fecaca;
 }
 
 .gitlab-issues-alert-success {
-  background: rgba(34, 197, 94, 0.15);
-  color: #16a34a;
-  border-left: 4px solid #22c55e;
+  background: #f0fdf4;
+  color: #166534;
+  border-left: 3px solid #22c55e;
+  border: 1px solid #bbf7d0;
 }
 
 .gitlab-issues-toolbar {
   display: flex;
   gap: 12px;
   align-items: center;
-  padding: 0 4px;
+  padding: 16px 24px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid #e5e7eb;
+  background: #ffffff;
+}
+
+@media (max-width: 768px) {
+  .gitlab-issues-toolbar {
+    flex-direction: row;
+    gap: 8px;
+    padding: 12px 16px;
+    flex-wrap: wrap;
+  }
+  
+  .gitlab-issues-toolbar button {
+    flex: 1;
+    min-width: 100px;
+  }
 }
 
 .gitlab-issues-btn {
-  padding: 10px 16px;
-  border-radius: 8px;
-  border: none;
-  font-size: 14px;
+  padding: 8px 14px;
+  border-radius: 4px;
+  border: 1px solid #d1d5db;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all 0.15s ease;
   text-transform: capitalize;
+  white-space: nowrap;
+  background: #f3f4f6;
+  color: #1f2937;
+}
+
+@media (max-width: 768px) {
+  .gitlab-issues-btn {
+    padding: 8px 12px;
+    font-size: 12px;
+  }
 }
 
 .gitlab-issues-btn:disabled {
-  opacity: 0.6;
+  opacity: 0.5;
   cursor: not-allowed;
 }
 
 .gitlab-issues-btn-primary {
-  background: var(--accent);
+  background: #198754;
   color: white;
+  border-color: #198754;
 }
 
 .gitlab-issues-btn-primary:hover:not(:disabled) {
-  background: var(--accent-strong);
-  box-shadow: 0 8px 16px rgba(15, 118, 110, 0.3);
+  background: #157347;
+  border-color: #157347;
 }
 
 .gitlab-issues-btn-success {
-  background: #10b981;
+  background: #198754;
   color: white;
+  border-color: #198754;
 }
 
 .gitlab-issues-btn-success:hover:not(:disabled) {
-  background: #059669;
-  box-shadow: 0 8px 16px rgba(16, 185, 129, 0.3);
+  background: #157347;
+  border-color: #157347;
 }
 
 .gitlab-issues-btn-info {
-  background: #3b82f6;
+  background: #0d6efd;
   color: white;
+  border-color: #0d6efd;
 }
 
 .gitlab-issues-btn-info:hover:not(:disabled) {
-  background: #2563eb;
-  box-shadow: 0 8px 16px rgba(59, 130, 246, 0.3);
+  background: #0b5ed7;
+  border-color: #0b5ed7;
 }
 
 .gitlab-issues-btn-warning {
-  background: #f59e0b;
-  color: white;
+  background: #ffc107;
+  color: #000;
+  border-color: #ffc107;
 }
 
 .gitlab-issues-btn-warning:hover:not(:disabled) {
-  background: #d97706;
+  background: #e0a800;
+  border-color: #e0a800;
 }
 
 .gitlab-issues-btn-danger {
-  background: #ef4444;
+  background: #dc3545;
   color: white;
+  border-color: #dc3545;
 }
 
 .gitlab-issues-btn-danger:hover:not(:disabled) {
-  background: #dc2626;
+  background: #c82333;
+  border-color: #c82333;
 }
 
 .gitlab-issues-btn-delete {
-  background: #f97316;
+  background: #dc3545;
   color: white;
-  margin-left: 8px;
+  margin-left: 0;
+  border-color: #dc3545;
 }
 
 .gitlab-issues-btn-delete:hover:not(:disabled) {
-  background: #ea580c;
+  background: #c82333;
+  border-color: #c82333;
 }
 
 .gitlab-issues-create-form {
-  background: var(--panel);
-  padding: 20px;
-  border-radius: 12px;
-  box-shadow: var(--shadow);
-  margin-bottom: 20px;
-  border: 1px solid var(--line);
+  background: #ffffff;
+  padding: 20px 24px;
+  border-radius: 0;
+  box-shadow: none;
+  margin-bottom: 0;
+  border: none;
+  border-bottom: 1px solid #e5e7eb;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 16px;
@@ -5062,6 +5158,14 @@ textarea {
   grid-column: 1 / -1;
 }
 
+@media (max-width: 768px) {
+  .gitlab-issues-create-form {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    padding: 16px;
+  }
+}
+
 .gitlab-issues-form-group {
   margin-bottom: 0;
 }
@@ -5069,30 +5173,31 @@ textarea {
 .gitlab-issues-form-group label {
   display: block;
   font-weight: 600;
-  margin-bottom: 8px;
-  color: var(--ink);
-  font-size: 14px;
+  margin-bottom: 6px;
+  color: #1f2937;
+  font-size: 13px;
 }
 
 .gitlab-issues-form-group input,
 .gitlab-issues-form-group textarea,
 .gitlab-issues-form-group select {
   width: 100%;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  padding: 8px 10px;
+  border: 1px solid #d1d5db;
+  border-radius: 4px;
   font-family: 'IBM Plex Sans', sans-serif;
-  font-size: 14px;
+  font-size: 13px;
   transition: border-color 0.2s;
-  background: white;
+  background: #ffffff;
+  color: #1f2937;
 }
 
 .gitlab-issues-form-group input:focus,
 .gitlab-issues-form-group textarea:focus,
 .gitlab-issues-form-group select:focus {
   outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.1);
+  border-color: #198754;
+  box-shadow: none;
 }
 
 .gitlab-issues-form-group textarea {
@@ -5103,10 +5208,11 @@ textarea {
   display: flex;
   gap: 16px;
   align-items: center;
-  padding: 16px;
-  background: var(--surface);
-  border-radius: 12px;
-  border: 1px solid var(--line);
+  padding: 16px 24px;
+  background: #ffffff;
+  border-radius: 0;
+  border-bottom: 1px solid #e5e7eb;
+  flex-wrap: wrap;
 }
 
 .gitlab-issues-filter-group {
@@ -5117,58 +5223,605 @@ textarea {
 
 .gitlab-issues-filter-group label {
   font-weight: 600;
-  color: var(--ink);
-  font-size: 14px;
+  color: #1f2937;
+  font-size: 13px;
   margin: 0;
 }
 
 .gitlab-issues-filter-group select {
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: white;
-  font-size: 13px;
+  padding: 6px 10px;
+  border: 1px solid #d1d5db;
+  border-radius: 4px;
+  background: #ffffff;
+  font-size: 12px;
   cursor: pointer;
   transition: border-color 0.2s;
+  color: #1f2937;
 }
 
 .gitlab-issues-filter-group select:focus {
   outline: none;
-  border-color: var(--accent);
+  border-color: #198754;
 }
 
 .gitlab-issues-count {
   margin-left: auto;
-  font-size: 13px;
-  color: var(--muted);
+  font-size: 12px;
+  color: #6b7280;
   font-weight: 600;
+}
+
+@media (max-width: 768px) {
+  .gitlab-issues-filters {
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 16px;
+  }
+  
+  .gitlab-issues-filter-group {
+    width: 100%;
+  }
+  
+  .gitlab-issues-filter-group select {
+    width: 100%;
+  }
+  
+  .gitlab-issues-count {
+    margin-left: 0;
+    width: 100%;
+    text-align: center;
+  }
 }
 
 .gitlab-issues-loading,
 .gitlab-issues-error {
-  padding: 40px 20px;
+  padding: 40px 24px;
   text-align: center;
-  font-size: 16px;
-  color: var(--muted);
+  font-size: 14px;
+  color: #6b7280;
 }
 
 .gitlab-issues-error {
-  color: #b91c1c;
-  background: rgba(239, 68, 68, 0.1);
-  border-radius: 12px;
+  color: #991b1b;
+  background: #fef2f2;
+  border-radius: 0;
 }
 
 .gitlab-issues-content {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 20px;
+  gap: 0;
   min-height: 500px;
+  border-bottom: 1px solid #e5e7eb;
 }
 
-@media (max-width: 1024px) {
+@media (max-width: 1200px) {
   .gitlab-issues-content {
     grid-template-columns: 1fr;
+    gap: 0;
   }
+}
+
+@media (max-width: 768px) {
+  .gitlab-issues-content {
+    grid-template-columns: 1fr;
+    gap: 0;
+    min-height: auto;
+  }
+}
+
+.gitlab-issues-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  max-height: 700px;
+  overflow-y: auto;
+  padding: 0;
+  border-right: 1px solid #e5e7eb;
+  background: #ffffff;
+}
+
+@media (max-width: 768px) {
+  .gitlab-issues-list {
+    max-height: none;
+    border-right: none;
+    border-bottom: 1px solid #e5e7eb;
+  }
+}
+
+.gitlab-issues-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.gitlab-issues-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.gitlab-issues-list::-webkit-scrollbar-thumb {
+  background: #d1d5db;
+  border-radius: 3px;
+}
+
+.gitlab-issues-list::-webkit-scrollbar-thumb:hover {
+  background: #9ca3af;
+}
+
+.gitlab-issues-item {
+  padding: 12px 16px;
+  border: none;
+  border-bottom: 1px solid #e5e7eb;
+  border-radius: 0;
+  background: #ffffff;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.gitlab-issues-item:hover {
+  background: #f9fafb;
+  border-color: #d1d5db;
+}
+
+.gitlab-issues-item.active {
+  border-left: 3px solid #198754;
+  background: #f0fdf4;
+  padding-left: 13px;
+}
+
+.gitlab-issues-item-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.gitlab-issues-item-header h3 {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 0;
+  color: #1f2937;
+  word-break: break-word;
+  flex: 1;
+}
+
+@media (max-width: 768px) {
+  .gitlab-issues-item-header {
+    flex-direction: column;
+    gap: 6px;
+  }
+  
+  .gitlab-issues-item-header h3 {
+    font-size: 12px;
+  }
+}
+
+.gitlab-issues-item-meta {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+  font-size: 11px;
+}
+
+.gitlab-issues-badge {
+  display: inline-flex;
+  padding: 2px 8px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+.gitlab-issues-badge-opened {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.gitlab-issues-badge-closed {
+  background: #f3f4f6;
+  color: #374151;
+}
+
+.gitlab-issues-badge-reopened {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.gitlab-issues-priority {
+  display: inline-flex;
+  padding: 2px 8px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.gitlab-issues-priority-critical {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.gitlab-issues-priority-high {
+  background: #fed7aa;
+  color: #9a3412;
+}
+
+.gitlab-issues-priority-medium {
+  background: #bfdbfe;
+  color: #1e40af;
+}
+
+.gitlab-issues-priority-low {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.gitlab-issues-date {
+  font-size: 11px;
+  color: #6b7280;
+}
+
+.gitlab-issues-assignee {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: #f3f4f6;
+  color: #374151;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.gitlab-issues-item-task {
+  margin-bottom: 6px;
+}
+
+.gitlab-issues-task-name {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 3px;
+  background: #dbeafe;
+  color: #0284c7;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.gitlab-issues-item-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.gitlab-issues-label {
+  display: inline-flex;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: #f3f4f6;
+  color: #374151;
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.gitlab-issues-edit-form {
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 4px;
+  padding: 16px;
+  margin-top: 12px;
+  margin-bottom: 12px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.gitlab-issues-edit-form > .gitlab-issues-form-group:first-child,
+.gitlab-issues-edit-form > .gitlab-issues-form-group:nth-child(2),
+.gitlab-issues-edit-form > .gitlab-issues-form-group:nth-child(3) {
+  grid-column: 1 / -1;
+}
+
+.gitlab-issues-edit-form > button {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 768px) {
+  .gitlab-issues-edit-form {
+    grid-template-columns: 1fr;
+    gap: 10px;
+    padding: 12px;
+  }
+}
+
+.gitlab-issues-empty {
+  padding: 40px 20px;
+  text-align: center;
+  color: #6b7280;
+  font-size: 13px;
+}
+
+.gitlab-issues-empty-guide {
+  padding: 40px 20px;
+  text-align: center;
+  background: #f9fafb;
+  border-radius: 4px;
+  border: 1px dashed #d1d5db;
+}
+
+.gitlab-issues-empty-guide h3 {
+  font-size: 15px;
+  font-weight: 600;
+  color: #1f2937;
+  margin: 12px 0 12px 0;
+}
+
+.gitlab-issues-empty-guide p {
+  font-size: 12px;
+  color: #6b7280;
+  line-height: 1.5;
+  margin: 6px 0;
+}
+
+.gitlab-issues-detail {
+  background: #ffffff;
+  padding: 20px 24px;
+  border-radius: 0;
+  border: none;
+  box-shadow: none;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-height: 700px;
+  overflow-y: auto;
+}
+
+@media (max-width: 768px) {
+  .gitlab-issues-detail {
+    padding: 16px;
+    max-height: none;
+    gap: 12px;
+  }
+}
+
+.gitlab-issues-detail h2 {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 18px;
+  margin: 0;
+  color: #1f2937;
+  word-break: break-word;
+  font-weight: 600;
+}
+
+.gitlab-issues-detail-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: #6b7280;
+  font-size: 13px;
+  text-align: center;
+}
+
+.gitlab-issues-detail-info {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 0;
+  background: transparent;
+  border-radius: 0;
+  border: none;
+  border-top: 1px solid #e5e7eb;
+  padding-top: 12px;
+}
+
+.gitlab-issues-detail-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 768px) {
+  .gitlab-issues-detail-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+}
+
+.gitlab-issues-detail-label {
+  font-weight: 600;
+  color: #1f2937;
+  min-width: 80px;
+  font-size: 13px;
+}
+
+@media (max-width: 768px) {
+  .gitlab-issues-detail-label {
+    min-width: auto;
+  }
+}
+
+.gitlab-issues-detail-description {
+  padding: 12px 0;
+  background: transparent;
+  border-radius: 0;
+  border: none;
+  border-top: 1px solid #e5e7eb;
+  padding-top: 12px;
+}
+
+.gitlab-issues-detail-description h3 {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 0 0 8px 0;
+  color: #1f2937;
+}
+
+.gitlab-issues-detail-description p {
+  margin: 0;
+  color: #6b7280;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+}
+
+.gitlab-issues-detail-actions {
+  display: flex;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid #e5e7eb;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 768px) {
+  .gitlab-issues-detail-actions {
+    flex-direction: row;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  
+  .gitlab-issues-detail-actions button {
+    flex: 1;
+    min-width: 80px;
+  }
+}
+
+.gitlab-issues-detail-link {
+  text-align: center;
+  padding-top: 12px;
+  border-top: 1px solid #e5e7eb;
+}
+
+.gitlab-issues-detail-link a {
+  color: #0d6efd;
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 12px;
+  transition: color 0.2s;
+}
+
+.gitlab-issues-detail-link a:hover {
+  color: #0b5ed7;
+  text-decoration: underline;
+}
+
+.gitlab-issues-task-link {
+  display: inline-block;
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+  font-weight: 600;
+  color: #0d6efd;
+  cursor: pointer;
+  transition: all 0.2s;
+  font-size: 13px;
+}
+
+.gitlab-issues-task-link:hover {
+  background: transparent;
+  color: #0b5ed7;
+  text-decoration: underline;
+}
+
+/* Modal */
+.gitlab-issues-modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+  animation: fadeIn 0.15s ease-in-out;
+  padding: 16px;
+}
+
+.gitlab-issues-modal-dialog {
+  background: #ffffff;
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  max-width: 400px;
+  width: 100%;
+  animation: slideUp 0.15s ease-in-out;
+  border: 1px solid #e5e7eb;
+}
+
+.gitlab-issues-modal-header {
+  padding: 16px;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.gitlab-issues-modal-header h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: #1f2937;
+}
+
+.gitlab-issues-modal-body {
+  padding: 16px;
+}
+
+.gitlab-issues-modal-body p {
+  margin: 0;
+  color: #374151;
+  line-height: 1.5;
+  font-size: 13px;
+}
+
+.gitlab-issues-modal-footer {
+  padding: 12px 16px;
+  border-top: 1px solid #e5e7eb;
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+.gitlab-issues-modal-btn {
+  padding: 7px 14px;
+  border: 1px solid #d1d5db;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  background: #f3f4f6;
+  color: #1f2937;
+}
+
+.gitlab-issues-modal-btn-cancel {
+  background: #f3f4f6;
+  color: #1f2937;
+  border-color: #d1d5db;
+}
+
+.gitlab-issues-modal-btn-cancel:hover {
+  background: #e5e7eb;
+  border-color: #9ca3af;
+}
+
+.gitlab-issues-modal-btn-confirm {
+  background: #dc3545;
+  color: white;
+  border-color: #dc3545;
+}
+
+.gitlab-issues-modal-btn-confirm:hover {
+  background: #c82333;
+  border-color: #c82333;
+}
+
+.gitlab-issues-modal-btn-confirm:active {
+  transform: scale(0.98);
 }
 
 /* ============ RESPONSIVE TABLE STYLES ============ */
@@ -5584,6 +6237,13 @@ textarea {
   padding-right: 8px;
 }
 
+@media (max-width: 768px) {
+  .gitlab-issues-list {
+    max-height: none;
+    padding-right: 0;
+  }
+}
+
 .gitlab-issues-list::-webkit-scrollbar {
   width: 6px;
 }
@@ -5637,12 +6297,30 @@ textarea {
   flex: 1;
 }
 
+@media (max-width: 768px) {
+  .gitlab-issues-item-header {
+    flex-direction: column;
+    gap: 8px;
+  }
+  
+  .gitlab-issues-item-header h3 {
+    font-size: 13px;
+  }
+}
+
 .gitlab-issues-item-meta {
   display: flex;
   gap: 10px;
   align-items: center;
   margin-bottom: 10px;
   flex-wrap: wrap;
+  font-size: 12px;
+}
+
+@media (max-width: 768px) {
+  .gitlab-issues-item-meta {
+    gap: 8px;
+  }
 }
 
 .gitlab-issues-badge {
@@ -5768,6 +6446,14 @@ textarea {
   grid-column: 1 / -1;
 }
 
+@media (max-width: 768px) {
+  .gitlab-issues-edit-form {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    padding: 16px;
+  }
+}
+
 .gitlab-issues-empty {
   padding: 40px 20px;
   text-align: center;
@@ -5810,6 +6496,14 @@ textarea {
   overflow-y: auto;
 }
 
+@media (max-width: 768px) {
+  .gitlab-issues-detail {
+    padding: 16px;
+    max-height: none;
+    gap: 16px;
+  }
+}
+
 .gitlab-issues-detail h2 {
   font-family: 'Space Grotesk', sans-serif;
   font-size: 22px;
@@ -5843,12 +6537,27 @@ textarea {
   align-items: center;
   gap: 12px;
   font-size: 14px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 768px) {
+  .gitlab-issues-detail-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
 }
 
 .gitlab-issues-detail-label {
   font-weight: 600;
   color: var(--ink);
   min-width: 100px;
+}
+
+@media (max-width: 768px) {
+  .gitlab-issues-detail-label {
+    min-width: auto;
+  }
 }
 
 .gitlab-issues-detail-description {
@@ -5879,6 +6588,18 @@ textarea {
   gap: 12px;
   padding-top: 12px;
   border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+
+@media (max-width: 768px) {
+  .gitlab-issues-detail-actions {
+    flex-direction: column;
+    gap: 10px;
+  }
+  
+  .gitlab-issues-detail-actions button {
+    width: 100%;
+  }
 }
 
 .gitlab-issues-detail-link {
@@ -5928,6 +6649,7 @@ textarea {
   justify-content: center;
   z-index: 9999;
   animation: fadeIn 0.2s ease-in-out;
+  padding: 16px;
 }
 
 @keyframes fadeIn {
@@ -5944,7 +6666,7 @@ textarea {
   border-radius: 12px;
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.15);
   max-width: 400px;
-  width: 90%;
+  width: 100%;
   animation: slideUp 0.2s ease-in-out;
 }
 
@@ -5987,6 +6709,18 @@ textarea {
   display: flex;
   gap: 12px;
   justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 480px) {
+  .gitlab-issues-modal-footer {
+    flex-direction: column-reverse;
+    gap: 10px;
+  }
+  
+  .gitlab-issues-modal-footer button {
+    width: 100%;
+  }
 }
 
 .gitlab-issues-modal-btn {
