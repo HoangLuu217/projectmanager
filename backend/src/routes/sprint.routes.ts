@@ -15,6 +15,10 @@ router.get("/project/:projectId", authenticateAccessToken, (req, res) =>
   controller.getByProject(req as AuthenticatedRequest, res as Response)
 );
 
+router.get("/team/:teamId", authenticateAccessToken, (req, res) =>
+  controller.getByTeam(req as AuthenticatedRequest, res as Response)
+);
+
 router.put("/:id", authenticateAccessToken, (req, res) =>
   controller.update(req as AuthenticatedRequest, res as Response)
 );
