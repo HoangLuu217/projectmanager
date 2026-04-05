@@ -75,20 +75,6 @@ function runWebhookSyncInBackground(projectId: number, eventType: string): void 
     const result: Record<string, unknown> = { event: eventType };
 
     try {
-      // Emit ngay khi webhook vừa vào để FE phản hồi tức thì.
-      // FE sẽ nhận thêm một emit sau khi sync xong để refresh dữ liệu mới nhất.
-      emitProjectActivityChanged({
-        type: 'changed',
-        team_id: 0,
-        project_id: projectId,
-        source: 'gitlab-activity',
-        occurred_at: new Date().toISOString(),
-        data: {
-          event: eventType,
-          phase: 'received',
-        },
-      });
-
       if (eventType === 'Push Hook' || eventType === 'Tag Push Hook') {
         const saved = await gitlabService.syncCommits(projectId);
         result.commits_synced = saved;
@@ -119,7 +105,6 @@ function runWebhookSyncInBackground(projectId: number, eventType: string): void 
         occurred_at: new Date().toISOString(),
         data: {
           event: eventType,
-          phase: 'synced',
           project_events_synced: result.project_events_synced ?? 0,
         },
       });
@@ -459,16 +444,6 @@ export class GitlabController {
       return res.status(200).json(data);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Lỗi lấy changed files';
-      const normalized = String(message).toLowerCase();
-
-      if (normalized.includes('api error (404)')) {
-        return res.status(404).json({ message: 'Merge request/commit not found on GitLab.' });
-      }
-
-      if (normalized.includes('api error (401)') || normalized.includes('api error (403)')) {
-        return res.status(403).json({ message: 'GitLab token does not have permission to read changes.' });
-      }
-
       return res.status(500).json({ message });
     }
   }
