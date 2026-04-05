@@ -31,11 +31,10 @@
 	align-items: center;
 }
 
-.gitlab-overview-topbar-right {
+.gitlab-overview-riskline-right {
+	margin-left: auto;
 	display: flex;
-	align-items: center;
-	gap: 10px;
-	flex-wrap: wrap;
+	gap: 8px;
 }
 
 .gitlab-overview-sync {

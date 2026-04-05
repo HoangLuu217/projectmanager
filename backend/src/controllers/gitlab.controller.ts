@@ -1384,6 +1384,36 @@ private async createMockIssues(projectId: number): Promise<number> {
     }
   }
 
+  async getMergeRequestCommits(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const mrIid = String(req.params.mrIid);
+      if (!Number.isFinite(projectId) || !mrIid) {
+        return res.status(400).json({ message: 'Invalid projectId or mrIid' });
+      }
+      const commits = await gitlabService.getMergeRequestCommits(projectId, mrIid);
+      return res.status(200).json(commits);
+    } catch (error) {
+      console.error('Error fetching MR commits:', error);
+      return res.status(500).json({ message: 'Internal server error' });
+    }
+  }
+
+  async getMergeRequestPipelines(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const mrIid = String(req.params.mrIid);
+      if (!Number.isFinite(projectId) || !mrIid) {
+        return res.status(400).json({ message: 'Invalid projectId or mrIid' });
+      }
+      const pipelines = await gitlabService.getMergeRequestPipelines(projectId, mrIid);
+      return res.status(200).json(pipelines);
+    } catch (error) {
+      console.error('Error fetching MR pipelines:', error);
+      return res.status(500).json({ message: 'Internal server error' });
+    }
+  }
+
   async updateMergeRequest(req: Request, res: Response): Promise<Response> {
     try {
       const projectId = Number(req.params.projectId);
@@ -1441,5 +1471,22 @@ private async createMockIssues(projectId: number): Promise<number> {
       return res.status(500).json({ message });
     }
   }
-}
+  // PUT /api/gitlab/:projectId/merge-requests/:mrIid/merge
+  async mergeMergeRequest(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const mrIid = req.params.mrIid as string;
+      const userId = (req as any).user.id;
+      if (!Number.isFinite(projectId) || !mrIid) {
+        return res.status(400).json({ message: 'projectId or mrIid invalid' });
+      }
 
+      const payload = req.body;
+      const result = await gitlabService.mergeMergeRequest(projectId, mrIid, payload, userId);
+      return res.status(200).json(result);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Error merging MR';
+      return res.status(500).json({ message });
+    }
+  }
+}

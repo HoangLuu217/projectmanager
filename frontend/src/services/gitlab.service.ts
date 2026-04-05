@@ -148,6 +148,32 @@ export type GitlabMergeRequestComment = {
   };
 };
 
+export type GitlabMergeRequestSummary = {
+  id: number;
+  iid: number;
+  title: string;
+  description: string;
+  state: 'OPENED' | 'MERGED' | 'CLOSED' | string;
+  source_branch: string | null;
+  target_branch: string | null;
+  sha: string | null;
+  web_url: string | null;
+  updated_at: string | null;
+  commits_count: number;
+  pipelines_count: number;
+  changes_count: number;
+  force_remove_source_branch?: boolean;
+  squash?: boolean;
+  has_conflicts?: boolean;
+};
+
+export type UpdateMergeRequestPayload = {
+  title?: string;
+  description?: string;
+  remove_source_branch?: boolean;
+  squash?: boolean;
+};
+
 export type VulnerabilityStatus = 'OPEN' | 'ACKNOWLEDGED' | 'IN_PROGRESS' | 'FIXED' | 'VERIFIED';
 export type VulnerabilitySeverity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
 
@@ -337,6 +363,41 @@ class GitlabService {
     return response.data;
   }
 
+  async getMergeRequestCommits(projectId: number, mrIid: string): Promise<GitlabCommit[]> {
+    const response = await api.get<GitlabCommit[]>(`/gitlab/${projectId}/merge-requests/${mrIid}/commits`);
+    return response.data;
+  }
+
+  async getMergeRequestPipelines(projectId: number, mrIid: string): Promise<GitlabPipeline[]> {
+    const response = await api.get<GitlabPipeline[]>(`/gitlab/${projectId}/merge-requests/${mrIid}/pipelines`);
+    return response.data;
+  }
+
+  async getMergeRequestSummary(projectId: number, mrIid: string): Promise<GitlabMergeRequestSummary> {
+    const response = await api.get<GitlabMergeRequestSummary>(`/gitlab/${projectId}/merge-requests/${mrIid}/summary`);
+    return response.data;
+  }
+
+  async updateMergeRequest(projectId: number, mrIid: string, payload: UpdateMergeRequestPayload): Promise<GitlabMergeRequestSummary> {
+    const response = await api.put<GitlabMergeRequestSummary>(`/gitlab/${projectId}/merge-requests/${mrIid}`, payload);
+    return response.data;
+  }
+
+  async acceptMergeRequest(projectId: number, mrIid: string, payload?: any): Promise<any> {
+    const response = await api.put(`/gitlab/${projectId}/merge-requests/${mrIid}/merge`, payload || {});
+    return response.data;
+  }
+
+  async closeMergeRequest(projectId: number, mrIid: string): Promise<GitlabMergeRequestSummary> {
+    const response = await api.post<GitlabMergeRequestSummary>(`/gitlab/${projectId}/merge-requests/${mrIid}/close`);
+    return response.data;
+  }
+
+  async reopenMergeRequest(projectId: number, mrIid: string): Promise<GitlabMergeRequestSummary> {
+    const response = await api.post<GitlabMergeRequestSummary>(`/gitlab/${projectId}/merge-requests/${mrIid}/reopen`);
+    return response.data;
+  }
+
   async getChangedFiles(projectId: number, options: { mrIid?: string; commitSha?: string }): Promise<GitlabChangedFile[]> {
     const params = new URLSearchParams();
 
@@ -398,3 +459,4 @@ class GitlabService {
 }
 
 export const gitlabService = new GitlabService();
+

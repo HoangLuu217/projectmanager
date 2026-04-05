@@ -1,10 +1,9 @@
-﻿import { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useGitlabContext } from './GitlabContext.ts';
 import { gitlabService, type GitlabPipelineJob } from '../../services/gitlab.service';
 import '../../styles/gitlab/GitlabPipelines.css';
-import { getAvatarInitials, resolveAvatarUrl } from '../../utils/avatar';
-
+import { getAvatarInitials, resolveAvatarUrl } from '../../utils/avatar';import { PipelineStagesDisplay } from './PipelineStagesDisplay';
 export default function GitlabPipelines() {
   const { pipelines, commits, configMissing } = useGitlabContext();
   const { projectId } = useParams();
@@ -173,11 +172,7 @@ export default function GitlabPipelines() {
                   )}
                   <span>{authorName}</span>
                 </div>
-                <div className="gl-stages">
-                  <i className={`bi bi-check-circle${pipeline.status === 'FAILED' ? '' : '-fill'}`} />
-                  <i className={`bi bi-check-circle${pipeline.status === 'RUNNING' ? '' : '-fill'}`} />
-                  <i className={`bi ${pipeline.status === 'RUNNING' ? 'bi-arrow-repeat stage-spin' : 'bi-check-circle-fill'}`} />
-                </div>
+                <PipelineStagesDisplay projectId={Number(projectId)} pipelineGitlabId={pipelineGitlabId} />
                 <div className="gl-row-actions">
                   {pipeline.web_url ? (
                     <a className="gl-row-link" href={pipeline.web_url} target="_blank" rel="noreferrer" title="Open pipeline in GitLab">
@@ -223,3 +218,4 @@ export default function GitlabPipelines() {
     </div>
   );
 }
+
