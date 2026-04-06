@@ -2262,74 +2262,114 @@ export async function getChangedFiles(
 }
 
 export async function syncVulnerabilities(projectId: number): Promise<number> {
-	// đầu tiên lấy config để biết repo_id và access_token
 	const config = await getConfig(projectId);
-	try {
-		//gọi gitlab API để lấy danh sách findings
-		const { data } = await axios.get(
+	const headers = { 'PRIVATE-TOKEN': config.access_token };
+
+	const fetchVulnerabilities = async (): Promise<any[]> => {
+		const endpoints = [
 			`${gitlabApiBaseUrl}/projects/${config.repo_id}/vulnerability_findings`,
-			{ headers: { 'PRIVATE-TOKEN': config.access_token },
-				params: { per_page:100}//tối đa có 100 findings mỗi lần 
+			`${gitlabApiBaseUrl}/projects/${config.repo_id}/vulnerabilities`,
+		];
+		let lastError: unknown = null;
+
+		for (const endpoint of endpoints) {
+			try {
+				const { data } = await axios.get(endpoint, {
+					headers,
+					params: { per_page: 100 },
+				});
+				if (Array.isArray(data)) {
+					return data;
+				}
+				return [];
+			} catch (error) {
+				lastError = error;
 			}
-		);
-		// tiếp theo thì lấy repo để lưu vào DB
+		}
+
+		throw lastError;
+	};
+
+	try {
+		const data = await fetchVulnerabilities();
 		const repo = AppDataSource.getRepository(Vulnerability);
 		let saved = 0;
-		//duyệt qua từng finding
+
 		for (const item of data) {
-			//tính fingerprint tránh trùng vì có unique
-			//dùng id từ gilab nếu có không thì uuid
-			const fingerprint = item.id || item.uuid || `${config.id}_${item.title}`;
-			//map severity từ gitlab sang enum 
-			//gitlab sẽ trả về severity là critical, high, medium, low
-			// DB cần: CRITICAL, HIGH, MEDIUM, LOW
+			const title = item.title || item.name || 'GitLab vulnerability';
+			const description = item.description || item.message || '';
+			const fingerprint =
+				item.id ||
+				item.uuid ||
+				item.location_fingerprint ||
+				`${config.id}_${title}`;
 			const severity = mapSeverity(item.severity);
-			//map scanner type
-			const scanner = mapScanner(item.scanner?.name);
-			//lấy CVE nếu có
-			const cve = item.identifiers?.find((i: any) => i.type === 'cve')?.value || null;
-			// sau rồi check fingerprint đã có trong DB chưa
+			const scanner = mapScanner(item.scanner?.name || item.report_type || item.report?.type || '');
+			const cve =
+				item.identifiers?.find((i: any) => String(i?.type || '').toLowerCase() === 'cve')?.value ||
+				item.cve ||
+				null;
+
 			const exists = await repo.findOne({
-				where: { gitlab_config_id: config.id, fingerprint: fingerprint },
+				where: { gitlab_config_id: config.id, fingerprint },
 			});
+
 			if (exists) {
-				// đã có rồi thì update
-				exists.title = item.title;
-				exists.description = item.description;
+				exists.title = title;
+				exists.description = description;
 				exists.severity = severity;
 				exists.scanner = scanner;
 				exists.cve = cve;
 				await repo.save(exists);
-			} else {
-				// chưa có thì tạo mới
-				await repo.save({
-					gitlab_config_id: config.id,
-					fingerprint: fingerprint,
-					external_finding_id: item.id || item.uuid,
-					title: item.title,
-					description: item.description,
-					severity: severity,
-					scanner: scanner,
-					cve: cve,
-					status: VulnerabilityStatus.OPEN,
-				});
-				saved++;
+				continue;
 			}
+
+			await repo.save({
+				gitlab_config_id: config.id,
+				fingerprint,
+				external_finding_id: item.id || item.uuid || null,
+				title,
+				description,
+				severity,
+				scanner,
+				cve,
+				status: VulnerabilityStatus.OPEN,
+			});
+			saved++;
 		}
+
 		return saved;
 	} catch (error: any) {
-		console.error('Error syncing vulnerabilities:', error);
-		// Trả về chi tiết lỗi từ GitLab API
-		if (error.response) {
-			const status = error.response.status;
-			const message = error.response.data?.message || error.response.data?.error || 'Unknown error';
-			throw new Error(`GitLab API error (${status}): ${message}`);
+		const status = error?.response?.status;
+		const endpoint = error?.config?.url;
+		const normalizedStatus = Number.isFinite(Number(status)) ? Number(status) : null;
+		const normalizedMessage =
+			error?.response?.data?.message || error?.response?.data?.error || error?.message || 'Unknown error';
+
+		if (normalizedStatus === 403) {
+			console.warn('Skip vulnerability sync due to GitLab permission:', {
+				status: normalizedStatus,
+				endpoint,
+				message: normalizedMessage,
+			});
+			return 0;
 		}
-		throw new Error(`Lỗi khi đồng bộ vulnerabilities: ${error.message}`);
+
+		console.error('Error syncing vulnerabilities:', {
+			status: normalizedStatus,
+			endpoint,
+			message: normalizedMessage,
+		});
+		if (error?.response) {
+			const responseStatus = error.response.status;
+			const message = error.response.data?.message || error.response.data?.error || 'Unknown error';
+			throw new Error(`GitLab API error (${responseStatus}): ${message}`);
+		}
+		throw new Error(`Lỗi khi đồng bộ vulnerabilities: ${error?.message || 'Unknown error'}`);
 	}
 }
 // Hàm helper: Map severity từ GitLab sang enum
-function mapSeverity(gitlabSeverity: string): VulnerabilitySeverity {
+function mapSeverity(gitlabSeverity: string | null | undefined): VulnerabilitySeverity {
   const map: Record<string, VulnerabilitySeverity> = {
     'critical': VulnerabilitySeverity.CRITICAL,
     'high': VulnerabilitySeverity.HIGH,
@@ -2337,7 +2377,8 @@ function mapSeverity(gitlabSeverity: string): VulnerabilitySeverity {
     'low': VulnerabilitySeverity.LOW,
     'info': VulnerabilitySeverity.LOW,
   };
-  return map[gitlabSeverity.toLowerCase()] || VulnerabilitySeverity.MEDIUM;
+	if (!gitlabSeverity) return VulnerabilitySeverity.MEDIUM;
+	return map[String(gitlabSeverity).toLowerCase()] || VulnerabilitySeverity.MEDIUM;
 }
 
 // Hàm helper: Map scanner name sang enum
