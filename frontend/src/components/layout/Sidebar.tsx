@@ -326,6 +326,7 @@ export const Sidebar = () => {
                       <div key={project.id} className="sidebar-favorites-popover__item-row">
                         <NavLink
                           to={`/projects/${project.id}`}
+                          state={{ project }}
                           className={({ isActive }) => `sidebar-sub-link sidebar-favorites-popover__item${isActive ? ' active' : ''}`}
                         >
                           <span className="sidebar-favorites-popover__name">{project.name}</span>

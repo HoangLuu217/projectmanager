@@ -514,9 +514,25 @@ export const ProjectDetailPage = () => {
 
 	if (loading && !project) {
 		return (
-			<div className="page-shell">
-				<p>Loading project details...</p>
-			</div>
+			<section className="project-detail-shell pm-overview-page">
+				<header className="project-detail-hero">
+					<div className="project-detail-hero__content">
+						<div className="project-detail-hero__title-row">
+							<div className="project-detail-hero__title">
+								<h1>Project overview</h1>
+							</div>
+						</div>
+						<p className="project-detail-hero__description">Loading latest project snapshot...</p>
+					</div>
+				</header>
+
+				<section className="pm-kpi-grid">
+					<article className="pm-kpi-card"><p>Total sprints</p><strong>-</strong><small>Updating data...</small></article>
+					<article className="pm-kpi-card"><p>Active sprints</p><strong>-</strong><small>Updating data...</small></article>
+					<article className="pm-kpi-card"><p>Overdue sprints</p><strong>-</strong><small>Updating data...</small></article>
+					<article className="pm-kpi-card"><p>Members</p><strong>-</strong><small>Updating data...</small></article>
+				</section>
+			</section>
 		);
 	}
 
@@ -573,8 +589,8 @@ export const ProjectDetailPage = () => {
 		: canManageWorkspace
 			? 'Manager access'
 			: 'Member access';
-	const topSprints = filteredSprints.slice(0, 5);
-	const memberPreview = members.slice(0, 3);
+	const topSprints = filteredSprints.slice(0, 4);
+	const memberPreview = members.slice(0, 4);
 	const maxSprintTaskCount = Math.max(1, ...topSprints.map((item) => {
 		const sprintId = Number(item.id);
 		return Number.isFinite(sprintId) ? taskCountBySprint[sprintId] || 0 : 0;

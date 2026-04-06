@@ -107,7 +107,7 @@ export const HomePage = () => {
       <section className="hero-card">
         <div>
           <p className="eyebrow">Welcome back</p>
-          <h1>Ready to build with your team, {user?.full_name?.split(' ')[0] ?? 'there'}?</h1>
+          <h1>Ready to build with your team {user?.full_name?.split(' ')[1] ?? ''}?</h1>
           <p className="muted">
             Track active workspaces and keep tabs on the latest updates from your team.
           </p>
