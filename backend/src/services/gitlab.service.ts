@@ -832,10 +832,25 @@ export async function testProjectWebhook(
 
 export async function syncCommits(projectId: number): Promise<number> {
 	const config = await getConfig(projectId);
-	const { data } = await axios.get(
-		`${gitlabApiBaseUrl}/projects/${config.repo_id}/repository/commits`,
-		{ headers: { 'PRIVATE-TOKEN': config.access_token } }
-	);
+	let data: any[] = [];
+	let page = 1;
+	const perPage = 100;
+	while (page <= 20) {
+		const response = await axios.get(
+			`${gitlabApiBaseUrl}/projects/${config.repo_id}/repository/commits`,
+			{
+				headers: { 'PRIVATE-TOKEN': config.access_token },
+				params: { per_page: perPage, page }
+			}
+		);
+		if (response.data && Array.isArray(response.data)) {
+			data = data.concat(response.data);
+		}
+		if (!response.data || !Array.isArray(response.data) || response.data.length < perPage) {
+			break;
+		}
+		page++;
+	}
 
 	const repo = AppDataSource.getRepository(GitlabCommit);
 	let saved = 0;
@@ -875,10 +890,25 @@ export async function syncCommits(projectId: number): Promise<number> {
 
 export async function syncMergeRequests(projectId: number): Promise<number> {
 	const config = await getConfig(projectId);
-	const { data } = await axios.get(
-		`${gitlabApiBaseUrl}/projects/${config.repo_id}/merge_requests`,
-		{ headers: { 'PRIVATE-TOKEN': config.access_token } }
-	);
+	let data: any[] = [];
+	let page = 1;
+	const perPage = 100;
+	while (page <= 20) {
+		const response = await axios.get(
+			`${gitlabApiBaseUrl}/projects/${config.repo_id}/merge_requests`,
+			{
+				headers: { 'PRIVATE-TOKEN': config.access_token },
+				params: { per_page: perPage, page }
+			}
+		);
+		if (response.data && Array.isArray(response.data)) {
+			data = data.concat(response.data);
+		}
+		if (!response.data || !Array.isArray(response.data) || response.data.length < perPage) {
+			break;
+		}
+		page++;
+	}
 
 	const repo = AppDataSource.getRepository(GitlabMergeRequest);
 	let saved = 0;
@@ -938,10 +968,25 @@ export async function syncMergeRequests(projectId: number): Promise<number> {
 
 export async function syncPipelines(projectId: number): Promise<number> {
 	const config = await getConfig(projectId);
-	const { data } = await axios.get(
-		`${gitlabApiBaseUrl}/projects/${config.repo_id}/pipelines`,
-		{ headers: { 'PRIVATE-TOKEN': config.access_token } }
-	);
+	let data: any[] = [];
+	let page = 1;
+	const perPage = 100;
+	while (page <= 20) {
+		const response = await axios.get(
+			`${gitlabApiBaseUrl}/projects/${config.repo_id}/pipelines`,
+			{
+				headers: { 'PRIVATE-TOKEN': config.access_token },
+				params: { per_page: perPage, page }
+			}
+		);
+		if (response.data && Array.isArray(response.data)) {
+			data = data.concat(response.data);
+		}
+		if (!response.data || !Array.isArray(response.data) || response.data.length < perPage) {
+			break;
+		}
+		page++;
+	}
 
 	const repo = AppDataSource.getRepository(GitlabPipeline);
 	let saved = 0;
@@ -1868,6 +1913,140 @@ export async function getCommitDetails(projectId: number, sha: string) {
 	};
 }
 
+export async function addMergeRequestComment(
+  projectId: number,
+  mrIid: string,
+  body: string,
+  userId: number
+) {
+  const config = await getConfig(projectId);
+  
+  const userProviderRepo = AppDataSource.getRepository(UserProvider);
+  const provider = await userProviderRepo.findOne({
+    where: {
+      user_id: userId,
+      provider: AuthProvider.GITLAB,
+    }
+  });
+
+  const headers: Record<string, string> = {};
+  if (provider?.access_token) {
+    console.log('[DEBUG] Posting comment with User OAuth token for user_id:', userId);
+    headers['Authorization'] = `Bearer ${provider.access_token}`;
+  } else {
+    console.log('[DEBUG] FALLBACK: Posting comment with Project Access Token because no provider token found for user_id:', userId, 'provider:', provider);
+    headers['PRIVATE-TOKEN'] = config.access_token;
+  }
+
+  const encodedMrIid = encodeURIComponent(mrIid);
+  const { data } = await axios.post(
+    `${gitlabApiBaseUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}/notes`,
+    { body },
+    { headers }
+  );
+  return data;
+}
+
+export async function updateMergeRequestComment(
+  projectId: number,
+  mrIid: string,
+  noteId: number,
+  body: string,
+  userId: number
+) {
+  const config = await getConfig(projectId);
+
+  const userProviderRepo = AppDataSource.getRepository(UserProvider);
+  const provider = await userProviderRepo.findOne({
+    where: {
+      user_id: userId,
+      provider: AuthProvider.GITLAB,
+    }
+  });
+
+  const headers: Record<string, string> = {};
+  if (provider?.access_token) {
+    headers['Authorization'] = `Bearer ${provider.access_token}`;
+  } else {
+    headers['PRIVATE-TOKEN'] = config.access_token;
+  }
+
+  const encodedMrIid = encodeURIComponent(mrIid);
+  const { data } = await axios.put(
+    `${gitlabApiBaseUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}/notes/${noteId}`,
+    { body },
+    { headers }
+  );
+  return data;
+}
+
+export async function deleteMergeRequestComment(
+  projectId: number,
+  mrIid: string,
+  noteId: number,
+  userId: number
+) {
+  const config = await getConfig(projectId);
+
+  const userProviderRepo = AppDataSource.getRepository(UserProvider);
+  const provider = await userProviderRepo.findOne({
+    where: {
+      user_id: userId,
+      provider: AuthProvider.GITLAB,
+    }
+  });
+
+  const headers: Record<string, string> = {};
+  if (provider?.access_token) {
+    headers['Authorization'] = `Bearer ${provider.access_token}`;
+  } else {
+    headers['PRIVATE-TOKEN'] = config.access_token;
+  }
+
+  const encodedMrIid = encodeURIComponent(mrIid);
+  const { data } = await axios.delete(
+    `${gitlabApiBaseUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}/notes/${noteId}`,
+    { headers }
+  );
+  return data;
+}
+
+export async function getMergeRequestComments(
+	projectId: number,
+	mrIid: string,
+) {
+	const config = await getConfig(projectId);
+	const headers = { 'PRIVATE-TOKEN': config.access_token };
+	const encodedMrIid = encodeURIComponent(mrIid);
+
+	const [notesResponse, discussionsResponse] = await Promise.all([
+		axios.get(
+			`${gitlabApiBaseUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}/notes`,
+			{ headers },
+		),
+		axios.get(
+			`${gitlabApiBaseUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}/discussions`,
+			{ headers },
+		),
+	]);
+
+	const notes = Array.isArray(notesResponse.data) ? notesResponse.data : [];
+	const discussions = Array.isArray(discussionsResponse.data) ? discussionsResponse.data : [];
+	const discussionNotes = discussions.flatMap((discussion: any) =>
+		Array.isArray(discussion?.notes) ? discussion.notes : [],
+	);
+
+	const merged = [...notes, ...discussionNotes];
+	const uniqueById = new Map<number, any>();
+	merged.forEach((note: any) => {
+		if (note && Number.isFinite(Number(note.id))) {
+			uniqueById.set(Number(note.id), note);
+		}
+	});
+
+	return Array.from(uniqueById.values());
+}
+
 export async function getMergeRequests(projectId: number) {
 	const config = await getConfig(projectId);
 	const repo = AppDataSource.getRepository(GitlabMergeRequest);
@@ -2236,3 +2415,168 @@ export async function syncVulnerabilitiesFromReport(projectId: number, reportCon
 		throw new Error(`Lỗi parse SAST report: ${error.message}`);
 	}
 }
+
+export async function getMergeRequestSummary(projectId: number, mrIid: string) {
+  const config = await getConfig(projectId);
+  const headers = { 'PRIVATE-TOKEN': config.access_token };
+  const encodedMrIid = encodeURIComponent(mrIid);
+  const gbUrl = process.env.GITLAB_API_BASE_URL || 'https://gitlab.com/api/v4';
+  
+  const [mrResponse, commitsResponse, changesResponse, pipelinesResponse] = await Promise.all([
+    axios.get(`${gbUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}`, { headers }),
+    axios.get(`${gbUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}/commits`, { headers, params: { per_page: 100 } }),
+    axios.get(`${gbUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}/changes`, { headers }),
+    axios.get(`${gbUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}/pipelines`, { headers, params: { per_page: 100 } })
+  ]);
+  
+  const commitsCountHeader = Number(commitsResponse.headers?.['x-total']);
+  const pipelinesCountHeader = Number(pipelinesResponse.headers?.['x-total']);
+  const changes = Array.isArray(changesResponse.data?.changes) ? changesResponse.data.changes : [];
+  
+  return {
+    id: mrResponse.data?.id,
+    iid: mrResponse.data?.iid,
+    title: mrResponse.data?.title,
+    description: mrResponse.data?.description ?? '',
+    state: String(mrResponse.data?.state ?? '').toUpperCase(),
+    source_branch: mrResponse.data?.source_branch ?? null,
+    target_branch: mrResponse.data?.target_branch ?? null,
+    sha: mrResponse.data?.sha ?? null,
+    web_url: mrResponse.data?.web_url ?? null,
+    updated_at: mrResponse.data?.updated_at ?? null,
+    commits_count: Number.isFinite(commitsCountHeader) ? commitsCountHeader : (Array.isArray(commitsResponse.data) ? commitsResponse.data.length : 0),
+    pipelines_count: Number.isFinite(pipelinesCountHeader) ? pipelinesCountHeader : (Array.isArray(pipelinesResponse.data) ? pipelinesResponse.data.length : 0),
+    changes_count: changes.length,
+      force_remove_source_branch: mrResponse.data?.force_remove_source_branch ?? false,
+      squash: mrResponse.data?.squash ?? false,
+      has_conflicts: mrResponse.data?.has_conflicts ?? false,
+    };
+  }
+
+export async function getMergeRequestCommits(projectId: number, mrIid: string) {
+  const config = await getConfig(projectId);
+  const headers = { 'PRIVATE-TOKEN': config.access_token };
+  const encodedMrIid = encodeURIComponent(mrIid);
+  const gbUrl = process.env.GITLAB_API_BASE_URL || 'https://gitlab.com/api/v4';
+
+  let allCommits: any[] = [];
+  let page = 1;
+  const perPage = 100;
+
+  while (true) {
+    const response = await axios.get(`${gbUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}/commits`, {
+      headers,
+      params: { per_page: perPage, page }
+    });
+    
+    if (response.data && Array.isArray(response.data)) {
+      allCommits = allCommits.concat(response.data);
+    }
+    
+    // Nếu số lượng trả về ít hơn per_page thì tức là đã hết trang
+    if (!response.data || !Array.isArray(response.data) || response.data.length < perPage) {
+      break;
+    }
+    page++;
+    
+    // Giới hạn fetch tối đa 10 trang (1000 commits) để tránh kẹt server
+    if (page > 10) break;
+  }
+  
+  return allCommits;
+}
+
+export async function getMergeRequestPipelines(projectId: number, mrIid: string) {
+  const config = await getConfig(projectId);
+  const headers = { 'PRIVATE-TOKEN': config.access_token };
+  const encodedMrIid = encodeURIComponent(mrIid);
+  const gbUrl = process.env.GITLAB_API_BASE_URL || 'https://gitlab.com/api/v4';
+
+  let allPipelines: any[] = [];
+  let page = 1;
+  const perPage = 100;
+
+  while (true) {
+    const response = await axios.get(`${gbUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}/pipelines`, {
+      headers,
+      params: { per_page: perPage, page }
+    });
+
+    if (response.data && Array.isArray(response.data)) {
+      allPipelines = allPipelines.concat(response.data);
+    }
+    
+    if (!response.data || !Array.isArray(response.data) || response.data.length < perPage) {
+      break;
+    }
+    page++;
+    
+    // Giới hạn max 500 pipelines
+    if (page > 5) break;
+  }
+  
+  return allPipelines;
+}
+
+export async function updateMergeRequest(projectId: number, mrIid: string, payload: any, userId: number) {
+  const config = await getConfig(projectId);
+  const userProviderRepo = AppDataSource.getRepository(UserProvider);
+  const provider = await userProviderRepo.findOne({ where: { user_id: userId, provider: AuthProvider.GITLAB } });
+  
+  const headers: Record<string, string> = {};
+  if (provider?.access_token) { 
+    headers['Authorization'] = 'Bearer ' + provider.access_token; 
+  } else { 
+    headers['PRIVATE-TOKEN'] = config.access_token; 
+  }
+  
+  const encodedMrIid = encodeURIComponent(mrIid);
+  const gbUrl = process.env.GITLAB_API_BASE_URL || 'https://gitlab.com/api/v4';
+  const apiUrl = `${gbUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}`;
+  
+  try {
+    const { data } = await axios.put(apiUrl, payload, { headers });
+    return data;
+  } catch (error: any) {
+    if (headers['Authorization'] && error.response?.status === 401) {
+      delete headers['Authorization']; 
+      headers['PRIVATE-TOKEN'] = config.access_token;
+      const { data } = await axios.put(apiUrl, payload, { headers });
+      return data;
+    }
+    throw error;
+  }
+}
+
+export async function closeMergeRequest(projectId: number, mrIid: string, userId: number) {
+  return await updateMergeRequest(projectId, mrIid, { state_event: 'close' }, userId);
+}
+
+export async function reopenMergeRequest(projectId: number, mrIid: string, userId: number) {
+  return await updateMergeRequest(projectId, mrIid, { state_event: 'reopen' }, userId);
+}
+
+export async function mergeMergeRequest(projectId: number, mrIid: string, payload: any, userId: number) {
+  const config = await getConfig(projectId);
+  const userProviderRepo = AppDataSource.getRepository(UserProvider);
+  const provider = await userProviderRepo.findOne({ where: { user_id: userId, provider: AuthProvider.GITLAB } });
+
+  const headers: Record<string, string> = {};
+  if (provider?.access_token) {
+    headers['Authorization'] = 'Bearer ' + provider.access_token;
+  } else {
+    headers['PRIVATE-TOKEN'] = config.access_token;
+  }
+
+  const { data } = await axios.put(
+    `${gitlabApiBaseUrl}/projects/${config.repo_id}/merge_requests/${mrIid}/merge`,
+    payload,
+    { headers }
+  );
+  return data;
+}
+
+
+
+
+
