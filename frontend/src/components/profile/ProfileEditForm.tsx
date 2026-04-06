@@ -60,9 +60,10 @@ export const ProfileEditForm = ({ initialName, onProfileUpdated }: ProfileEditFo
   };
 
   return (
-    <section className="dashboard-section">
+    <section className="dashboard-section profile-section profile-section--edit">
       <div className="section-header">
         <h2>Edit Profile</h2>
+        <p>Update your display name and avatar image.</p>
       </div>
       <form className="profile-form" onSubmit={handleSubmit}>
         <label className="form-field">
