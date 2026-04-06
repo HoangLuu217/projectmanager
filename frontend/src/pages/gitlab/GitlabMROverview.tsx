@@ -267,7 +267,8 @@ function GitlabMROverview() {
       setAcceptingMr(true);
       await gitlabService.acceptMergeRequest(numericProjectId, mrId, {
         should_remove_source_branch: !!summary?.force_remove_source_branch,
-        squash: !!summary?.squash
+        squash: !!summary?.squash,
+        merge_when_pipeline_succeeds: true
       });
       toast.success('Merge request accepted successfully!');
       setTimeout(() => window.location.reload(), 1500);
@@ -626,6 +627,7 @@ function GitlabMROverview() {
     </div>
   );
 }
+
 
 
 

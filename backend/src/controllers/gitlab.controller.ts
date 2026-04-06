@@ -1442,8 +1442,9 @@ private async createMockIssues(projectId: number): Promise<number> {
       if (!userId || Number.isNaN(userId)) {
         return res.status(401).json({ message: 'Unauthorized' });
       }
-      await gitlabService.closeMergeRequest(projectId, mrIid, userId);
-      const summary = await gitlabService.getMergeRequestSummary(projectId, mrIid);
+      const updatedMr = await gitlabService.closeMergeRequest(projectId, mrIid, userId);
+        const summary = await gitlabService.getMergeRequestSummary(projectId, mrIid);
+        if (updatedMr && updatedMr.state) summary.state = String(updatedMr.state).toUpperCase();
       return res.status(200).json(summary);
     } catch (error) {
       console.error('Error closing MR:', error);
@@ -1463,8 +1464,9 @@ private async createMockIssues(projectId: number): Promise<number> {
         return res.status(401).json({ message: 'Unauthorized' });
       }
 
-      await gitlabService.reopenMergeRequest(projectId, mrIid, userId);
-      const summary = await gitlabService.getMergeRequestSummary(projectId, mrIid);
+      const updatedMr = await gitlabService.reopenMergeRequest(projectId, mrIid, userId);
+        const summary = await gitlabService.getMergeRequestSummary(projectId, mrIid);
+        if (updatedMr && updatedMr.state) summary.state = String(updatedMr.state).toUpperCase();
       return res.status(200).json(summary);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Error reopening merge request';
@@ -1490,3 +1492,5 @@ private async createMockIssues(projectId: number): Promise<number> {
     }
   }
 }
+
+
