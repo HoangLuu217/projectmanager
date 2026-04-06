@@ -61,6 +61,16 @@ class AuthService {
 		return Boolean(avatarUrl && avatarUrl.startsWith('/uploads/'));
 	}
 
+	private async findUserByEmailInsensitive(email: string): Promise<User | null> {
+		const normalizedEmail = email.trim().toLowerCase();
+
+		return await this.userRepository
+			.createQueryBuilder('user')
+			.leftJoinAndSelect('user.providers', 'providers')
+			.where('LOWER(TRIM(user.email)) = :email', { email: normalizedEmail })
+			.getOne();
+	}
+
 	private signAccessToken(user: User): string {
 		const jwtSecret = process.env.JWT_SECRET;
 		if (!jwtSecret) {
@@ -442,34 +452,47 @@ class AuthService {
 			: undefined;
 
 		const gitlabProviderId = String(profile.id);
+		const normalizedGitlabEmail = profile.email.trim().toLowerCase();
 		const gitlabDisplayIdentity = profile.username || profile.name || profile.email;
 		const fullName = profile.name || profile.username || profile.email;
 
 		// Tìm GitLab provider, fallback theo email để tránh miss sau deploy/data migrate
-		let provider = await this.findAuthProvider(AuthProvider.GITLAB, gitlabProviderId, profile.email);
+		let provider = await this.findAuthProvider(AuthProvider.GITLAB, gitlabProviderId, normalizedGitlabEmail);
 
 		let user: User;
 
 		if (!provider) {
 			// Chưa có GitLab provider → Kiểm tra user theo email
-			user = await this.userRepository.findOne({
-				where: { email: profile.email },
-				relations: ['providers'],
-			}) || undefined as any;
+			user = await this.findUserByEmailInsensitive(normalizedGitlabEmail) || undefined as any;
 
 			const refreshToken = this.generateRefreshToken();
 
 			if (!user) {
 				// Tạo user mới
 				user = this.userRepository.create({
-					email: profile.email,
+					email: normalizedGitlabEmail,
 					full_name: fullName,
 					avatar_url: profile.avatar_url ?? null,
 					role: UserRole.MEMBER,
 					is_active: true,
 				});
 
-				user = await this.userRepository.save(user);
+				try {
+					user = await this.userRepository.save(user);
+				} catch (error: any) {
+					// Another concurrent login may have created the same email first.
+					if (error?.code !== '23505') {
+						throw error;
+					}
+
+					const existingUser = await this.findUserByEmailInsensitive(normalizedGitlabEmail);
+
+					if (!existingUser) {
+						throw error;
+					}
+
+					user = existingUser;
+				}
 			} else {
 				// User đã tồn tại
 				await this.userRepository.save(user);
@@ -524,10 +547,7 @@ class AuthService {
 		user = provider.user;
 		const refreshToken = this.generateRefreshToken();
 
-		// Only update email and avatar if changed, preserve full_name
-		if (user.email !== profile.email) {
-			user.email = profile.email;
-		}
+		// Do not overwrite local account email from OAuth profile to avoid unique-email collisions.
 		if (!this.isLocalAvatar(user.avatar_url)) {
 			user.avatar_url = profile.avatar_url ?? null;
 		}
@@ -613,8 +633,7 @@ class AuthService {
 	}
 
 	async logout(userId: number): Promise<void> {
-		// Dừng việc xoá token của các OAuth source khác như Google/GitLab
-		// Chỉ làm vô hiệu hoá phiên làm việc app hiện tại bằng cách xóa refresh_token của LOCAL/hiện tại
+
 		await this.providerRepository.update(
 			{ user_id: userId, provider: AuthProvider.LOCAL },
 			{
