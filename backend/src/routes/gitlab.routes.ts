@@ -1,9 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { GitlabController } from '../controllers/gitlab.controller';
 import { authenticateAccessToken } from '../middlewares/auth.middleware';
-import { requireProjectPermission } from '../middlewares/permission.middleware';
 import { validateGitlabWebhook } from '../middlewares/webhook.middleware';
-import { ProjectPermission } from '../models/project-member-permission.model';
 import { syncVulnerabilitiesFromReport } from '../services/gitlab-sast-parser';
 const router = Router();
 const controller = new GitlabController();
@@ -62,6 +60,15 @@ router.post('/sync/:projectId/issues', (req, res) => controller.syncIssues(req, 
 
 router.get('/:projectId/commits', (req, res) => controller.getCommits(req, res));
 router.get('/:projectId/commits/:sha', (req, res) => controller.getCommitDetails(req, res));
+router.post('/:projectId/merge-requests/:mrIid/notes', (req, res) => controller.addMergeRequestComment(req, res));
+router.put('/:projectId/merge-requests/:mrIid/notes/:noteId', (req, res) => controller.updateMergeRequestComment(req, res));
+router.delete('/:projectId/merge-requests/:mrIid/notes/:noteId', (req, res) => controller.deleteMergeRequestComment(req, res));
+router.get('/:projectId/merge-requests/:mrIid/notes', (req, res) => controller.getMergeRequestComments(req, res));
+router.get('/:projectId/merge-requests/:mrIid/commits', (req, res) => controller.getMergeRequestCommits(req, res));
+router.get('/:projectId/merge-requests/:mrIid/pipelines', (req, res) => controller.getMergeRequestPipelines(req, res));
+router.get('/:projectId/merge-requests/:mrIid/summary', (req, res) => controller.getMergeRequestSummary(req, res));
+router.put('/:projectId/merge-requests/:mrIid', (req, res) => controller.updateMergeRequest(req, res));  router.put('/:projectId/merge-requests/:mrIid/merge', (req, res) => controller.mergeMergeRequest(req, res));router.post('/:projectId/merge-requests/:mrIid/close', (req, res) => controller.closeMergeRequest(req, res));
+router.post('/:projectId/merge-requests/:mrIid/reopen', (req, res) => controller.reopenMergeRequest(req, res));
 router.get('/:projectId/merge-requests', (req, res) => controller.getMergeRequests(req, res));
 router.get('/:projectId/pipelines', (req, res) => controller.getPipelines(req, res));
 router.get('/:projectId/pipelines/:pipelineId/jobs', (req, res) => controller.getPipelineJobs(req, res));
@@ -75,8 +82,8 @@ router.delete('/:projectId/issues/:issueId', (req, res) => controller.deleteIssu
 router.post('/:projectId/issues/:issueId/close', (req, res) => controller.closeIssue(req, res));
 router.post('/:projectId/issues/:issueId/reopen', (req, res) => controller.reopenIssue(req, res));
 
-router.get('/:projectId/vulnerabilities', requireProjectPermission(ProjectPermission.VIEW_SECURITY), (req, res) => controller.getVulnerabilities(req, res));
-router.post('/sync/:projectId/vulnerabilities', requireProjectPermission(ProjectPermission.MANAGE_PERMISSIONS), (req, res) => controller.syncVulnerabilities(req, res));
+router.get('/:projectId/vulnerabilities', (req, res) => controller.getVulnerabilities(req, res));
+router.post('/sync/:projectId/vulnerabilities', (req, res) => controller.syncVulnerabilities(req, res));
 router.patch('/vulnerabilities/:id', (req, res) => controller.updateVulnerability(req, res));
 
 export default router;

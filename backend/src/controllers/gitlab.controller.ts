@@ -406,6 +406,88 @@ export class GitlabController {
     }
   }
 
+  // POST /api/gitlab/:projectId/merge-requests/:mrIid/notes
+  async addMergeRequestComment(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const mrIid = String(req.params.mrIid);
+      const { body } = req.body;
+      const userId = Number(req.user?.sub);
+
+      if (!body) {
+        return res.status(400).json({ message: 'Comment body rỗng' });
+      }
+      
+      if (!userId || isNaN(userId)) {
+        return res.status(401).json({ message: 'Unauthorized' });
+      }
+
+      const data = await gitlabService.addMergeRequestComment(projectId, mrIid, body, userId);
+      return res.status(200).json(data);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Lỗi gửi comment';
+      return res.status(500).json({ message });
+    }
+  }
+
+  // PUT /api/gitlab/:projectId/merge-requests/:mrIid/notes/:noteId
+  async updateMergeRequestComment(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const mrIid = String(req.params.mrIid);
+      const noteId = Number(req.params.noteId);
+      const { body } = req.body;
+      const userId = Number(req.user?.sub);
+
+      if (!body) {
+        return res.status(400).json({ message: 'Comment body rỗng' });
+      }
+
+      if (!userId || isNaN(userId)) {
+        return res.status(401).json({ message: 'Unauthorized' });
+      }
+
+      const data = await gitlabService.updateMergeRequestComment(projectId, mrIid, noteId, body, userId);
+      return res.status(200).json(data);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Lỗi cập nhật comment';
+      return res.status(500).json({ message });
+    }
+  }
+
+  // DELETE /api/gitlab/:projectId/merge-requests/:mrIid/notes/:noteId
+  async deleteMergeRequestComment(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const mrIid = String(req.params.mrIid);
+      const noteId = Number(req.params.noteId);
+      const userId = Number(req.user?.sub);
+
+      if (!userId || isNaN(userId)) {
+        return res.status(401).json({ message: 'Unauthorized' });
+      }
+
+      const data = await gitlabService.deleteMergeRequestComment(projectId, mrIid, noteId, userId);
+      return res.status(200).json(data);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Lỗi xóa comment';
+      return res.status(500).json({ message });
+    }
+  }
+
+  // GET /api/gitlab/:projectId/merge-requests/:mrIid/notes
+  async getMergeRequestComments(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const mrIid = String(req.params.mrIid);
+      const data = await gitlabService.getMergeRequestComments(projectId, mrIid);
+      return res.status(200).json(data);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Lỗi lấy comment';
+      return res.status(500).json({ message });
+    }
+  }
+
   // GET /api/gitlab/:projectId/merge-requests
   async getMergeRequests(req: Request, res: Response): Promise<Response> {
     try {
@@ -1285,5 +1367,130 @@ private async createMockIssues(projectId: number): Promise<number> {
     console.error('Error creating mock issues:', error);
     throw error;
   }
-}}
+}
+
+  async getMergeRequestSummary(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const mrIid = String(req.params.mrIid);
+      if (!Number.isFinite(projectId) || !mrIid) {
+        return res.status(400).json({ message: 'Invalid projectId or mrIid' });
+      }
+      const summary = await gitlabService.getMergeRequestSummary(projectId, mrIid);
+      return res.status(200).json(summary);
+    } catch (error) {
+      console.error('Error fetching MR summary:', error);
+      return res.status(500).json({ message: 'Internal server error' });
+    }
+  }
+
+  async getMergeRequestCommits(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const mrIid = String(req.params.mrIid);
+      if (!Number.isFinite(projectId) || !mrIid) {
+        return res.status(400).json({ message: 'Invalid projectId or mrIid' });
+      }
+      const commits = await gitlabService.getMergeRequestCommits(projectId, mrIid);
+      return res.status(200).json(commits);
+    } catch (error) {
+      console.error('Error fetching MR commits:', error);
+      return res.status(500).json({ message: 'Internal server error' });
+    }
+  }
+
+  async getMergeRequestPipelines(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const mrIid = String(req.params.mrIid);
+      if (!Number.isFinite(projectId) || !mrIid) {
+        return res.status(400).json({ message: 'Invalid projectId or mrIid' });
+      }
+      const pipelines = await gitlabService.getMergeRequestPipelines(projectId, mrIid);
+      return res.status(200).json(pipelines);
+    } catch (error) {
+      console.error('Error fetching MR pipelines:', error);
+      return res.status(500).json({ message: 'Internal server error' });
+    }
+  }
+
+  async updateMergeRequest(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const mrIid = String(req.params.mrIid);
+      const userId = Number(req.user?.sub);
+      const payload = req.body;
+      if (!Number.isFinite(projectId) || !mrIid) {
+        return res.status(400).json({ message: 'Invalid params' });
+      }
+      const result = await gitlabService.updateMergeRequest(projectId, mrIid, payload, userId);
+      return res.status(200).json(result);
+    } catch (error) {
+      console.error('Error updating MR:', error);
+      return res.status(500).json({ message: 'Error updating merge request' });
+    }
+  }
+
+  async closeMergeRequest(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const mrIid = String(req.params.mrIid);
+      const userId = Number(req.user?.sub);
+      if (!Number.isFinite(projectId) || !mrIid) {
+        return res.status(400).json({ message: 'Invalid projectId or mrIid' });
+      }
+      if (!userId || Number.isNaN(userId)) {
+        return res.status(401).json({ message: 'Unauthorized' });
+      }
+      const updatedMr = await gitlabService.closeMergeRequest(projectId, mrIid, userId);
+        const summary = await gitlabService.getMergeRequestSummary(projectId, mrIid);
+        if (updatedMr && updatedMr.state) summary.state = String(updatedMr.state).toUpperCase();
+      return res.status(200).json(summary);
+    } catch (error) {
+      console.error('Error closing MR:', error);
+      return res.status(500).json({ message: 'Error closing merge request' });
+    }
+  }
+
+  async reopenMergeRequest(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const mrIid = String(req.params.mrIid);
+      const userId = Number(req.user?.sub);
+      if (!Number.isFinite(projectId) || !mrIid) {
+        return res.status(400).json({ message: 'projectId or mrIid invalid' });
+      }
+      if (!userId || Number.isNaN(userId)) {
+        return res.status(401).json({ message: 'Unauthorized' });
+      }
+
+      const updatedMr = await gitlabService.reopenMergeRequest(projectId, mrIid, userId);
+        const summary = await gitlabService.getMergeRequestSummary(projectId, mrIid);
+        if (updatedMr && updatedMr.state) summary.state = String(updatedMr.state).toUpperCase();
+      return res.status(200).json(summary);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Error reopening merge request';
+      return res.status(500).json({ message });
+    }
+  }
+  // PUT /api/gitlab/:projectId/merge-requests/:mrIid/merge
+  async mergeMergeRequest(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const mrIid = req.params.mrIid as string;
+      const userId = (req as any).user.id;
+      if (!Number.isFinite(projectId) || !mrIid) {
+        return res.status(400).json({ message: 'projectId or mrIid invalid' });
+      }
+
+      const payload = req.body;
+      const result = await gitlabService.mergeMergeRequest(projectId, mrIid, payload, userId);
+      return res.status(200).json(result);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Error merging MR';
+      return res.status(500).json({ message });
+    }
+  }
+}
+
 

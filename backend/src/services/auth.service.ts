@@ -633,10 +633,9 @@ class AuthService {
 	}
 
 	async logout(userId: number): Promise<void> {
-		// Revoke app sessions only. Keep provider access tokens so integrations
-		// (e.g. GitLab project actions) remain connected across logins.
+
 		await this.providerRepository.update(
-			{ user_id: userId },
+			{ user_id: userId, provider: AuthProvider.LOCAL },
 			{
 				refresh_token: () => 'NULL',
 				token_expires_at: () => 'NULL',

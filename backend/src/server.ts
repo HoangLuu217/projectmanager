@@ -3,7 +3,7 @@ import taskRoutes from "./routes/task.routes";
 import sprintRoutes from "./routes/sprint.routes";
 import projectRoutes from "./routes/project.routes";
 import invitationRoutes from "./routes/invitation.routes";
-import "./types/express";
+
 const app = express();
 
 app.use(express.json());

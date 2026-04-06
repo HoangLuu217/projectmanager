@@ -530,6 +530,7 @@ export class InvitationService {
     invitation.expired_at = this.getTokenExpiryDate();
     const saved = await this.invitationRepo.save(invitation);
     const inviterLabel = await this.getUserDisplayLabel(requesterId);
+    const expiredAt = saved.expired_at ?? this.getTokenExpiryDate();
 
     await this.sendInvitationEmail({
       project,
@@ -537,7 +538,7 @@ export class InvitationService {
       role: invitation.requested_role,
       invitationToken: saved.token,
       inviterLabel,
-      expiredAt: saved.expired_at,
+      expiredAt,
     });
 
     return saved;

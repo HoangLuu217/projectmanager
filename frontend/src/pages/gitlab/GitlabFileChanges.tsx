@@ -1,7 +1,11 @@
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useParams, useNavigate } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import { gitlabService, type GitlabChangedFile } from '../../services/gitlab.service';
+import { userService } from '../../services/user.service';
 import { useGitlabContext } from './GitlabContext.ts';
+import { useAuth } from '../../auth/AuthContext';
+import { connectTeamRealtimeSocket, disconnectTeamRealtimeSocket, subscribeProjectRealtime } from '../../services/team-realtime-socket.service';
 import '../../styles/gitlab/GitlabFileChanges.css';
 
 type DiffLine = {
@@ -14,6 +18,21 @@ type DiffSummary = {
   additions: number;
   deletions: number;
 };
+
+type FileLineStats = {
+  additions: number;
+  deletions: number;
+};
+
+type ReviewComment = {
+  id: number;
+  author: string;
+  username?: string;
+  body: string;
+  createdAt: string;
+};
+
+type FileViewMode = 'diff' | 'full' | 'edit';
 
 const KEYWORDS = new Set([
   'const',
@@ -186,6 +205,26 @@ function getDiffSummary(files: GitlabChangedFile[]): DiffSummary {
   }, { filesChanged: 0, additions: 0, deletions: 0 });
 }
 
+function getFileLineStats(file: GitlabChangedFile): FileLineStats {
+  if (!file.diff) {
+    return { additions: 0, deletions: 0 };
+  }
+
+  return file.diff.split('\n').reduce<FileLineStats>((acc, line) => {
+    if (line.startsWith('+++') || line.startsWith('---') || line.startsWith('@@')) {
+      return acc;
+    }
+
+    if (line.startsWith('+')) {
+      acc.additions += 1;
+    } else if (line.startsWith('-')) {
+      acc.deletions += 1;
+    }
+
+    return acc;
+  }, { additions: 0, deletions: 0 });
+}
+
 const getTimeAgo = (dateString?: string | null) => {
   if (!dateString) return '';
   const date = new Date(dateString);
@@ -203,13 +242,67 @@ const getTimeAgo = (dateString?: string | null) => {
 
 export default function GitlabFileChanges() {
   const { projectId, mrId } = useParams();
+  const navigate = useNavigate();
   const numericProjectId = Number(projectId);
   const { mergeRequests } = useGitlabContext();
+  const { accessToken } = useAuth();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [files, setFiles] = useState<GitlabChangedFile[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
+  const [viewedByName, setViewedByName] = useState('You');
+  const [isViewed, setIsViewed] = useState(true);
+  const [currentGitlabUsername, setCurrentGitlabUsername] = useState<string | null>(null);
+  const [isCommentPanelOpen, setIsCommentPanelOpen] = useState(false);
+  const [isActionMenuOpen, setIsActionMenuOpen] = useState(false);
+  const [commentDraft, setCommentDraft] = useState('');
+  const [editingCommentId, setEditingCommentId] = useState<number | null>(null);
+  const [editingCommentBody, setEditingCommentBody] = useState('');
+  const [activeReplyId, setActiveReplyId] = useState<number | null>(null);
+  const [replyBody, setReplyBody] = useState('');
+  const [reviewComments, setReviewComments] = useState<ReviewComment[]>([]);
+  const [fileViewMode, setFileViewMode] = useState<FileViewMode>('diff');
+  const diffPanelBodyRef = useRef<HTMLDivElement | null>(null);
+  const commentPanelRef = useRef<HTMLDivElement | null>(null);
+  const commentInputRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const fetchCommentsOnly = async () => {
+    if (!Number.isFinite(numericProjectId) || !mrId) return;
+    try {
+      const mrComments = await gitlabService.getMergeRequestComments(numericProjectId, mrId);
+      const mappedComments: ReviewComment[] = mrComments.map((c: any) => ({
+        id: Number(c.id),
+        body: c.body,
+        author: `${c.author.name} @${c.author.username}`,
+        createdAt: c.created_at,
+        isOwner: false,
+      }));
+      setReviewComments(mappedComments);
+    } catch (err) {
+      console.error('Error auto-syncing comments', err);
+    }
+  };
+
+  useEffect(() => {
+    if (!numericProjectId || !accessToken) return;
+
+    connectTeamRealtimeSocket(accessToken);
+    const unsubscribe = subscribeProjectRealtime(numericProjectId, (event) => {
+      if (
+        event.type === 'changed' &&
+        event.source === 'gitlab-activity' &&
+        event.data?.event === 'Note Hook' &&
+        event.data?.phase === 'received'
+      ) {
+        fetchCommentsOnly();
+      }
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, [numericProjectId, accessToken, mrId]);
 
   useEffect(() => {
     if (!Number.isFinite(numericProjectId) || !mrId) {
@@ -222,11 +315,26 @@ export default function GitlabFileChanges() {
         setLoading(true);
         setError(null);
 
-        const changedFiles = await gitlabService.getChangedFiles(numericProjectId, {
-          mrIid: mrId,
-        });
+        const [changedFiles, mrComments] = await Promise.all([
+          gitlabService.getChangedFiles(numericProjectId, {
+            mrIid: mrId,
+          }),
+          gitlabService.getMergeRequestComments(numericProjectId, mrId),
+        ]);
+
+        const normalizedComments: ReviewComment[] = mrComments
+          .filter((comment: any) => !comment.system && comment.body?.trim())
+          .map((comment: any) => ({
+            id: Number(comment.id),
+            author: comment.author ? `${comment.author.name} @${comment.author.username}` : 'GitLab user',
+            username: comment.author?.username,
+            body: comment.body,
+            createdAt: comment.created_at,
+          }))
+          .sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
         setFiles(changedFiles);
+        setReviewComments(normalizedComments);
         setActiveIndex(0);
       } catch (err: any) {
         const message = err?.response?.data?.message || err?.message || 'Khong the tai danh sach file changes.';
@@ -238,6 +346,30 @@ export default function GitlabFileChanges() {
 
     void loadChanges();
   }, [mrId, numericProjectId]);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    void userService.getCurrentUser().then((currentUser) => {
+      if (isMounted) {
+        setViewedByName(currentUser.full_name || 'You');
+        if (currentUser.providers) {
+          const glProvider = (currentUser.providers as any[]).find((p: any) => p.provider === 'gitlab');
+          if (glProvider && glProvider.provider_username) {
+            setCurrentGitlabUsername(glProvider.provider_username);
+          }
+        }
+      }
+    }).catch(() => {
+      if (isMounted) {
+        setViewedByName('You');
+      }
+    });
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const filteredFiles = useMemo(() => {
     if (!searchQuery.trim()) return files;
@@ -259,11 +391,122 @@ export default function GitlabFileChanges() {
   const summary = useMemo(() => getDiffSummary(files), [files]);
   const mergeRequestTitle = selectedMergeRequest?.title || `Merge request !${mrId}`;
   const mergeRequestStatus = String(selectedMergeRequest?.status || 'OPEN').toLowerCase();
+  const commentCount = reviewComments.length;
+
+  const handleAddReviewComment = async () => {
+    const trimmed = commentDraft.trim();
+    if (!trimmed) {
+      toast.error('Vui lòng nhập nội dung comment');
+      return;
+    }
+
+    try {
+      const loadingToastId = toast.loading('Đang gửi comment lên GitLab...');
+      
+      const newComment = await gitlabService.addMergeRequestComment(numericProjectId, mrId as string, trimmed);
+      
+      setReviewComments((prev) => [
+        {
+          id: newComment.id || Date.now(),
+          author: newComment.author ? `${newComment.author.name} @${newComment.author.username}` : `${viewedByName} (You)`,
+          username: newComment.author?.username,
+          body: newComment.body || trimmed,
+          createdAt: newComment.created_at || new Date().toISOString(),
+        },
+        ...prev,
+      ]);
+      setCommentDraft('');
+      toast.success('Đã gửi comment thành công! (GitLab sẽ tự động thông báo qua Email/Notification nội bộ)', { id: loadingToastId });
+    } catch (err: any) {
+      toast.error('Lỗi khi gửi comment!');
+    }
+  };
+
+  const handleEditComment = async (commentId: number) => {
+    const trimmed = editingCommentBody.trim();
+    if (!trimmed) {
+      toast.error('Vui lòng nhập nội dung cần sửa');
+      return;
+    }
+    try {
+      const loadingToastId = toast.loading('Đang cập nhật comment...');
+      await gitlabService.updateMergeRequestComment(numericProjectId, mrId as string, commentId, trimmed);
+      setReviewComments((prev) =>
+        prev.map((c) => (c.id === commentId ? { ...c, body: trimmed } : c))
+      );
+      setEditingCommentId(null);
+      setEditingCommentBody('');
+      toast.success('Cập nhật thành công!', { id: loadingToastId });
+    } catch (err) {
+      toast.error('Lỗi khi sửa comment!');
+    }
+  };
+
+  const handleDeleteComment = async (commentId: number) => {
+    if (!window.confirm('Bạn có chắc chắn muốn xoá comment này?')) return;
+    try {
+      const loadingToastId = toast.loading('Đang xóa comment...');
+      await gitlabService.deleteMergeRequestComment(numericProjectId, mrId as string, commentId);
+      setReviewComments((prev) => prev.filter((c) => c.id !== commentId));
+      toast.success('Đã xóa comment!', { id: loadingToastId });
+    } catch (err) {
+      toast.error('Lỗi khi xóa comment!');
+    }
+  };
+
+  const handleReplyComment = async (parentCommentId: number) => {
+    const trimmed = replyBody.trim();
+    if (!trimmed) {
+      toast.error('Vui lòng nhập nội dung reply');
+      return;
+    }
+    try {
+      const loadingToastId = toast.loading('Đang gửi reply...');
+      const newComment = await gitlabService.addMergeRequestComment(numericProjectId, mrId as string, trimmed);
+      setReviewComments((prev) => [
+        {
+          id: newComment.id || Date.now(),
+          author: newComment.author ? `${newComment.author.name} @${newComment.author.username}` : `${viewedByName} (You)`,
+          username: newComment.author?.username,
+          body: newComment.body || trimmed,
+          createdAt: newComment.created_at || new Date().toISOString(),
+        },
+        ...prev,
+      ]);
+      setActiveReplyId(null);
+      setReplyBody('');
+      toast.success('Đã reply thành công!', { id: loadingToastId });
+    } catch (err) {
+      toast.error('Lỗi khi reply!');
+    }
+  };
+
+  const handleFileModeChange = (mode: FileViewMode) => {
+    setFileViewMode(mode);
+    setIsActionMenuOpen(false);
+  };
+
+  useEffect(() => {
+    if (!isCommentPanelOpen) return;
+
+    commentPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    commentInputRef.current?.focus();
+  }, [isCommentPanelOpen]);
 
   return (
     <section className="gl-changes-container">
       <div className="gl-page-path">
-        Project Hub / Projects / Gitlab / Merge Requests / <strong>Changes</strong>
+        <span className="gl-breadcrumb-item" onClick={() => navigate('/')}>Project Hub</span>
+        <span className="gl-sec-breadcrumb-sep" style={{ margin: '0 6px' }}>/</span>
+        <span className="gl-breadcrumb-item" onClick={() => navigate(`/projects/${projectId}`)}>Projects</span>
+        <span className="gl-sec-breadcrumb-sep" style={{ margin: '0 6px' }}>/</span>
+        <span className="gl-breadcrumb-item" onClick={() => navigate(`/projects/${projectId}/gitlab/overview`)}>Gitlab</span>
+        <span className="gl-sec-breadcrumb-sep" style={{ margin: '0 6px' }}>/</span>
+        <span className="gl-breadcrumb-item" onClick={() => navigate(`/projects/${projectId}/gitlab/merge-requests`)}>Merge Requests</span>
+        <span className="gl-sec-breadcrumb-sep" style={{ margin: '0 6px' }}>/</span>
+        <span className="gl-breadcrumb-item">!{mrId || ''}</span>
+        <span className="gl-sec-breadcrumb-sep" style={{ margin: '0 6px' }}>/</span>
+        <span className="gl-breadcrumb-item">Changes</span>
       </div>
 
       <div className="gl-mr-detail-head">
@@ -276,18 +519,18 @@ export default function GitlabFileChanges() {
 
         <div className="gl-mr-detail-tabs-row">
           <div className="gl-mr-detail-tabs" role="tablist" aria-label="Merge request tabs">
-            <button type="button" className="gl-mr-detail-tab" disabled title="Coming soon">
-              Overview
-            </button>
-            <button type="button" className="gl-mr-detail-tab" disabled title="Coming soon">
-              Commits
-            </button>
-            <button type="button" className="gl-mr-detail-tab" disabled title="Coming soon">
-              Pipelines
-            </button>
-            <button type="button" className="gl-mr-detail-tab active" aria-current="page">
-              Changes
-            </button>
+              <Link to={`/projects/${projectId}/gitlab/merge-requests/${mrId}/overview`} className="gl-mr-detail-tab" title="Overview">
+                Overview
+              </Link>
+              <Link to={`/projects/${projectId}/gitlab/merge-requests/${mrId}/commits`} className="gl-mr-detail-tab" title="Commits">
+                Commits
+              </Link>
+              <Link to={`/projects/${projectId}/gitlab/merge-requests/${mrId}/pipelines`} className="gl-mr-detail-tab" title="Pipelines">
+                Pipelines
+              </Link>
+              <button type="button" className="gl-mr-detail-tab active" aria-current="page">
+                Changes
+              </button>
           </div>
 
           <div className="gl-diff-counters gl-mr-diff-counters" aria-label="Diff summary">
@@ -334,13 +577,15 @@ export default function GitlabFileChanges() {
                       className={`gl-file-item ${isActive ? 'active' : ''}`}
                       onClick={() => setActiveIndex(index)}
                     >
-                      <span className="gl-file-item__main">
-                        <span className="gl-file-path" title={filePath}>{filePath}</span>
-                        <i
-                          className={`bi ${statusIcon.iconClass} gl-file-status-icon ${statusIcon.tone}`}
-                          aria-label={statusIcon.label}
-                          title={statusIcon.label}
-                        />
+                      <span className="gl-file-item__body">
+                        <span className="gl-file-item__main">
+                          <span className="gl-file-path" title={filePath}>{filePath}</span>
+                          <i
+                            className={`bi ${statusIcon.iconClass} gl-file-status-icon ${statusIcon.tone}`}
+                            aria-label={statusIcon.label}
+                            title={statusIcon.label}
+                          />
+                        </span>
                       </span>
                     </button>
                   );
@@ -355,11 +600,179 @@ export default function GitlabFileChanges() {
             ) : (
               <>
                 <div className="gl-diff-header">
-                  <strong>{selectedFile.new_path || selectedFile.old_path}</strong>
-                  <span className={`gl-file-status ${getFileStatusLabel(selectedFile)}`}>
-                    {getFileStatusLabel(selectedFile)}
-                  </span>
+                  <div className="gl-diff-header-left">
+                    <strong>
+                      <span className="gl-diff-file-name" title={selectedFile.new_path || selectedFile.old_path}>
+                        {selectedFile.new_path || selectedFile.old_path}
+                      </span>
+                      <span className={`gl-file-status ${getFileStatusLabel(selectedFile)}`}>
+                        {getFileStatusLabel(selectedFile)}
+                      </span>
+                    </strong>
+                  </div>
+
+                  <div className="gl-diff-header-right">
+                    <span className="gl-file-item__meta gl-diff-file-stats" aria-label={`+${getFileLineStats(selectedFile).additions} additions, -${getFileLineStats(selectedFile).deletions} deletions`}>
+                      <span className="gl-file-stat additions" title={`+${getFileLineStats(selectedFile).additions} additions`}>
+                        +{getFileLineStats(selectedFile).additions}
+                      </span>
+                      <span className="gl-file-stat deletions" title={`-${getFileLineStats(selectedFile).deletions} deletions`}>
+                        -{getFileLineStats(selectedFile).deletions}
+                      </span>
+                    </span>
+
+                    <button
+                      type="button"
+                      className="gl-header-icon-btn"
+                      onClick={() => setIsCommentPanelOpen((prev) => !prev)}
+                      title="Open comments"
+                      aria-label="Open comments"
+                    >
+                      <i className="bi bi-chat-left-text" />
+                      {commentCount > 0 ? <span className="gl-header-badge">{commentCount}</span> : null}
+                    </button>
+
+                    <div className="gl-menu-anchor">
+                      <button
+                        type="button"
+                        className="gl-header-icon-btn"
+                        onClick={() => setIsActionMenuOpen((prev) => !prev)}
+                        title="More actions"
+                        aria-label="More actions"
+                      >
+                        <i className="bi bi-three-dots-vertical" />
+                      </button>
+
+                      {isActionMenuOpen ? (
+                        <div className="gl-action-menu" role="menu" aria-label="File actions">
+                          <button type="button" role="menuitem" onClick={() => handleFileModeChange('diff')}>
+                            View file
+                          </button>
+                          <button type="button" role="menuitem" onClick={() => handleFileModeChange('edit')}>
+                            Edit file
+                          </button>
+                          <button type="button" role="menuitem" onClick={() => handleFileModeChange('full')}>
+                            Show full file
+                          </button>
+                        </div>
+                      ) : null}
+                    </div>
+
+                    <label className="gl-viewed-toggle">
+                      <input
+                        type="checkbox"
+                        checked={isViewed}
+                        onChange={(e) => setIsViewed(e.target.checked)}
+                      />
+                      <span>{isViewed ? `Viewed by ${viewedByName}` : 'Viewed'}</span>
+                    </label>
+
+                  </div>
                 </div>
+
+                <div ref={diffPanelBodyRef} className="gl-diff-panel-body">
+                  {isCommentPanelOpen ? (
+                    <div ref={commentPanelRef} className="gl-comment-panel">
+                      <div className="gl-comment-panel__header">
+                      <strong>Comments</strong>
+                      <span>{reviewComments.length} comment{reviewComments.length === 1 ? '' : 's'}</span>
+                    </div>
+
+                    <div className="gl-comment-panel__body">
+                      {reviewComments.length === 0 ? (
+                        <div className="gl-comment-empty">No comments yet.</div>
+                      ) : (
+                          reviewComments.map((comment) => {
+                            const isOwner = comment.username === currentGitlabUsername || comment.author.includes(viewedByName) || comment.author.includes('(You)');
+                            return (
+                              <article key={comment.id} className="gl-comment-item">
+                                <div className="gl-comment-item__meta">
+                                  <strong>{comment.author}</strong>
+                                  <span>{getTimeAgo(comment.createdAt)}</span>
+                                </div>
+                                {editingCommentId === comment.id ? (
+                                  <div className="gl-comment-edit-box">
+                                    <textarea
+                                      value={editingCommentBody}
+                                      onChange={(e) => setEditingCommentBody(e.target.value)}
+                                      rows={2}
+                                      className="gl-comment-edit-input"
+                                    />
+                                    <div className="gl-comment-actions">
+                                      <button type="button" onClick={() => setEditingCommentId(null)}>Hủy</button>
+                                      <button type="button" className="gl-btn-primary" onClick={() => handleEditComment(comment.id)}>Lưu</button>
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <p>{comment.body}</p>
+                                )}
+
+                                {editingCommentId !== comment.id && (
+                                  <div className="gl-comment-actions">
+                                    <button type="button" title="Reply" onClick={() => { setActiveReplyId(comment.id); setReplyBody(''); }}>
+                                      <i className="bi bi-reply"></i>
+                                    </button>
+                                    {isOwner && (
+                                      <>
+                                        <button type="button" title="Edit" onClick={() => { setEditingCommentId(comment.id); setEditingCommentBody(comment.body); }}>
+                                          <i className="bi bi-pencil"></i>
+                                        </button>
+                                        <button type="button" className="gl-btn-danger" title="Delete" onClick={() => handleDeleteComment(comment.id)}>
+                                          <i className="bi bi-trash"></i>
+                                        </button>
+                                      </>
+                                    )}
+                                  </div>
+                                )}
+
+                                {activeReplyId === comment.id && (
+                                  <div className="gl-comment-reply-box">
+                                    <textarea
+                                      value={replyBody}
+                                      onChange={(e) => setReplyBody(e.target.value)}
+                                      rows={2}
+                                      placeholder="Viết reply..."
+                                      className="gl-comment-edit-input"
+                                    />
+                                    <div className="gl-comment-actions">
+                                      <button type="button" onClick={() => setActiveReplyId(null)}>Hủy</button>
+                                      <button type="button" className="gl-btn-primary" onClick={() => handleReplyComment(comment.id)}>Reply</button>
+                                    </div>
+                                  </div>
+                                )}
+                              </article>
+                            )
+                          })
+                      )}
+                    </div>
+
+                    <div className="gl-comment-panel__footer">
+                      <textarea
+                        ref={commentInputRef}
+                        value={commentDraft}
+                        onChange={(e) => setCommentDraft(e.target.value)}
+                        placeholder="Write a comment..."
+                        rows={3}
+                      />
+                      <div className="gl-comment-panel__actions">
+                        <button type="button" className="gl-control-btn" onClick={() => setIsCommentPanelOpen(false)}>
+                          Close
+                        </button>
+                        <button type="button" className="gl-control-btn gl-control-btn-primary" onClick={handleAddReviewComment}>
+                          Comment
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
+
+                {fileViewMode !== 'diff' ? (
+                  <div className="gl-view-mode-banner">
+                    {fileViewMode === 'edit'
+                      ? 'Edit file mode is open. Connect a file save API to persist changes to GitLab.'
+                      : 'Full file view is not available yet. The app currently has diff data only.'}
+                  </div>
+                ) : null}
 
                 {selectedFile.too_large ? (
                   <div className="gl-changes-empty">Diff is too large and cannot be displayed.</div>
@@ -374,9 +787,10 @@ export default function GitlabFileChanges() {
                     ))}
                   </pre>
                 )}
-              </>
-            )}
-          </section>
+              </div>
+            </>
+          )}
+        </section>
         </div>
       ) : null}
     </section>

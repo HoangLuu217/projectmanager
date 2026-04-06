@@ -15,6 +15,11 @@ type DiffSummary = {
   deletions: number;
 };
 
+type FileLineStats = {
+  additions: number;
+  deletions: number;
+};
+
 const KEYWORDS = new Set([
   'const',
   'let',
@@ -186,6 +191,26 @@ function getDiffSummary(files: GitlabChangedFile[]): DiffSummary {
   }, { filesChanged: 0, additions: 0, deletions: 0 });
 }
 
+function getFileLineStats(file: GitlabChangedFile): FileLineStats {
+  if (!file.diff) {
+    return { additions: 0, deletions: 0 };
+  }
+
+  return file.diff.split('\n').reduce<FileLineStats>((acc, line) => {
+    if (line.startsWith('+++') || line.startsWith('---') || line.startsWith('@@')) {
+      return acc;
+    }
+
+    if (line.startsWith('+')) {
+      acc.additions += 1;
+    } else if (line.startsWith('-')) {
+      acc.deletions += 1;
+    }
+
+    return acc;
+  }, { additions: 0, deletions: 0 });
+}
+
 export default function GitlabCommitChanges() {
   const { projectId, commitSha } = useParams();
   const numericProjectId = Number(projectId);
@@ -297,6 +322,7 @@ export default function GitlabCommitChanges() {
                   const filePath = file.new_path || file.old_path;
                   const isActive = index === safeIndex;
                   const statusIcon = getFileStatusIcon(file);
+                  const stats = getFileLineStats(file);
                   return (
                     <button
                       type="button"
@@ -328,6 +354,14 @@ export default function GitlabCommitChanges() {
                   <strong>{selectedFile.new_path || selectedFile.old_path}</strong>
                   <span className={`gl-file-status ${getFileStatusLabel(selectedFile)}`}>
                     {getFileStatusLabel(selectedFile)}
+                  </span>
+                  <span className="gl-file-item__meta gl-diff-file-stats" aria-label={`+${getFileLineStats(selectedFile).additions} additions, -${getFileLineStats(selectedFile).deletions} deletions`}>
+                    <span className="gl-file-stat additions" title={`+${getFileLineStats(selectedFile).additions} additions`}>
+                      +{getFileLineStats(selectedFile).additions}
+                    </span>
+                    <span className="gl-file-stat deletions" title={`-${getFileLineStats(selectedFile).deletions} deletions`}>
+                      -{getFileLineStats(selectedFile).deletions}
+                    </span>
                   </span>
                 </div>
 

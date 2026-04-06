@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { Outlet, useLocation, useParams } from 'react-router-dom';
 import { projectService, type Project, type ProjectMember } from '../services/project.service';
@@ -12,6 +12,12 @@ import {
 } from '../services/gitlab.service';
 import type { GitlabOutletContext } from './gitlab/GitlabContext.ts';
 import { formatVietnamDateTime } from '../utils/datetime';
+import { useAuth } from '../auth/AuthContext';
+import {
+  connectTeamRealtimeSocket,
+  disconnectTeamRealtimeSocket,
+  subscribeProjectRealtime,
+} from '../services/team-realtime-socket.service';
 import '../styles/GitlabPage.css';
 
 const PERMISSION_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -79,7 +85,25 @@ export default function GitlabPage() {
   const [projectMembers, setProjectMembers] = useState<ProjectMember[]>([]);
 
   const skipPermissionChecks = import.meta.env.DEV && import.meta.env.VITE_SKIP_GITLAB_PERMISSION_CHECK !== 'false';
-  const effectiveProjectId = projectId;
+    const effectiveProjectId = projectId;
+  const { accessToken } = useAuth();
+
+  useEffect(() => {
+    if (!Number.isFinite(effectiveProjectId) || !accessToken) return;
+
+    connectTeamRealtimeSocket(accessToken);
+    const unsubscribe = subscribeProjectRealtime(effectiveProjectId, (event) => {
+      if (
+        event.type === 'changed' &&
+        event.source === 'gitlab-activity' &&
+        event.data?.phase === 'synced'
+      ) {
+        void loadGitlabData(effectiveProjectId, false);
+      }
+    });
+
+    return () => unsubscribe();
+  }, [effectiveProjectId, accessToken]);
 
   const canSync =
     skipPermissionChecks || myPermissions.includes('MANAGE_PERMISSIONS') || myPermissions.includes('MANAGE_MEMBER');
@@ -346,21 +370,18 @@ export default function GitlabPage() {
     );
   }
 
-  const showHeader = location.pathname.endsWith('/overview');
+  const showHeader = location.pathname.match(/\/projects\/\d+\/gitlab\/overview$/);
 
   return (
     <section className={`dashboard-section gitlab-page ${!showHeader ? 'full-page' : ''}`}>
       {showHeader && (
         <div className="section-header gitlab-header">
-          <div>
+          
             <h2>DevOps Dashboard + Security</h2>
-            <p>
-              Project: <strong>{project?.name ?? `#${effectiveProjectId}`}</strong>
-            </p>
-          </div>
+          
           <div className="gitlab-actions">
             <div className={`gitlab-sync-meta ${isDataStale ? 'is-stale' : ''}`}>
-              {lastSyncedAt ? `Last sync ${formatVietnamDateTime(lastSyncedAt)}${isDataStale ? ' • stale' : ''}` : 'Not synced yet'}
+              {lastSyncedAt ? `Last sync ${formatVietnamDateTime(lastSyncedAt)}${isDataStale ? ' � stale' : ''}` : 'Not synced yet'}
             </div>
             <button
               type="button"
@@ -398,3 +419,5 @@ export default function GitlabPage() {
     </section>
   );
 }
+
+

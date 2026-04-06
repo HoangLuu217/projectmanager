@@ -1,5 +1,5 @@
 ﻿import { useMemo, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import { useGitlabContext } from './GitlabContext.ts';
 import '../../styles/gitlab/GitlabSecurity.css';
 import type { VulnerabilitySeverity, VulnerabilityStatus, Vulnerability } from '../../services/gitlab.service';
@@ -53,6 +53,7 @@ export default function GitlabSecurity() {
   const [selectedVuln, setSelectedVuln] = useState<Vulnerability | null>(null);
   const [evidenceDrafts, setEvidenceDrafts] = useState<Record<number, { fix?: string; verify?: string }>>({});
   const { projectId } = useParams();
+  const navigate = useNavigate();
 
   const filteredVulnerabilities = useMemo(() => {
     const data = vulnerabilities
@@ -159,9 +160,44 @@ export default function GitlabSecurity() {
 
   return (
     <div className="gl-sec-container">
+      <div className="gl-page-path">
+        <span className="gl-breadcrumb-item" onClick={() => navigate('/')}>Project Hub</span>
+        <span className="gl-sec-breadcrumb-sep" style={{ margin: '0 6px' }}>/</span>
+        <span className="gl-breadcrumb-item" onClick={() => navigate(`/projects/${projectId}`)}>Projects</span>
+        <span className="gl-sec-breadcrumb-sep" style={{ margin: '0 6px' }}>/</span>
+        <span className="gl-breadcrumb-item" onClick={() => navigate(`/projects/${projectId}/gitlab/overview`)}>Gitlab</span>
+        <span className="gl-sec-breadcrumb-sep" style={{ margin: '0 6px' }}>/</span>
+        <span className="gl-breadcrumb-item">Security</span>
+      </div>
       <div className="gl-sec-header">
-        <h3><i className="bi bi-shield-check"></i> Vulnerability Report</h3>
-        <div className="gl-pipeline-actions">
+        <h3><i className="bi bi-shield-check"></i> Vulnerability Report</h3>      </div>
+      <div className="gl-sec-filterbar">
+        <div className="gl-sec-filters-left">
+          <div className="gl-sec-filter-group">
+            <label>Severity</label>
+            <select className="gl-sec-select" value={severityFilter} onChange={(e) => setSeverityFilter(e.target.value as 'ALL' | VulnerabilitySeverity)}>
+              <option value="ALL">All severities</option>
+              <option value="CRITICAL">Critical</option>
+              <option value="HIGH">High</option>
+              <option value="MEDIUM">Medium</option>
+              <option value="LOW">Low</option>
+            </select>
+          </div>
+
+          <div className="gl-sec-filter-group">
+            <label>Status</label>
+            <select className="gl-sec-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as 'ALL' | VulnerabilityStatus)}>
+              <option value="ALL">All statuses</option>
+              <option value="OPEN">Open</option>
+              <option value="ACKNOWLEDGED">Acknowledged</option>
+              <option value="IN_PROGRESS">In Progress</option>
+              <option value="FIXED">Fixed</option>
+              <option value="VERIFIED">Verified</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="gl-sec-filterbar-actions">
           <button
             className="gl-btn gl-btn-primary"
             onClick={() => void handleSyncVulnerabilities()}
@@ -170,31 +206,6 @@ export default function GitlabSecurity() {
           >
             {syncing ? 'Syncing...' : 'Sync Vulnerabilities'}
           </button>
-        </div>
-      </div>
-
-      <div className="gl-sec-filterbar">
-        <div className="gl-sec-filter-group">
-          <label>Severity</label>
-          <select className="gl-sec-select" value={severityFilter} onChange={(e) => setSeverityFilter(e.target.value as 'ALL' | VulnerabilitySeverity)}>
-            <option value="ALL">All severities</option>
-            <option value="CRITICAL">Critical</option>
-            <option value="HIGH">High</option>
-            <option value="MEDIUM">Medium</option>
-            <option value="LOW">Low</option>
-          </select>
-        </div>
-
-        <div className="gl-sec-filter-group">
-          <label>Status</label>
-          <select className="gl-sec-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as 'ALL' | VulnerabilityStatus)}>
-            <option value="ALL">All statuses</option>
-            <option value="OPEN">Open</option>
-            <option value="ACKNOWLEDGED">Acknowledged</option>
-            <option value="IN_PROGRESS">In Progress</option>
-            <option value="FIXED">Fixed</option>
-            <option value="VERIFIED">Verified</option>
-          </select>
         </div>
       </div>
 

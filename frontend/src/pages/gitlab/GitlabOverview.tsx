@@ -104,16 +104,10 @@ export default function GitlabOverview() {
   return (
     <div className="gitlab-overview-wrap">
       <div className="gitlab-overview-topbar">
-        <h3>Operational Snapshot</h3>
-        <div className="gitlab-overview-topbar-right">
-          <div className={`gitlab-overview-sync ${isDataStale ? 'is-stale' : ''}`}>
-            {lastSyncedAt ? `Last sync: ${formatVietnamDateTime(lastSyncedAt)}` : 'No sync yet'}
-          </div>
-          <div className="gitlab-overview-riskline">
+          <div className="gitlab-overview-riskline-right">
             <span className="risk-pill risk-warn">Open MRs: {kpis.openMrs}</span>
             <span className="risk-pill risk-bad">Critical: {kpis.criticalOpen}</span>
           </div>
-        </div>
       </div>
 
       <div className="gitlab-kpi-grid">

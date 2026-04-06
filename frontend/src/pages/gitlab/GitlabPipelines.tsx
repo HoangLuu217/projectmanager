@@ -1,13 +1,13 @@
-﻿import { useMemo, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useMemo, useState } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
 import { useGitlabContext } from './GitlabContext.ts';
 import { gitlabService, type GitlabPipelineJob } from '../../services/gitlab.service';
 import '../../styles/gitlab/GitlabPipelines.css';
-import { getAvatarInitials, resolveAvatarUrl } from '../../utils/avatar';
-
+import { getAvatarInitials, resolveAvatarUrl } from '../../utils/avatar';import { PipelineStagesDisplay } from './PipelineStagesDisplay';
 export default function GitlabPipelines() {
   const { pipelines, commits, configMissing } = useGitlabContext();
   const { projectId } = useParams();
+  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<'ALL' | 'FINISHED'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedPipelineId, setExpandedPipelineId] = useState<number | null>(null);
@@ -75,6 +75,16 @@ export default function GitlabPipelines() {
 
   return (
     <div className="gl-pipeline-container">
+      <div className="gl-page-path">
+        <span className="gl-breadcrumb-item" onClick={() => navigate('/')}>Project Hub</span>
+        <span className="gl-sec-breadcrumb-sep" style={{ margin: '0 6px' }}>/</span>
+        <span className="gl-breadcrumb-item" onClick={() => navigate(`/projects/${projectId}`)}>Projects</span>
+        <span className="gl-sec-breadcrumb-sep" style={{ margin: '0 6px' }}>/</span>
+        <span className="gl-breadcrumb-item" onClick={() => navigate(`/projects/${projectId}/gitlab/overview`)}>Gitlab</span>
+        <span className="gl-sec-breadcrumb-sep" style={{ margin: '0 6px' }}>/</span>
+        <span className="gl-breadcrumb-item">Pipelines</span>
+      </div>
+
       <div className="gl-pipeline-tabs">
         <button
           type="button"
@@ -91,10 +101,8 @@ export default function GitlabPipelines() {
           Finished <span>{finishedCount}</span>
         </button>
         <button type="button" className="gl-pipeline-tab static">Running <span>{runningCount}</span></button>
-      </div>
 
-      <div className="gl-pipeline-filterbar">
-        <div className="gl-filter-actions-right">
+        <div className="gl-filter-actions-right" style={{ alignSelf: 'center' }}>
           <button type="button" className="gl-btn-light">View analytics</button>
           <button type="button" className="gl-btn-light">Clear runner caches</button>
           <button type="button" className="gl-btn-primary">New pipeline</button>
@@ -164,11 +172,7 @@ export default function GitlabPipelines() {
                   )}
                   <span>{authorName}</span>
                 </div>
-                <div className="gl-stages">
-                  <i className={`bi bi-check-circle${pipeline.status === 'FAILED' ? '' : '-fill'}`} />
-                  <i className={`bi bi-check-circle${pipeline.status === 'RUNNING' ? '' : '-fill'}`} />
-                  <i className={`bi ${pipeline.status === 'RUNNING' ? 'bi-arrow-repeat stage-spin' : 'bi-check-circle-fill'}`} />
-                </div>
+                <PipelineStagesDisplay projectId={Number(projectId)} pipelineGitlabId={pipelineGitlabId} />
                 <div className="gl-row-actions">
                   {pipeline.web_url ? (
                     <a className="gl-row-link" href={pipeline.web_url} target="_blank" rel="noreferrer" title="Open pipeline in GitLab">
@@ -214,3 +218,4 @@ export default function GitlabPipelines() {
     </div>
   );
 }
+
