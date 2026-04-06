@@ -15,6 +15,8 @@ import {
   onNotificationDeleted,
   onNotificationNew,
 } from '../../services/notification-socket.service';
+import { SearchBox } from './SearchBox';
+import type { SearchResult } from '../../services/search.service';
 
 type TopBarProps = {
   user?: UserInfo | null;
@@ -52,6 +54,13 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
       .slice(0, 2)
       .map((part) => part[0]?.toUpperCase())
       .join('');
+  }, [user?.full_name]);
+
+  const firstName = useMemo(() => {
+    const name = user?.full_name?.trim();
+    if (!name) return '';
+    const parts = name.split(' ').filter(Boolean);
+    return parts[parts.length - 1] ?? '';
   }, [user?.full_name]);
 
   const isGitlabConnected = useMemo(() => {
@@ -287,15 +296,38 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
     navigate('/profile');
   };
 
+  const handleSearchResultSelect = (result: SearchResult) => {
+    if (result.type === 'project') {
+      navigate(`/projects/${result.id}`);
+    } else if (result.type === 'task') {
+      navigate(`/projects/${result.project_id}`);
+    } else if (result.type === 'team') {
+      navigate(`/projects/${result.project_id}`);
+    } else if (result.type === 'user') {
+      navigate(`/profile`);
+    }
+  };
+
   const handleProjectCreated = (project: Project, mode: 'local' | 'gitlab') => {
     emitProjectsRefresh({ projectId: project.id, mode });
     setToastMessage(mode === 'gitlab' ? 'Project created from GitLab successfully.' : 'Project created successfully.');
     setIsCreateOpen(false);
-    navigate(`/projects/${project.id}`);
+    navigate(`/projects/${project.id}`, { state: { project } });
   };
 
   return (
     <header className="topbar">
+      <div className="topbar-greeting">
+        <span>Welcome back</span>
+        <strong>{firstName}</strong>
+      </div>
+      <div className="topbar-center">
+        <SearchBox onResultSelect={handleSearchResultSelect} />
+        <button type="button" className="create-project-btn" onClick={handleOpenCreate}>
+          <i className="bi bi-plus-lg" aria-hidden="true" />
+          <span>Create</span>
+        </button>
+      </div>
       <div className="topbar-actions">
         <div className="notification-shell">
           <button
@@ -345,7 +377,6 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
             </div>
           )}
         </div>
-        <button type="button" className="btn btn-primary" onClick={handleOpenCreate}>Create</button>
         <button
           type="button"
           className="avatar-button"

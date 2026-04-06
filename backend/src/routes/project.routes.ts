@@ -165,4 +165,10 @@ router.delete(
   controller.revokePermission.bind(controller)
 );
 
+router.get(
+  "/search/list",
+  authenticateAccessToken,
+  controller.searchProjects.bind(controller)
+);
+
 export default router;
