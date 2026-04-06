@@ -124,7 +124,8 @@ export default function GitlabMergeRequests() {
                   <span className="gl-mr-id">!{mr.gitlab_mr_iid ?? mr.id}</span>
                   <span className="gl-mr-meta-text"> created {getTimeAgo(mr.created_at)}</span>
                   {mr.pipeline_status ? <span className={`gl-mr-badge gl-pipeline-${mr.pipeline_status.toLowerCase()}`}>{mr.pipeline_status}</span> : null}
-                  <span className="gl-mr-badge gl-comment-badge">💬 {mr.comment_count ?? 0}</span>
+                  <span className="gl-mr-badge gl-comment-badge">
+                    <i className="bi bi-chat-square-text"> {mr.comment_count ?? 0}</i></span>
                 </div>
               </div>
               <div className="gl-mr-updated">updated {getTimeAgo(mr.updated_at)} · {formatVietnamDateTime(mr.updated_at)}</div>
