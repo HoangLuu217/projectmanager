@@ -326,7 +326,7 @@ export const MyProjectsPage = () => {
                 </span>
                 <div className="project-row__title-wrap">
                   <h3>
-                    <Link to={`/projects/${project.id}`}>{project.name}</Link>
+                    <Link to={`/projects/${project.id}`} state={{ project }}>{project.name}</Link>
                     <span className="project-row__badge">{formatRoleLabel(project.memberRole)}</span>
                     <span className="project-row__visibility" title={visibilityInfo.label} aria-label={visibilityInfo.label}>
                       <i className={`bi ${visibilityInfo.icon}`} aria-hidden="true" />

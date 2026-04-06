@@ -425,6 +425,53 @@ export class ProjectController {
     }
   }
 
+  async leaveProject(req: Request, res: Response) {
+    try {
+      const projectId = parseInt(req.params.id as string);
+      const actorUserId = req.user!.sub;
+      const nextOwnerFromQuery = Number(req.query.nextOwnerUserId);
+      const member = await projectService.leaveProject(
+        projectId,
+        actorUserId,
+        Number.isFinite(nextOwnerFromQuery) ? nextOwnerFromQuery : undefined,
+      );
+      const actorUser = await this.getUserSummary(actorUserId);
+
+      await ProjectActivityService.log({
+        projectId,
+        userId: actorUserId,
+        type: "REMOVE_MEMBER",
+        entityType: "PROJECT_MEMBER",
+        entityId: member.id,
+        description: JSON.stringify({
+          target_user: actorUser,
+          role: member.role,
+          reason: "self-leave",
+        }),
+      });
+
+      res.json(member);
+    } catch (err: any) {
+      if (err.message === "Project member not found") {
+        res.status(404).json({ error: err.message });
+        return;
+      }
+      if (err.message === "Project owner cannot leave project") {
+        res.status(400).json({ error: err.message });
+        return;
+      }
+      if (err.message === "Project owner cannot leave project without transferring ownership") {
+        res.status(400).json({ error: err.message });
+        return;
+      }
+      if (err.message === "Next owner must be another project member") {
+        res.status(400).json({ error: err.message });
+        return;
+      }
+      res.status(500).json({ error: err.message });
+    }
+  }
+
   // ===== members =====
 
   async addMember(req: Request, res: Response) {
