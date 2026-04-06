@@ -4,12 +4,15 @@ import type { UserInfo } from '../../services/user.service';
 import { userService } from '../../services/user.service';
 import { useAuth } from '../../auth/AuthContext';
 import { notificationService, type NotificationItem } from '../../services/notification.service';
+import { invitationService } from '../../services/invitation.service';
+import { NotificationItemRow } from '../notifications/NotificationItemRow';
 import type { Project } from '../../services/project.service';
 import { CreateProjectModal } from '../project/CreateProjectModal';
 import { emitProjectsRefresh } from '../../utils/project-events';
 import {
   connectNotificationSocket,
   disconnectNotificationSocket,
+  onNotificationDeleted,
   onNotificationNew,
 } from '../../services/notification-socket.service';
 import { SearchBox } from './SearchBox';
@@ -33,6 +36,10 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [liveAvatarUrl, setLiveAvatarUrl] = useState<string | null>(null);
+  const [joinBusy, setJoinBusy] = useState<{ invitationId: number; action: 'approve' | 'reject' } | null>(
+    null
+  );
+  const [acceptInviteBusyToken, setAcceptInviteBusyToken] = useState<string | null>(null);
 
   const withCacheBuster = (url: string): string => {
     const separator = url.includes('?') ? '&' : '?';
@@ -124,9 +131,14 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
       });
       setHasLoadedNotifications(true);
     });
+    const offDeleted = onNotificationDeleted((ids) => {
+      setItems((prev) => prev.filter((item) => !ids.includes(item.id)));
+      setExpandedNotificationId((prev) => (prev != null && ids.includes(prev) ? null : prev));
+    });
 
     return () => {
       offNew();
+      offDeleted();
       disconnectNotificationSocket();
     };
   }, [user?.id, accessToken]);
@@ -218,6 +230,51 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
     }
   };
 
+  const handleJoinApprove = async (notification: NotificationItem, invitationId: number) => {
+    setJoinBusy({ invitationId, action: 'approve' });
+    try {
+      await invitationService.approveInvitation(invitationId);
+      await notificationService.markAsRead(notification.id, true);
+      await loadNotifications();
+      setToastMessage('Join request approved.');
+    } catch (error) {
+      console.error('Failed to approve join request:', error);
+    } finally {
+      setJoinBusy(null);
+    }
+  };
+
+  const handleJoinReject = async (notification: NotificationItem, invitationId: number) => {
+    setJoinBusy({ invitationId, action: 'reject' });
+    try {
+      await invitationService.rejectInvitation(invitationId);
+      await notificationService.markAsRead(notification.id, true);
+      await loadNotifications();
+      setToastMessage('Join request rejected.');
+    } catch (error) {
+      console.error('Failed to reject join request:', error);
+    } finally {
+      setJoinBusy(null);
+    }
+  };
+
+  const handleAcceptInvite = async (notification: NotificationItem, token: string) => {
+    setAcceptInviteBusyToken(token);
+    try {
+      const preview = await invitationService.getInvitationByToken(token);
+      await invitationService.acceptInvitation(token);
+      await notificationService.markAsRead(notification.id, true);
+      await loadNotifications();
+      setIsNotificationOpen(false);
+      setToastMessage('You joined the project.');
+      navigate(`/projects/${preview.project_id}/members`, { replace: true });
+    } catch (error) {
+      console.error('Failed to accept invitation:', error);
+    } finally {
+      setAcceptInviteBusyToken(null);
+    }
+  };
+
   const handleOpenCreate = () => {
     setIsCreateOpen(true);
     setIsAvatarMenuOpen(false);
@@ -303,31 +360,17 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
               ) : (
                 <div className="notification-popover__list">
                   {items.map((item) => (
-                    <article
+                    <NotificationItemRow
                       key={item.id}
-                      className={`notification-row${item.is_read ? '' : ' unread'}${expandedNotificationId === item.id ? ' active' : ''}`}
-                      role="button"
-                      tabIndex={0}
-                      aria-expanded={expandedNotificationId === item.id}
-                      onClick={() => void handleOpenDetail(item)}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter' || event.key === ' ') {
-                          event.preventDefault();
-                          void handleOpenDetail(item);
-                        }
-                      }}
-                    >
-                      <div className="notification-row__content">
-                        <strong>{item.title}</strong>
-                        <span>{new Date(item.created_at).toLocaleString()}</span>
-                      </div>
-                      {!item.is_read && <span className="notification-unread-dot" aria-hidden="true" />}
-                      {expandedNotificationId === item.id && (
-                        <div className="notification-detail">
-                          <p>{item.content}</p>
-                        </div>
-                      )}
-                    </article>
+                      item={item}
+                      expanded={expandedNotificationId === item.id}
+                      onActivate={(n) => void handleOpenDetail(n)}
+                      joinBusy={joinBusy}
+                      onJoinApprove={(n, id) => void handleJoinApprove(n, id)}
+                      onJoinReject={(n, id) => void handleJoinReject(n, id)}
+                      acceptInviteBusyToken={acceptInviteBusyToken}
+                      onAcceptInvite={(n, token) => void handleAcceptInvite(n, token)}
+                    />
                   ))}
                 </div>
               )}

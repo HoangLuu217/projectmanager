@@ -3,7 +3,6 @@ import { Link, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuth } from '../auth/AuthContext';
 import { projectService, type Project, type ProjectActivity, type ProjectMember } from '../services/project.service';
-import { formatVietnamDateTime } from '../utils/datetime';
 import { gitlabService } from '../services/gitlab.service';
 import {
   connectTeamRealtimeSocket,
@@ -50,7 +49,11 @@ export const ProjectActivityPage = () => {
         return;
       }
 
-      if (event.source === 'team' || event.source === 'gitlab-activity') {
+      if (
+        event.source === 'team' ||
+        event.source === 'gitlab-activity' ||
+        event.source === 'internal-project'
+      ) {
         void refreshActivities();
       }
     });
@@ -341,6 +344,45 @@ export const ProjectActivityPage = () => {
     return null;
   };
 
+  const getGitlabNoteUrl = (activity: ProjectActivity): string | null => {
+    if (!gitlabProjectUrl || activity.source !== 'GITLAB') {
+      return null;
+    }
+    const n = activity.gitlab_note;
+    if (!n?.id || !n.noteable_iid) {
+      return null;
+    }
+    const anchor = `#note_${n.id}`;
+    const iid = n.noteable_iid;
+    const t = (n.noteable_type || '').toLowerCase();
+    if (t.includes('merge')) {
+      return `${gitlabProjectUrl}/-/merge_requests/${iid}${anchor}`;
+    }
+    if (t.includes('snippet')) {
+      return `${gitlabProjectUrl}/-/snippets/${iid}${anchor}`;
+    }
+    return `${gitlabProjectUrl}/-/work_items/${iid}${anchor}`;
+  };
+
+  const getActivityActionLineUrl = (activity: ProjectActivity): string | null => {
+    const noteUrl = getGitlabNoteUrl(activity);
+    if (noteUrl) {
+      return noteUrl;
+    }
+    if (activity.source !== 'GITLAB') {
+      return null;
+    }
+    const actionLower = (activity.action || '').toLowerCase();
+    const looksComment =
+      actionLower.includes('comment') ||
+      /note/i.test(activity.entity_type || '') ||
+      inferEventKey(activity) === 'comment';
+    if (looksComment) {
+      return getEntityUrl(activity);
+    }
+    return null;
+  };
+
   const getEntityDisplayId = (activity: ProjectActivity) => {
     if (/issue|work.?item/i.test(activity.entity_type) || /merge/i.test(activity.entity_type)) {
       if (activity.target_iid && /^\d+$/.test(activity.target_iid)) {
@@ -387,29 +429,6 @@ export const ProjectActivityPage = () => {
     return `${pieces[0].slice(0, 1)}${pieces[pieces.length - 1].slice(0, 1)}`.toUpperCase();
   };
 
-  if (loading) {
-    return (
-      <section className="project-detail-shell">
-        <div className="empty-card">
-          <p>Loading project activity...</p>
-        </div>
-      </section>
-    );
-  }
-
-  if (error || !project) {
-    return (
-      <section className="project-detail-shell">
-        <div className="empty-card">
-          <p className="error-text">{error ?? 'Project not found.'}</p>
-          <button type="button" className="btn btn-secondary" onClick={() => void loadData()}>
-            Try again
-          </button>
-        </div>
-      </section>
-    );
-  }
-
   return (
     <section className="project-detail-shell project-overview-page">
       <section className="project-detail-panel align-content-start">
@@ -421,7 +440,19 @@ export const ProjectActivityPage = () => {
           <strong className="text-body">Activity</strong>
         </p>
 
-
+        {loading ? (
+          <div className="empty-card">
+            <p>Loading project activity…</p>
+          </div>
+        ) : error || !project ? (
+          <div className="empty-card">
+            <p className="error-text">{error ?? 'Project not found.'}</p>
+            <button type="button" className="btn btn-secondary" onClick={() => void loadData()}>
+              Try again
+            </button>
+          </div>
+        ) : (
+          <>
         <ul className="nav nav-pills flex-wrap gap-2 mb-3 activity-source-tabs">
           {[
             { key: 'GITLAB', label: 'GitLab events' },
@@ -475,7 +506,10 @@ export const ProjectActivityPage = () => {
           </div>
         ) : (
           <div className="activity-feed">
-            {visibleActivities.map((activity) => (
+            {visibleActivities.map((activity) => {
+              const actionLineUrl = getActivityActionLineUrl(activity);
+              const summaryText = formatActivityLineText(activity);
+              return (
               <article className="activity-entry" key={activity.id}>
                 <div className="activity-entry__main">
                   {activity.actor?.avatar_url ? (
@@ -502,7 +536,18 @@ export const ProjectActivityPage = () => {
                     </div>
                     <div className="small activity-entry__line activity-entry__summary">
                       <i className={`bi ${getEventIconClass(activity)} activity-entry__icon`} aria-hidden="true" />
-                      <span className="activity-entry__line-text">{formatActivityLineText(activity)}</span>
+                      {actionLineUrl ? (
+                        <a
+                          href={actionLineUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="activity-link activity-entry__line-text"
+                        >
+                          {summaryText}
+                        </a>
+                      ) : (
+                        <span className="activity-entry__line-text">{summaryText}</span>
+                      )}
                       {activity.source === 'GITLAB' && getEntityUrl(activity) ? (
                         <>
                           <span className="text-muted">-</span>
@@ -540,12 +585,14 @@ export const ProjectActivityPage = () => {
                   </div>
                 </div>
                 <div className="project-activity-row__meta d-flex flex-column align-items-end gap-1">
-                  <span>{formatVietnamDateTime(activity.occurred_at)}</span>
                   <time className="small text-muted activity-entry__time">{formatTimeAgo(activity.occurred_at)}</time>
                 </div>
               </article>
-            ))}
+              );
+            })}
           </div>
+        )}
+          </>
         )}
       </section>
     </section>

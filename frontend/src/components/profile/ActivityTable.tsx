@@ -4,9 +4,12 @@ import type { UserActivity } from '../../services/user.service';
 
 type ActivityTableProps = {
   activities: UserActivity[];
+  loading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
 };
 
-export const ActivityTable = ({ activities }: ActivityTableProps) => {
+export const ActivityTable = ({ activities, loading = false, error = null, onRetry }: ActivityTableProps) => {
   const [sourceFilter, setSourceFilter] = useState<'ALL' | 'GITLAB' | 'INTERNAL'>('ALL');
   const [eventFilter, setEventFilter] = useState<string>('all');
   const nowTick = Date.now();
@@ -215,15 +218,28 @@ export const ActivityTable = ({ activities }: ActivityTableProps) => {
   ];
 
   return (
-    <section className="dashboard-section project-detail-panel align-content-start">
+    <section className="dashboard-section project-detail-panel project-overview-page align-content-start">
       <p className="small text-muted mb-2">
         Project Hub / <strong className="text-body">Activity</strong>
       </p>
-      {activities.length === 0 ? (
+      {loading ? (
+        <div className="empty-card">
+          <p>Loading activity feed…</p>
+        </div>
+      ) : error ? (
+        <div className="empty-card">
+          <p className="error-text">{error}</p>
+          {onRetry ? (
+            <button type="button" className="btn btn-secondary" onClick={onRetry}>
+              Try again
+            </button>
+          ) : null}
+        </div>
+      ) : activities.length === 0 ? (
         <div className="empty-card">
           <p>No recent activity.</p>
         </div>
-      ) : ( 
+      ) : (
         <div>
           <ul className="nav nav-pills flex-wrap gap-2 mb-3 activity-source-tabs">
             {sourceTabs.map((tab) => (

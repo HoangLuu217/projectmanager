@@ -117,6 +117,12 @@ export type ProjectActivity = {
   entity_id: string;
   target_iid?: string | null;
   target_title?: string | null;
+  /** GitLab Note events: links comment to issue/MR/snippet on GitLab. */
+  gitlab_note?: {
+    id: string;
+    noteable_type: string | null;
+    noteable_iid: string | null;
+  } | null;
   occurred_at: string;
   actor: ProjectActivityActor;
   commit?: ProjectActivityCommit;

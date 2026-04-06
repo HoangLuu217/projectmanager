@@ -425,6 +425,10 @@ export class ProjectService {
 
     // Remove dependent permission rows first to satisfy FK constraints.
     await this.projectMemberPermissionRepo.delete({ project_member_id: member.id });
+    await this.projectFavoriteRepo.delete({
+      user_id: userId,
+      project_id: projectId,
+    });
     await this.projectMemberRepo.remove(member);
     return member;
   }

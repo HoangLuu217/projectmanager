@@ -179,29 +179,6 @@ export const ProjectWebhookPage = () => {
     setTriggers((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  if (loading) {
-    return (
-      <section className="project-webhook-shell">
-        <div className="empty-card">
-          <p>Loading webhook data...</p>
-        </div>
-      </section>
-    );
-  }
-
-  if (error && !webhookInfo) {
-    return (
-      <section className="project-webhook-shell">
-        <div className="empty-card">
-          <p className="error-text">{error}</p>
-          <button type="button" className="btn btn-secondary" onClick={() => void loadWebhookData()}>
-            Try again
-          </button>
-        </div>
-      </section>
-    );
-  }
-
   const hooks: GitlabProjectWebhook[] = webhookInfo?.webhooks ?? [];
 
   return (
@@ -213,8 +190,22 @@ export const ProjectWebhookPage = () => {
         <h1>Webhooks</h1>
         <p>Use webhooks to send notifications to external applications in response to events in a GitLab project or group. Consider using an integration instead.</p>
       </header>
-      {error ? <div className="error-banner">{error}</div> : null}
       {toast ? <div className={`app-toast ${toast.type === 'error' ? 'toast-error' : 'toast-success'}`}>{toast.message}</div> : null}
+
+      {loading ? (
+        <div className="empty-card">
+          <p>Loading webhook data…</p>
+        </div>
+      ) : !webhookInfo ? (
+        <div className="empty-card">
+          <p className="error-text">{error ?? 'Unable to load webhooks.'}</p>
+          <button type="button" className="btn btn-secondary" onClick={() => void loadWebhookData()}>
+            Try again
+          </button>
+        </div>
+      ) : (
+        <>
+      {error ? <div className="error-banner">{error}</div> : null}
 
       <section className="project-webhook-card">
         <div className="project-webhook-card__header">
@@ -307,6 +298,8 @@ export const ProjectWebhookPage = () => {
           </div>
         )}
       </section>
+        </>
+      )}
     </section>
   );
 };
