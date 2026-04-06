@@ -71,7 +71,7 @@ export default function GitlabCommits() {
         <span className="gl-breadcrumb-separator">/</span>
         <Link to={`/projects/${projectId}/gitlab/overview`}>Gitlab</Link>
         <span className="gl-breadcrumb-separator">/</span>
-        <Link to={`/projects/${projectId}/gitlab/commits`} className="gl-breadcrumb-current">Commits</Link>
+        <Link to={`/projects/${projectId}/gitlab/commits`} className="text-body gl-breadcrumb-current"><strong>Commits</strong></Link>
       </nav>
       <div className="gl-commits-toolbar">
         <div className="gl-toolbar-left">

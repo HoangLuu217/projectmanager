@@ -167,7 +167,7 @@ export default function GitlabSecurity() {
         <span className="gl-sec-breadcrumb-sep" style={{ margin: '0 6px' }}>/</span>
         <span className="gl-breadcrumb-item" onClick={() => navigate(`/projects/${projectId}/gitlab/overview`)}>Gitlab</span>
         <span className="gl-sec-breadcrumb-sep" style={{ margin: '0 6px' }}>/</span>
-        <span className="gl-breadcrumb-item">Security</span>
+        <strong className="text-body gl-breadcrumb-item">Security</strong>
       </div>
       <div className="gl-sec-header">
         <h3><i className="bi bi-shield-check"></i> Vulnerability Report</h3>      </div>
