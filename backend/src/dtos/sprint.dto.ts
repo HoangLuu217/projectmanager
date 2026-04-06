@@ -10,10 +10,6 @@ export class CreateSprintDto {
   @IsInt()
   project_id: number;
 
-  @IsOptional()
-  @IsInt()
-  team_id?: number;
-
   @IsString()
   name: string;
 
