@@ -1,6 +1,11 @@
 .gl-pipeline-container {
 	margin: 0;
-	min-height: calc(100vh - 61px);
+	display: flex;
+	flex-direction: column;
+    flex: 1;
+    min-height: 0;
+	height: 100%;
+	overflow: hidden;
 	background: linear-gradient(135deg, #e8f0ef 0%, #e7eef5 30%, #f4eee6 72%, #fff7d8 100%);
 	color: #111827;
 }
@@ -369,4 +374,39 @@
 		grid-template-columns: 1fr;
 		gap: 8px;
 	}
+}
+
+.gl-pipeline-list {
+    flex: 1;
+    overflow-y: auto;
+}
+
+
+
+
+
+
+@media (max-width: 576px) {
+    .gl-commits-toolbar, .gl-breadcrumb, .gl-mr-header, .gl-mr-filter-bar, .gl-sec-filterbar, .gl-pipeline-tabs, .gl-pipeline-filterbar {
+        padding-left: 12px;
+        padding-right: 12px;
+    }
+}
+
+@media (max-width: 768px) {
+    .gl-pipeline-filterbar {
+        flex-direction: column;
+    flex: 1;
+    min-height: 0;
+        align-items: stretch;
+    }
+    .gl-pipeline-filterbar.second-row {
+        grid-template-columns: 1fr;
+    }
+    .gl-pipeline-job-row {
+        grid-template-columns: 1fr auto;
+    }
+    .gl-job-stage {
+        display: none;
+    }
 }
