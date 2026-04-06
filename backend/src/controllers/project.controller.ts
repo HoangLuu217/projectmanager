@@ -660,4 +660,23 @@ export class ProjectController {
       res.status(500).json({ error: err.message });
     }
   }
+
+  // ===== search =====
+
+  async searchProjects(req: Request, res: Response) {
+    try {
+      const userId = req.user!.sub;
+      const query = String(req.query.query || '').trim();
+      
+      if (query.length < 2) {
+        return res.json([]);
+      }
+
+      const limit = Math.min(Math.max(parseInt(req.query.limit as string) || 10, 1), 20);
+      const projects = await projectService.searchProjects(userId, query, limit);
+      res.json(projects);
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  }
 }

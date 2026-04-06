@@ -6,7 +6,10 @@ import {
   NotificationType,
 } from "../models/notification.model";
 import { User } from "../models/user.model";
-import { emitNotificationCreated } from "../socket/notification.socket";
+import {
+  emitNotificationCreated,
+  emitNotificationDeleted,
+} from "../socket/notification.socket";
 
 type CreateNotificationInput = {
   userEmail: string;
@@ -114,6 +117,55 @@ class NotificationService {
 
     return {
       affected: result.affected ?? 0,
+    };
+  }
+
+  async deleteByUserIdTypeAndRefId(
+    userId: number,
+    type: NotificationType,
+    refId: string
+  ) {
+    const result = await this.notificationRepo
+      .createQueryBuilder()
+      .delete()
+      .from(Notification)
+      .where("user_id = :userId", { userId })
+      .andWhere("type = :type", { type })
+      .andWhere("ref_id = :refId", { refId })
+      .execute();
+
+    return {
+      affected: result.affected ?? 0,
+    };
+  }
+
+  /** Matches `invite:{token}` and `invite:{token}:{projectId}`; notifies clients via socket */
+  async deleteInvitationReceivedByInviteToken(userId: number, token: string) {
+    const prefix = `invite:${token}`;
+    const rows = await this.notificationRepo
+      .createQueryBuilder("n")
+      .where("n.user_id = :userId", { userId })
+      .andWhere("n.type = :type", { type: NotificationType.INVITATION_RECEIVED })
+      .andWhere("n.ref_id LIKE :prefix", { prefix: `${prefix}%` })
+      .getMany();
+
+    const ids = rows.map((n) => n.id);
+    if (!ids.length) {
+      return { affected: 0 };
+    }
+
+    await this.notificationRepo
+      .createQueryBuilder()
+      .delete()
+      .from(Notification)
+      .where("id IN (:...ids)", { ids })
+      .andWhere("user_id = :userId", { userId })
+      .execute();
+
+    emitNotificationDeleted(userId, ids);
+
+    return {
+      affected: ids.length,
     };
   }
 

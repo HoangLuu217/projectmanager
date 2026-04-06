@@ -176,4 +176,20 @@ try {
 
 
 }
+
+async searchTasks(req: AuthenticatedRequest, res: Response) {
+try {
+  const query = String(req.query.query || '').trim();
+
+  if (query.length < 2) {
+    return res.json([]);
+  }
+
+  const limit = Math.min(Math.max(parseInt(req.query.limit as string) || 10, 1), 20);
+  const tasks = await service.searchTasks(req.user.sub, query, limit);
+  res.json(tasks);
+} catch (err: any) {
+  res.status(500).json({ message: err.message });
+}
+}
 }

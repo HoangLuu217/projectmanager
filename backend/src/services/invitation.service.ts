@@ -9,6 +9,8 @@ import { ProjectMemberPermission, ProjectPermission } from '../models/project-me
 import { User } from '../models/user.model';
 import { notificationService } from './notification.service';
 import { NotificationType } from '../models/notification.model';
+import { ProjectActivityService } from './project-activity.service';
+import { emitProjectActivityChanged } from '../socket/team-realtime.socket';
 import { addProjectMember } from './gitlab.service';
 import { GitlabConfig } from '../models/gitlab-config.model';
 import { AuthProvider, UserProvider } from '../models/user-provider.model';
@@ -24,6 +26,29 @@ export class InvitationService {
 
   private normalizeEmail(email: string): string {
     return email.normalize('NFKC').trim().toLowerCase();
+  }
+
+  private async getUserSummaryForActivity(userId: number) {
+    const u = await this.userRepo.findOneBy({ id: userId });
+    if (!u) {
+      return { id: userId, name: null as string | null, email: null as string | null };
+    }
+    return {
+      id: u.id,
+      name: u.full_name ?? null,
+      email: u.email ?? null,
+    };
+  }
+
+  private emitProjectMemberActivity(projectId: number) {
+    emitProjectActivityChanged({
+      type: 'changed',
+      team_id: 0,
+      project_id: projectId,
+      source: 'internal-project',
+      occurred_at: new Date().toISOString(),
+      data: { reason: 'project-member-change' },
+    });
   }
 
   async createProjectJoinLink(projectId: number, creatorId: number, role: ProjectRole) {
@@ -143,6 +168,17 @@ export class InvitationService {
       expiredAt,
     });
 
+    if (existingUser) {
+      await notificationService.createNotification({
+        userId: existingUser.id,
+        type: NotificationType.INVITATION_RECEIVED,
+        title: `Invitation: ${project.name}`,
+        content: `${inviterLabel} invited you to this project as ${data.role}. Use Accept below to join, or open the project first.`,
+        refId: `invite:${invitationToken}:${projectId}`,
+        refTable: null,
+      });
+    }
+
     return {
       ...saved,
       invite_link: this.buildInviteLink(saved.token),
@@ -247,12 +283,31 @@ export class InvitationService {
 
     await this.tryAddGitlabMember(invitation.project_id, userId, invitation.requested_role);
 
+    const targetUser = await this.getUserSummaryForActivity(userId);
+    await ProjectActivityService.log({
+      projectId: invitation.project_id,
+      userId,
+      type: 'ADD_MEMBER',
+      entityType: 'PROJECT_MEMBER',
+      entityId: savedMember.id,
+      description: JSON.stringify({
+        target_user: targetUser,
+        role: invitation.requested_role,
+        via: 'invitation_token',
+      }),
+    });
+    this.emitProjectMemberActivity(invitation.project_id);
+
     const project = await this.projectRepo.findOneBy({ id: invitation.project_id });
+    const projectName = project?.name ?? 'Project';
+
+    await notificationService.deleteInvitationReceivedByInviteToken(userId, token);
+
     await notificationService.sendAndSaveByUserId({
       userId,
       type: NotificationType.JOIN_REQUEST_APPROVED,
-      title: 'Invitation accepted',
-      content: `You joined project "${project?.name}" as ${invitation.requested_role}.`,
+      title: `Joined: ${projectName}`,
+      content: `You are now a member of "${projectName}" as ${invitation.requested_role}.`,
       refId: String(invitation.project_id),
       refTable: null,
     });
@@ -305,12 +360,28 @@ export class InvitationService {
 
     await this.tryAddGitlabMember(invitation.project_id, invitation.user_id, invitation.requested_role);
 
+    const addedUser = await this.getUserSummaryForActivity(invitation.user_id);
+    await ProjectActivityService.log({
+      projectId: invitation.project_id,
+      userId: approverId,
+      type: 'ADD_MEMBER',
+      entityType: 'PROJECT_MEMBER',
+      entityId: savedMember.id,
+      description: JSON.stringify({
+        target_user: addedUser,
+        role: invitation.requested_role,
+        via: 'join_request_approved',
+      }),
+    });
+    this.emitProjectMemberActivity(invitation.project_id);
+
     const project = await this.projectRepo.findOneBy({ id: invitation.project_id });
+    const projectName = project?.name ?? 'Project';
     await notificationService.sendAndSaveByUserId({
       userId: invitation.user_id,
       type: NotificationType.JOIN_REQUEST_APPROVED,
-      title: 'Join request approved',
-      content: `Your request to join project "${project?.name}" as ${invitation.requested_role} has been approved.`,
+      title: `Join approved: ${projectName}`,
+      content: `Your request to join "${projectName}" as ${invitation.requested_role} was approved.`,
       refId: String(invitation.project_id),
       refTable: null,
     });
@@ -408,9 +479,9 @@ export class InvitationService {
         notificationService.createNotification({
           userId: owner.userId,
           type: NotificationType.JOIN_REQUEST,
-          title: 'New join request',
-          content: `${user.full_name?.trim() || user.email} requested to join project "${project.name}" as ${role}.`,
-          refId: String(projectId),
+          title: `Join request: ${project.name}`,
+          content: `${user.full_name?.trim() || user.email} asked to join as ${role}. Approve or reject below.`,
+          refId: `inv:${saved.id}`,
           refTable: null,
         })
       )
