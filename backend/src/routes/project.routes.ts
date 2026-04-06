@@ -100,6 +100,13 @@ router.delete(
   controller.deleteProject.bind(controller)
 );
 
+router.delete(
+  "/:id/leave",
+  authenticateAccessToken,
+  requireProjectPermission(ProjectPermission.VIEW_PROJECT),
+  controller.leaveProject.bind(controller)
+);
+
 // activities
 router.get(
   "/:id/activities",

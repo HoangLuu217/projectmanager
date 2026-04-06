@@ -18,6 +18,7 @@ export const Sidebar = () => {
   const [favoriteProjects, setFavoriteProjects] = useState<Project[]>([]);
   const [isFavoriteLoading, setIsFavoriteLoading] = useState(false);
   const [favoriteActionProjectId, setFavoriteActionProjectId] = useState<number | null>(null);
+  const [projectMemberCount, setProjectMemberCount] = useState<number | null>(null);
 
   const loadFavoriteProjects = useCallback(async () => {
     try {
@@ -46,6 +47,34 @@ export const Sidebar = () => {
   useEffect(() => {
     void loadFavoriteProjects();
   }, [loadFavoriteProjects]);
+
+  useEffect(() => {
+    if (!isProjectWorkspace || !projectId) {
+      setProjectMemberCount(null);
+      return;
+    }
+
+    let isMounted = true;
+
+    void (async () => {
+      try {
+        const members = await projectService.getProjectMembers(projectId);
+        if (!isMounted) {
+          return;
+        }
+        setProjectMemberCount(members.length);
+      } catch (error) {
+        console.error('Failed to load project member count:', error);
+        if (isMounted) {
+          setProjectMemberCount(null);
+        }
+      }
+    })();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [isProjectWorkspace, projectId, location.pathname]);
 
   useEffect(() => {
     const handleFavoriteProjectsUpdated = (event: Event) => {
@@ -280,6 +309,17 @@ export const Sidebar = () => {
                   <i className="bi bi-broadcast-pin sidebar-sub-link__icon" aria-hidden="true" />
                   <span>Webhook</span>
                 </NavLink>
+                {projectMemberCount === 1 ? null : (
+                  <Link
+                    to={`/projects/${projectId}?settings=leave#project-settings`}
+                    className="sidebar-sub-link danger"
+                    role="menuitem"
+                    onClick={() => setSettingsPinned(true)}
+                  >
+                    <i className="bi bi-box-arrow-right sidebar-sub-link__icon" aria-hidden="true" />
+                    <span>Leave project</span>
+                  </Link>
+                )}
                 <Link
                   to={`/projects/${projectId}?settings=delete#project-settings`}
                   className="sidebar-sub-link danger"
@@ -289,6 +329,7 @@ export const Sidebar = () => {
                   <i className="bi bi-trash sidebar-sub-link__icon" aria-hidden="true" />
                   <span>Delete project</span>
                 </Link>
+                
               </div>
             </div>
           </>

@@ -423,13 +423,38 @@ export class ProjectService {
       throw new Error("Project owner cannot be removed");
     }
 
-    // Remove dependent permission rows first to satisfy FK constraints.
-    await this.projectMemberPermissionRepo.delete({ project_member_id: member.id });
-    await this.projectFavoriteRepo.delete({
-      user_id: userId,
-      project_id: projectId,
-    });
-    await this.projectMemberRepo.remove(member);
+    await this.removeMemberEntity(member);
+    return member;
+  }
+
+  async leaveProject(projectId: number, userId: number, nextOwnerUserId?: number) {
+    const member = await this.findProjectMemberOrThrow(projectId, userId);
+
+    if (member.role === ProjectRole.OWNER) {
+      const parsedNextOwnerUserId = Number(nextOwnerUserId);
+      if (Number.isFinite(parsedNextOwnerUserId) && parsedNextOwnerUserId > 0) {
+        if (parsedNextOwnerUserId === userId) {
+          throw new Error("Next owner must be another project member");
+        }
+
+        const nextOwnerMember = await this.findProjectMemberOrThrow(projectId, parsedNextOwnerUserId);
+        if (nextOwnerMember.role !== ProjectRole.OWNER) {
+          nextOwnerMember.role = ProjectRole.OWNER;
+          const savedNextOwner = await this.projectMemberRepo.save(nextOwnerMember);
+          await this.assignDefaultPermissions(savedNextOwner);
+        }
+      } else {
+        const ownerCount = await this.projectMemberRepo.count({
+          where: { projectId, role: ProjectRole.OWNER },
+        });
+
+        if (ownerCount <= 1) {
+          throw new Error("Project owner cannot leave project without transferring ownership");
+        }
+      }
+    }
+
+    await this.removeMemberEntity(member);
     return member;
   }
 
@@ -555,6 +580,15 @@ export class ProjectService {
       throw new Error("Project member not found");
     }
     return member;
+  }
+
+  private async removeMemberEntity(member: ProjectMember) {
+    await this.projectMemberPermissionRepo.delete({ project_member_id: member.id });
+    await this.projectFavoriteRepo.delete({
+      user_id: member.userId,
+      project_id: member.projectId,
+    });
+    await this.projectMemberRepo.remove(member);
   }
 
   private getDefaultPermissionsForRole(role: ProjectRole): ProjectPermission[] {
