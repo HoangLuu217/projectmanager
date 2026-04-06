@@ -14,11 +14,7 @@ router.post('/webhook/:projectId',
 // Route không cần JWT để test dễ hơn (XÓA SAU KHI PRODUCTION)
 router.post('/config-no-auth/:projectId', (req, res) => controller.saveConfig(req, res));
 
-// Mock webhook để test mà không cần GitLab (dùng cho học sinh test)
-router.post('/webhook-mock/:projectId', (req, res) => controller.handleWebhookMock(req, res));
 
-// Mock sync - sinh sample vulnerabilities và lưu vào DB
-router.post('/sync-mock/:projectId', (req, res) => controller.syncVulnerabilitiesMock(req, res));
 
 // Sync từ file gl-sast-report.json (không cần JWT để test)
 router.post('/sync-report/:projectId', async (req, res) => {
@@ -35,8 +31,6 @@ router.post('/sync-report/:projectId', async (req, res) => {
   }
 });
 
-// Mock issues - sinh sample issues và lưu vào DB (để test)
-router.post('/sync-issues-mock/:projectId', (req, res) => controller.syncIssuesMock(req, res));
 
 // Áp dụng xác thực JWT cho toàn bộ routes trong file này
 router.use(authenticateAccessToken);

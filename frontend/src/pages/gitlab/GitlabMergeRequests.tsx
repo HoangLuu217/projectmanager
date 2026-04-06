@@ -55,7 +55,7 @@ export default function GitlabMergeRequests() {
         <span className="gl-sec-breadcrumb-sep" style={{ margin: '0 6px' }}>/</span>
         <span className="gl-breadcrumb-item" onClick={() => navigate(`/projects/${projectId}/gitlab/overview`)}>Gitlab</span>
         <span className="gl-sec-breadcrumb-sep" style={{ margin: '0 6px' }}>/</span>
-        <span className="gl-breadcrumb-item">Merge Requests</span>
+        <strong className="text-body gl-breadcrumb-item">Merge Requests</strong>
       </div>
 
       <div className="gl-mr-top-actions">

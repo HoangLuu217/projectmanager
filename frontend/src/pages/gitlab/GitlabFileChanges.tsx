@@ -506,7 +506,7 @@ export default function GitlabFileChanges() {
         <span className="gl-sec-breadcrumb-sep" style={{ margin: '0 6px' }}>/</span>
         <span className="gl-breadcrumb-item">!{mrId || ''}</span>
         <span className="gl-sec-breadcrumb-sep" style={{ margin: '0 6px' }}>/</span>
-        <span className="gl-breadcrumb-item">Changes</span>
+        <strong className="text-body gl-breadcrumb-item">Changes</strong>
       </div>
 
       <div className="gl-mr-detail-head">
