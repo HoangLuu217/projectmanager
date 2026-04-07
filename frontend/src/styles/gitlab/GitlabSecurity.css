@@ -1,43 +1,87 @@
 .gl-sec-container {
-	margin: -28px;
-	min-height: calc(100vh - 61px);
-	background: #f8fafc;
+	margin: 0;
+	display: flex;
+	flex-direction: column;
+    flex: 1;
+    min-height: 0;
+	height: 100%;
+	overflow: hidden;
+	background: linear-gradient(135deg, #e8f0ef 0%, #e7eef5 30%, #f4eee6 72%, #fff7d8 100%);
 	color: #111827;
 }
 
 .gl-page-path {
-	padding: 14px 24px;
-	border-bottom: 1px solid #dbe7f5;
-	font-size: 13px;
-	color: #334155;
-	font-weight: 600;
-	background: #fff;
+        padding: 14px 24px;
+        background: rgba(255, 255, 255, 0.72);
+        backdrop-filter: blur(8px);
+        border-bottom: 1px solid #cfe1d9;
+	border-radius: 0;
+        font-size: 13px;
+        color: #405652;
+        font-weight: 600;
 }
 
 .gl-sec-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 24px 24px 18px 24px;
+        border-bottom: 1px solid #cfe1d9;
+        background: transparent;
+}
+
+.gl-sec-breadcrumb {
 	display: flex;
-	justify-content: space-between;
 	align-items: center;
-	padding: 14px 24px;
-	border-bottom: 1px solid #dbe7f5;
-	background: #fff;
+	gap: 6px;
+	font-size: 13px;
+        color: #4f7b70;
+        flex-shrink: 0;
+        font-weight: 600;
+}
+
+.gl-breadcrumb-item {
+        cursor: pointer;
+        transition: color 0.2s ease;
+}
+
+.gl-breadcrumb-item:hover {
+        color: #2f5f57;
+        text-decoration: underline;
+}
+
+.gl-sec-breadcrumb-sep {
+        color: #4f7b70;
 }
 
 .gl-sec-header h3 {
-	margin: 0;
-	font-size: 18px;
-	display: flex;
-	align-items: center;
-	gap: 8px;
+        margin: 0;
+        font-size: 18px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-shrink: 0;
 }
 
 .gl-sec-filterbar {
 	padding: 12px 24px;
-	background: #fff;
+        background: transparent;
+        display: flex;
+        gap: 14px;
+        align-items: center;
+        justify-content: space-between;
+        border-bottom: 1px solid #cfe1d9;
+}
+.gl-sec-filters-left {
 	display: flex;
 	gap: 14px;
 	align-items: center;
-	border-bottom: 1px solid #dbe7f5;
+}
+
+.gl-sec-filterbar-actions {
+	display: flex;
+	gap: 10px;
+	align-items: center;
 }
 
 .gl-sec-filter-group {
@@ -64,23 +108,30 @@
 }
 
 .gl-btn {
-	border: 1px solid #cbd5e1;
-	background: #fff;
-	color: #0f172a;
-	border-radius: 6px;
+        border: 1px solid #d1d5db;
+        background: #fff;
+        color: #374151;
 	font-size: 13px;
 	font-weight: 600;
 	padding: 8px 12px;
+	border-radius: 14px;
 }
 
 .gl-btn-primary {
-	background: #0f766e;
-	border-color: #0f766e;
+	background: #4f8f5d;
+	border-color: #4f8f5d;
 	color: #fff;
 }
 
+.gl-btn-primary:hover {
+	background: #447f51;
+	border-color: #447f51;
+}
+
 .gl-sec-list {
-	background: #ffffff;
+	flex: 1;
+	overflow-y: auto;
+	background: rgba(255, 255, 255, 0.9);
 }
 
 .gl-sec-deadline-alert {
@@ -104,24 +155,20 @@
 }
 
 .gl-sec-table-header {
-	border-bottom: 1px solid #dbe7f5;
-	color: #6b7280;
-	font-size: 12px;
-	font-weight: 700;
-	text-transform: uppercase;
-	background: #f7fbff;
+        border-bottom: 1px solid #cfe1d9;
+        color: #405652;
+        font-size: 12px;
+        font-weight: 700;
+        text-transform: uppercase;
+        background: transparent;
 }
 
 .gl-sec-item {
-	border-bottom: 1px solid #e2e8f0;
+        border-bottom: 1px solid #cfe1d9;
 }
 
 .gl-sec-item:hover {
-	background: #f8fbff;
-}
-
-.gl-sec-item-clickable {
-	cursor: pointer;
+        background: rgba(240, 249, 246, 0.96);
 }
 
 .gl-sec-issue {
@@ -220,15 +267,16 @@
 	max-height: 88vh;
 	display: flex;
 	flex-direction: column;
+    flex: 1;
+    min-height: 0;
 	overflow: hidden;
 }
 
 .gl-sec-modal-header {
 	padding: 16px 18px;
-	border-bottom: 1px solid #dbe7f5;
-	display: flex;
-	align-items: flex-start;
-	justify-content: space-between;
+        border-bottom: 1px solid #e5e7eb;
+        display: flex;
+        align-items: flex-start;
 }
 
 .gl-sec-modal-header h4 {
@@ -288,14 +336,16 @@
 	margin: 0;
 }
 
+
+/* Ensure empty state and inner boxes fit the theme correctly */
 .gl-sec-location-box {
-	background: #f7fbff;
-	padding: 12px;
-	border-radius: 6px;
-	display: flex;
-	align-items: center;
-	gap: 12px;
-	border: 1px solid #dbe7f5;
+        background: rgba(255, 255, 255, 0.4);
+        padding: 12px;
+        border-radius: 6px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        border: 1px solid #cfe1d9;
 	font-size: 14px;
 	font-family: monospace;
 }
@@ -318,20 +368,24 @@
 
 .gl-sec-modal-footer {
 	padding: 16px;
-	border-top: 1px solid #dbe7f5;
-	display: flex;
-	justify-content: flex-end;
-	margin-top: 16px;
+        border-top: 1px solid #e5e7eb;
+        display: flex;
+        justify-content: flex-end;
+        margin-top: 16px;
 }
 
 .gl-sec-modal-close-btn {
-	padding: 8px 16px;
-	background: #f7fbff;
-	border: 1px solid #cbd5e1;
-	border-radius: 4px;
-	cursor: pointer;
-	font-weight: 600;
-	color: #111827;
+        padding: 8px 16px;
+        background: #fff;
+        border: 1px solid #d1d5db;
+        border-radius: 6px;
+        cursor: pointer;
+        font-weight: 600;
+        color: #374151;
+}
+
+.gl-sec-modal-close-btn:hover {
+        background: #f9fafb;
 }
 
 @media (max-width: 1060px) {
@@ -343,4 +397,40 @@
 		grid-template-columns: 1fr;
 		gap: 8px;
 	}
+}
+
+
+
+
+
+
+
+@media (max-width: 576px) {
+    .gl-commits-toolbar, .gl-breadcrumb, .gl-mr-header, .gl-mr-filter-bar, .gl-sec-filterbar, .gl-pipeline-tabs, .gl-pipeline-filterbar {
+        padding-left: 12px;
+        padding-right: 12px;
+    }
+}
+
+@media (max-width: 768px) {
+    .gl-sec-filterbar, .gl-sec-filters-left, .gl-sec-filters-right {
+        flex-direction: column;
+    flex: 1;
+    min-height: 0;
+        align-items: stretch;
+        gap: 10px;
+    }
+    .gl-sec-item-header {
+        flex-direction: column;
+    flex: 1;
+    min-height: 0;
+        align-items: flex-start;
+        gap: 8px;
+    }
+    .gl-sec-actions {
+        margin-left: 0;
+        margin-top: 10px;
+        width: 100%;
+        justify-content: flex-start;
+    }
 }

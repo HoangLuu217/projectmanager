@@ -738,12 +738,12 @@ export const ProjectMembersPage = () => {
                 <p>No members match your search.</p>
               </div>
             ) : (
-              <div className="project-member-list project-member-list--crud">
+              <div className={`project-member-list${canManageMembers ? ' project-member-list--crud' : ''}`}>
                 <div className="project-member-list__header">
                   <span>Member</span>
                   <span>Role</span>
                   <span>Joined</span>
-                  <span>Actions</span>
+                  {canManageMembers ? <span>Actions</span> : null}
                 </div>
                 {filteredMembers.map((member) => (
                   <div className="project-member-row" key={member.id}>
@@ -760,51 +760,47 @@ export const ProjectMembersPage = () => {
                     </div>
                     <span className="role-pill">{member.role}</span>
                     <span>{formatVietnamDateTime(member.joinedAt)}</span>
-                    <div className="project-member-row__actions">
-                      {canManageMembers ? (
-                        <>
-                          {/** Keep owner visible but non-editable; others cannot be promoted to owner here. */}
-                          <select
-                            className="input-field"
-                            value={roleDraftByUserId[member.userId] || member.role}
-                            onChange={(event) =>
-                              setRoleDraftByUserId((prev) => ({
-                                ...prev,
-                                [member.userId]: event.target.value as ProjectRole,
-                              }))
-                            }
-                            disabled={isOwnerRole(member.role)}
-                            title={isOwnerRole(member.role) ? 'Owner role cannot be changed' : ''}
-                          >
-                            {(isOwnerRole(member.role) ? (['owner'] as ProjectRole[]) : roleOptions).map((role) => (
-                              <option key={role} value={role}>
-                                {role}
-                              </option>
-                            ))}
-                          </select>
-                          <button
-                            type="button"
-                            className="btn btn-secondary"
-                            onClick={() => void handleUpdateRole(member)}
-                            disabled={isOwnerRole(member.role) || updatingUserId === member.userId}
-                            title={isOwnerRole(member.role) ? 'Owner role cannot be changed' : ''}
-                          >
-                            {updatingUserId === member.userId ? 'Saving...' : 'Save'}
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-danger"
-                            onClick={() => handleRemoveMember(member)}
-                            disabled={isOwnerRole(member.role) || removingUserId === member.userId}
-                            title={isOwnerRole(member.role) ? 'Owners cannot be removed' : ''}
-                          >
-                            {removingUserId === member.userId ? 'Removing...' : 'Remove'}
-                          </button>
-                        </>
-                      ) : (
-                        <span className="helper-text">No permission</span>
-                      )}
-                    </div>
+                    {canManageMembers ? (
+                      <div className="project-member-row__actions">
+                        {/** Keep owner visible but non-editable; others cannot be promoted to owner here. */}
+                        <select
+                          className="input-field"
+                          value={roleDraftByUserId[member.userId] || member.role}
+                          onChange={(event) =>
+                            setRoleDraftByUserId((prev) => ({
+                              ...prev,
+                              [member.userId]: event.target.value as ProjectRole,
+                            }))
+                          }
+                          disabled={isOwnerRole(member.role)}
+                          title={isOwnerRole(member.role) ? 'Owner role cannot be changed' : ''}
+                        >
+                          {(isOwnerRole(member.role) ? (['owner'] as ProjectRole[]) : roleOptions).map((role) => (
+                            <option key={role} value={role}>
+                              {role}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          onClick={() => void handleUpdateRole(member)}
+                          disabled={isOwnerRole(member.role) || updatingUserId === member.userId}
+                          title={isOwnerRole(member.role) ? 'Owner role cannot be changed' : ''}
+                        >
+                          {updatingUserId === member.userId ? 'Saving...' : 'Save'}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-danger"
+                          onClick={() => handleRemoveMember(member)}
+                          disabled={isOwnerRole(member.role) || removingUserId === member.userId}
+                          title={isOwnerRole(member.role) ? 'Owners cannot be removed' : ''}
+                        >
+                          {removingUserId === member.userId ? 'Removing...' : 'Remove'}
+                        </button>
+                      </div>
+                    ) : null}
                   </div>
                 ))}
               </div>

@@ -5,6 +5,7 @@ import { projectService, type GitlabRepositorySummary, type Project, type Projec
 import { sprintService } from '../services/sprint.service';
 import { taskService } from '../services/task.service';
 import { permissionService } from '../services/permission.service';
+import { userService } from '../services/user.service';
 import { formatVietnamDate } from '../utils/datetime';
 
 const tokenScopeOptions = [
@@ -52,7 +53,7 @@ export const ProjectDetailPage = () => {
 	const [tokenScopes, setTokenScopes] = useState<string[]>(['api']);
 	const [tokenAccessLevel, setTokenAccessLevel] = useState('40');
 	const [tokenExpiresDays, setTokenExpiresDays] = useState('90');
-	const [activeModal, setActiveModal] = useState<'token' | 'repository' | 'edit' | 'delete' | null>(null);
+	const [activeModal, setActiveModal] = useState<'token' | 'repository' | 'edit' | 'delete' | 'leave' | null>(null);
 	const [editName, setEditName] = useState('');
 	const [editDescription, setEditDescription] = useState('');
 	const [editStatus, setEditStatus] = useState<'planning' | 'active' | 'on_hold' | 'completed' | 'cancelled'>('planning');
@@ -61,6 +62,10 @@ export const ProjectDetailPage = () => {
 	const [deleteConfirmText, setDeleteConfirmText] = useState('');
 	const [deleteMessage, setDeleteMessage] = useState<string | null>(null);
 	const [deleteLoading, setDeleteLoading] = useState(false);
+	const [leaveMessage, setLeaveMessage] = useState<string | null>(null);
+	const [leaveLoading, setLeaveLoading] = useState(false);
+	const [leaveNextOwnerUserId, setLeaveNextOwnerUserId] = useState('');
+	const [currentUserId, setCurrentUserId] = useState<number | null>(null);
 	const [repoOptions, setRepoOptions] = useState<GitlabRepositorySummary[]>([]);
 	const [linkedRepository, setLinkedRepository] = useState<GitlabRepositorySummary | null>(null);
 	const [repoLoading, setRepoLoading] = useState(false);
@@ -151,6 +156,17 @@ export const ProjectDetailPage = () => {
 		void loadSprints();
 		void loadPermissions();
 	}, [projectId]);
+
+	useEffect(() => {
+		void (async () => {
+			try {
+				const currentUser = await userService.getCurrentUser();
+				setCurrentUserId(currentUser.id);
+			} catch {
+				setCurrentUserId(null);
+			}
+		})();
+	}, []);
 
 	const loadPermissions = async () => {
 		try {
@@ -305,7 +321,7 @@ export const ProjectDetailPage = () => {
 		});
 	};
 
-	const openModal = (modal: 'token' | 'repository' | 'edit' | 'delete') => {
+	const openModal = (modal: 'token' | 'repository' | 'edit' | 'delete' | 'leave') => {
 		if (!project) return;
 		setTokenMessage(null);
 
@@ -319,6 +335,11 @@ export const ProjectDetailPage = () => {
 		if (modal === 'delete') {
 			setDeleteConfirmText('');
 			setDeleteMessage(null);
+		}
+
+		if (modal === 'leave') {
+			setLeaveMessage(null);
+			setLeaveNextOwnerUserId('');
 		}
 
 		setActiveModal(modal);
@@ -344,7 +365,7 @@ export const ProjectDetailPage = () => {
 
 		const params = new URLSearchParams(location.search);
 		const requested = params.get('settings');
-		if (requested === 'token' || requested === 'repository' || requested === 'edit' || requested === 'delete') {
+		if (requested === 'token' || requested === 'repository' || requested === 'edit' || requested === 'delete' || requested === 'leave') {
 			openModal(requested);
 			params.delete('settings');
 			const nextSearch = params.toString();
@@ -512,11 +533,57 @@ export const ProjectDetailPage = () => {
 		}
 	};
 
+	const handleLeaveProject = async () => {
+		if (!project) return;
+		const parsedNextOwnerUserId = Number(leaveNextOwnerUserId);
+		const shouldTransferOwner = isCurrentUserOwner && ownerCandidates.length > 0;
+		if (shouldTransferOwner && (!Number.isFinite(parsedNextOwnerUserId) || parsedNextOwnerUserId <= 0)) {
+			setLeaveMessage('Please choose a member to transfer owner role before leaving.');
+			return;
+		}
+
+		try {
+			setLeaveLoading(true);
+			setLeaveMessage(null);
+			await projectService.leaveProject(
+				projectId,
+				shouldTransferOwner ? parsedNextOwnerUserId : undefined,
+			);
+			closeModal();
+			showToast('You have left this project.', 'success');
+			window.setTimeout(() => {
+				navigate('/my-projects');
+			}, 400);
+		} catch (err: any) {
+			const message = err?.response?.data?.error || 'Failed to leave project.';
+			setLeaveMessage(message);
+			showToast(message, 'error');
+		} finally {
+			setLeaveLoading(false);
+		}
+	};
+
 	if (loading && !project) {
 		return (
-			<div className="page-shell">
-				<p>Loading project details...</p>
-			</div>
+			<section className="project-detail-shell pm-overview-page">
+				<header className="project-detail-hero">
+					<div className="project-detail-hero__content">
+						<div className="project-detail-hero__title-row">
+							<div className="project-detail-hero__title">
+								<h1>Project overview</h1>
+							</div>
+						</div>
+						<p className="project-detail-hero__description">Loading latest project snapshot...</p>
+					</div>
+				</header>
+
+				<section className="pm-kpi-grid">
+					<article className="pm-kpi-card"><p>Total sprints</p><strong>-</strong><small>Updating data...</small></article>
+					<article className="pm-kpi-card"><p>Active sprints</p><strong>-</strong><small>Updating data...</small></article>
+					<article className="pm-kpi-card"><p>Overdue sprints</p><strong>-</strong><small>Updating data...</small></article>
+					<article className="pm-kpi-card"><p>Members</p><strong>-</strong><small>Updating data...</small></article>
+				</section>
+			</section>
 		);
 	}
 
@@ -540,6 +607,8 @@ export const ProjectDetailPage = () => {
 				? 'Repository'
 				: activeModal === 'edit'
 					? 'Edit Project'
+					: activeModal === 'leave'
+						? 'Leave Project'
 					: 'Delete Project';
 	const modalClassName = activeModal === 'token' ? 'project-setting-modal project-setting-modal--token' : 'project-setting-modal';
 	const sprintTotal = sprints.length;
@@ -549,6 +618,9 @@ export const ProjectDetailPage = () => {
 	const completedSprintCount = sprints.filter((item) => String(item?.status || '').toUpperCase() === 'DONE').length;
 	const planningSprintCount = sprints.filter((item) => String(item?.status || '').toUpperCase() === 'PLANNING').length;
 	const ownerCount = members.filter((item) => String(item.role || '').toLowerCase() === 'owner').length;
+	const currentMembership = members.find((item) => item.userId === currentUserId);
+	const isCurrentUserOwner = String(currentMembership?.role || '').toLowerCase() === 'owner';
+	const ownerCandidates = members.filter((item) => item.userId !== currentUserId);
 	const overdueSprintCount = sprints.filter((item) => {
 		const status = String(item?.status || '').toUpperCase();
 		if (status === 'DONE') {
@@ -573,8 +645,8 @@ export const ProjectDetailPage = () => {
 		: canManageWorkspace
 			? 'Manager access'
 			: 'Member access';
-	const topSprints = filteredSprints.slice(0, 5);
-	const memberPreview = members.slice(0, 3);
+	const topSprints = filteredSprints.slice(0, 4);
+	const memberPreview = members.slice(0, 4);
 	const maxSprintTaskCount = Math.max(1, ...topSprints.map((item) => {
 		const sprintId = Number(item.id);
 		return Number.isFinite(sprintId) ? taskCountBySprint[sprintId] || 0 : 0;
@@ -972,6 +1044,54 @@ export const ProjectDetailPage = () => {
 											{editLoading ? 'Saving...' : 'Save changes'}
 										</button>
 									</div>
+								</div>
+							</div>
+						) : activeModal === 'leave' ? (
+							<div className="project-setting-modal__content">
+								<p className="muted">You are about to leave this project workspace.</p>
+								{leaveMessage ? <div className="project-detail-inline-message project-detail-inline-message--danger">{leaveMessage}</div> : null}
+								<div className="project-detail-inline-message project-detail-inline-message--danger">
+									After leaving, you will lose access to this project's boards, members, tasks, and settings.
+								</div>
+								{isCurrentUserOwner ? (
+									ownerCandidates.length > 0 ? (
+										<label className="form-field">
+											<span>Transfer owner role to</span>
+											<select
+												value={leaveNextOwnerUserId}
+												onChange={(event) => setLeaveNextOwnerUserId(event.target.value)}
+												disabled={leaveLoading}
+											>
+												<option value="">Select a member</option>
+												{ownerCandidates.map((member) => {
+													const memberName = member.user?.full_name || member.user?.email || `User #${member.userId}`;
+													const memberRole = String(member.role || '').toLowerCase();
+													return (
+														<option key={member.id} value={String(member.userId)}>
+															{memberName} ({memberRole})
+														</option>
+													);
+												})}
+											</select>
+										</label>
+									) : (
+										<div className="project-detail-inline-message project-detail-inline-message--danger">
+											You are the only member with owner role. Add another member first to transfer ownership.
+										</div>
+									)
+								) : null}
+								<div className="project-detail-token-actions">
+									<button type="button" className="btn btn-secondary" onClick={closeModal} disabled={leaveLoading}>
+										Cancel
+									</button>
+									<button
+										type="button"
+										className="btn btn-danger"
+										onClick={() => void handleLeaveProject()}
+										disabled={leaveLoading || (isCurrentUserOwner && ownerCandidates.length === 0)}
+									>
+										{leaveLoading ? 'Leaving...' : 'Leave project'}
+									</button>
 								</div>
 							</div>
 						) : (

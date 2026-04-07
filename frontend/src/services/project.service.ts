@@ -175,6 +175,15 @@ class ProjectService {
     await api.delete(`/projects/${projectId}`);
   }
 
+  async leaveProject(projectId: number, nextOwnerUserId?: number): Promise<ProjectMember> {
+    const response = await api.delete<ProjectMember>(`/projects/${projectId}/leave`, {
+      params: Number.isFinite(nextOwnerUserId) && nextOwnerUserId
+        ? { nextOwnerUserId }
+        : undefined,
+    });
+    return response.data;
+  }
+
   async getProjectMembers(projectId: number): Promise<ProjectMember[]> {
     const response = await api.get<ProjectMember[]>(`/projects/${projectId}/members`);
     return response.data;

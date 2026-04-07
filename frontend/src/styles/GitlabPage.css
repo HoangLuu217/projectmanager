@@ -11,6 +11,7 @@
 
 .gitlab-header h2 {
 	margin: 0;
+	margin-bottom: 20px;
 	line-height: 1.2;
 }
 
@@ -30,11 +31,10 @@
 	align-items: center;
 }
 
-.gitlab-overview-topbar-right {
+.gitlab-overview-riskline-right {
+	margin-left: auto;
 	display: flex;
-	align-items: center;
-	gap: 10px;
-	flex-wrap: wrap;
+	gap: 8px;
 }
 
 .gitlab-overview-sync {
@@ -292,3 +292,18 @@
 	}
 }
 
+
+
+/* Disable main scrollbar for Gitlab Hub tabs to allow inner scrolling */
+.content-area:has(.gitlab-page.full-page) {
+    overflow: hidden !important;
+    padding: 0 !important;
+}
+
+.gitlab-page.full-page {
+    height: 100%;
+    display: flex !important;
+    flex-direction: column;
+    gap: 0;
+    margin: 0;
+}
