@@ -1,3 +1,4 @@
+import 'reflect-metadata';
 import { DataSource } from 'typeorm';
 import * as dotenv from 'dotenv';
 
@@ -21,10 +22,13 @@ const migrationsPattern = isCompiled ? 'dist/migrations/*.js' : 'src/migrations/
 
 const dbConfig: any = {
   type: 'postgres',
-  synchronize: true,
+  synchronize: false, 
   logging: isDev,
   entities: [modelsPattern],
   migrations: [migrationsPattern],
+  extra: {
+    options: '-c timezone=Asia/Ho_Chi_Minh',
+  },
 };
 
 if (useUrl) {

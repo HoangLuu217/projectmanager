@@ -1,26 +1,21 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   invitationService,
-  InvitationStatus,
-  type InvitationTokenDetails,
 } from '../services/invitation.service';
+import { useAuth } from '../auth/AuthContext';
 
 export const InviteAcceptancePage = () => {
   const { token } = useParams();
   const navigate = useNavigate();
+  const { isAuthenticated } = useAuth();
+  const hasProcessedRef = useRef(false);
 
-  const [invitation, setInvitation] = useState<InvitationTokenDetails | null>(null);
   const [loading, setLoading] = useState(true);
-  const [accepting, setAccepting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [messageType, setMessageType] = useState<'success' | 'error'>('success');
 
   useEffect(() => {
-    void loadInvitation();
-  }, [token]);
-
-  const loadInvitation = async () => {
     if (!token) {
       setMessageType('error');
       setMessage('Invalid invitation token.');
@@ -28,94 +23,61 @@ export const InviteAcceptancePage = () => {
       return;
     }
 
-    try {
-      setLoading(true);
-      setMessage(null);
-      const details = await invitationService.getInvitationByToken(token);
-      setInvitation(details);
-    } catch (err: any) {
-      const errorMessage = err?.response?.data?.message || 'Unable to load invitation details.';
-      setMessageType('error');
-      setMessage(errorMessage);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleAccept = async () => {
-    if (!token) {
+    if (!isAuthenticated) {
+      navigate(`/login?redirect=${encodeURIComponent(`/invite/${token}`)}`, { replace: true });
       return;
     }
 
-    try {
-      setAccepting(true);
-      setMessage(null);
-      await invitationService.acceptInvitation(token);
-      setMessageType('success');
-      setMessage('Invitation accepted successfully.');
-      setInvitation((prev) => (prev ? { ...prev, status: InvitationStatus.ACCEPTED } : prev));
-      if (invitation?.project_id) {
-        window.setTimeout(() => {
-          navigate(`/projects/${invitation.project_id}/members`);
-        }, 1200);
-      }
-    } catch (err: any) {
-      if (err?.response?.status === 401) {
-        navigate(`/login?redirect=${encodeURIComponent(`/invite/${token}`)}`);
-        return;
-      }
-
-      const errorMessage = err?.response?.data?.message || 'Unable to accept invitation.';
-      setMessageType('error');
-      setMessage(errorMessage);
-    } finally {
-      setAccepting(false);
+    if (hasProcessedRef.current) {
+      return;
     }
-  };
+    hasProcessedRef.current = true;
 
-  const isPending = invitation?.status === InvitationStatus.PENDING;
+    const processInvite = async () => {
+      try {
+        setLoading(true);
+        setMessage(null);
+
+        const invitation = await invitationService.getInvitationByToken(token);
+        await invitationService.acceptInvitation(token);
+
+        setMessageType('success');
+        setMessage('Invitation accepted. Redirecting to project members...');
+
+        window.setTimeout(() => {
+          navigate(`/projects/${invitation.project_id}/members`, { replace: true });
+        }, 600);
+      } catch (err: any) {
+        const errorMessage = err?.response?.data?.message || 'Unable to accept invitation.';
+        setMessageType('error');
+        setMessage(errorMessage);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    void processInvite();
+  }, [isAuthenticated, navigate, token]);
 
   return (
     <section className="page-shell">
       <div className="project-detail-panel" style={{ maxWidth: 680, margin: '0 auto' }}>
         <div className="project-detail-panel__header">
-          <h2>Project Invitation</h2>
-          <p>Review invitation details before accepting.</p>
+          <h2>Accept Invite</h2>
+          <p>Please wait while we process your invitation.</p>
         </div>
 
-        {loading ? <p>Loading invitation...</p> : null}
-
-        {!loading && invitation ? (
-          <div className="project-overview-sprint-list">
-            <div className="project-member-row">
-              <span className="helper-text">Project</span>
-              <strong>{invitation.project_name}</strong>
-            </div>
-            <div className="project-member-row">
-              <span className="helper-text">Role</span>
-              <strong>{invitation.role}</strong>
-            </div>
-            <div className="project-member-row">
-              <span className="helper-text">Status</span>
-              <span className="role-pill">{invitation.status}</span>
-            </div>
-            <div className="project-member-row">
-              <span className="helper-text">Expires</span>
-              <strong>{new Date(invitation.expired_at).toLocaleString()}</strong>
-            </div>
-          </div>
-        ) : null}
+        {loading ? <p>Processing invitation...</p> : null}
 
         {message ? <div className={messageType === 'error' ? 'error-banner' : 'info-banner'}>{message}</div> : null}
 
-        <div className="project-detail-token-actions" style={{ marginTop: 16 }}>
-          <Link to="/home" className="btn btn-secondary">
-            Back to home
-          </Link>
-          <button type="button" className="btn btn-primary" onClick={() => void handleAccept()} disabled={!isPending || accepting || loading}>
-            {accepting ? 'Accepting...' : 'Accept'}
-          </button>
-        </div>
+        {!loading && messageType === 'error' ? (
+          <div className="project-detail-token-actions" style={{ marginTop: 16 }}>
+            <Link to="/home" className="btn btn-secondary">
+              Back to home
+            </Link>
+          </div>
+        ) : null}
       </div>
     </section>
   );

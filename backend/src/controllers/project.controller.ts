@@ -1,6 +1,8 @@
 import { Request, Response } from "express";
+import { AppDataSource } from "../config/database";
 import { ProjectService } from "../services/project.service";
 import { ProjectActivityService } from "../services/project-activity.service";
+import { User } from "../models/user.model";
 import {
   CreateProjectDto,
   CreateGitlabProjectDto,
@@ -16,6 +18,65 @@ import {
 const projectService = new ProjectService();
 
 export class ProjectController {
+  private userRepo = AppDataSource.getRepository(User);
+
+  private async getUserSummary(userId: number) {
+    const user = await this.userRepo.findOneBy({ id: userId });
+    if (!user) {
+      return { id: userId, name: null, email: null };
+    }
+    return {
+      id: user.id,
+      name: user.full_name ?? null,
+      email: user.email ?? null,
+    };
+  }
+
+  private buildProjectChanges(before: any, after: any, data: Record<string, unknown>) {
+    const fieldLabels: Record<string, string> = {
+      name: "Project name",
+      description: "Description",
+      status: "Status",
+      gitlabProjectId: "GitLab project ID",
+      gitlabProjectUrl: "GitLab project URL",
+    };
+    const toPreview = (value: unknown) => {
+      if (value === null || typeof value === "undefined") return null;
+      if (typeof value === "string") {
+        const normalized = value.trim();
+        if (normalized.length <= 80) return normalized;
+        return `${normalized.slice(0, 77)}...`;
+      }
+      if (typeof value === "number" || typeof value === "boolean") return String(value);
+      return JSON.stringify(value);
+    };
+
+    const changes: Array<{
+      field: string;
+      label: string;
+      from: unknown;
+      to: unknown;
+      from_preview: string | null;
+      to_preview: string | null;
+    }> = [];
+
+    for (const key of Object.keys(data ?? {})) {
+      const from = before?.[key];
+      const to = after?.[key];
+      if (typeof to !== "undefined" && from !== to) {
+        changes.push({
+          field: key,
+          label: fieldLabels[key] ?? key,
+          from,
+          to,
+          from_preview: toPreview(from),
+          to_preview: toPreview(to),
+        });
+      }
+    }
+    return changes;
+  }
+
   // ===== projects =====
 
   async createProject(req: Request, res: Response) {
@@ -174,6 +235,11 @@ export class ProjectController {
       const before = await projectService.getProjectById(projectId);
       const updatedProject = await projectService.linkGitlabRepository(userId, projectId, payload);
 
+      const linkChanges = this.buildProjectChanges(before, updatedProject, {
+        gitlabProjectId: true,
+        gitlabProjectUrl: true,
+      });
+
       await ProjectActivityService.log({
         projectId,
         userId,
@@ -181,16 +247,11 @@ export class ProjectController {
         entityType: "PROJECT",
         entityId: projectId,
         description: JSON.stringify({
-          changes: {
-            gitlabProjectId: {
-              from: before?.gitlabProjectId ?? null,
-              to: updatedProject.gitlabProjectId ?? null,
-            },
-            gitlabProjectUrl: {
-              from: before?.gitlabProjectUrl ?? null,
-              to: updatedProject.gitlabProjectUrl ?? null,
-            },
+          summary: {
+            total_changes: linkChanges.length,
+            fields: linkChanges.map((item) => item.field),
           },
+          changes: linkChanges,
         }),
       });
 
@@ -212,11 +273,88 @@ export class ProjectController {
     }
   }
 
+  async getLinkedGitlabRepository(req: Request, res: Response) {
+    try {
+      const projectId = parseInt(req.params.id as string, 10);
+
+      if (!Number.isFinite(projectId)) {
+        res.status(400).json({ error: "Invalid project id" });
+        return;
+      }
+
+      const repository = await projectService.getLinkedGitlabRepository(projectId);
+      if (!repository) {
+        res.status(404).json({ error: "Project is not linked to GitLab" });
+        return;
+      }
+
+      res.status(200).json(repository);
+    } catch (err: any) {
+      if (err.message.includes("Project not found")) {
+        res.status(404).json({ error: err.message });
+        return;
+      }
+      res.status(500).json({ error: err.message });
+    }
+  }
+
   async getAllProjects(req: Request, res: Response) {
     try {
       const userId = req.user!.sub;
       const projects = await projectService.getAllProjects(userId);
       res.json(projects);
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  }
+
+  async getFavoriteProjects(req: Request, res: Response) {
+    try {
+      const userId = req.user!.sub;
+      const favorites = await projectService.getFavoriteProjects(userId);
+      res.json(favorites);
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  }
+
+  async addFavoriteProject(req: Request, res: Response) {
+    try {
+      const projectId = parseInt(req.params.id as string, 10);
+      const userId = req.user!.sub;
+
+      if (!Number.isFinite(projectId)) {
+        res.status(400).json({ error: "Invalid project id" });
+        return;
+      }
+
+      const favorites = await projectService.addFavoriteProject(userId, projectId);
+      res.status(200).json(favorites);
+    } catch (err: any) {
+      if (err.message === "Project not found") {
+        res.status(404).json({ error: err.message });
+        return;
+      }
+      if (err.message === "You are not a member of this project") {
+        res.status(403).json({ error: err.message });
+        return;
+      }
+      res.status(500).json({ error: err.message });
+    }
+  }
+
+  async removeFavoriteProject(req: Request, res: Response) {
+    try {
+      const projectId = parseInt(req.params.id as string, 10);
+      const userId = req.user!.sub;
+
+      if (!Number.isFinite(projectId)) {
+        res.status(400).json({ error: "Invalid project id" });
+        return;
+      }
+
+      const favorites = await projectService.removeFavoriteProject(userId, projectId);
+      res.status(200).json(favorites);
     } catch (err: any) {
       res.status(500).json({ error: err.message });
     }
@@ -246,14 +384,7 @@ export class ProjectController {
       const project = await projectService.updateProject(projectId, data);
 
       if (before) {
-        const changes: Record<string, { from: unknown; to: unknown }> = {};
-        for (const key of Object.keys(data ?? {})) {
-          const from = (before as any)[key];
-          const to = (project as any)[key];
-          if (typeof to !== "undefined" && from !== to) {
-            changes[key] = { from, to };
-          }
-        }
+        const changes = this.buildProjectChanges(before, project, data as Record<string, unknown>);
 
         await ProjectActivityService.log({
           projectId,
@@ -262,6 +393,10 @@ export class ProjectController {
           entityType: "PROJECT",
           entityId: projectId,
           description: JSON.stringify({
+            summary: {
+              total_changes: changes.length,
+              fields: changes.map((item) => item.field),
+            },
             changes,
           }),
         });
@@ -290,6 +425,53 @@ export class ProjectController {
     }
   }
 
+  async leaveProject(req: Request, res: Response) {
+    try {
+      const projectId = parseInt(req.params.id as string);
+      const actorUserId = req.user!.sub;
+      const nextOwnerFromQuery = Number(req.query.nextOwnerUserId);
+      const member = await projectService.leaveProject(
+        projectId,
+        actorUserId,
+        Number.isFinite(nextOwnerFromQuery) ? nextOwnerFromQuery : undefined,
+      );
+      const actorUser = await this.getUserSummary(actorUserId);
+
+      await ProjectActivityService.log({
+        projectId,
+        userId: actorUserId,
+        type: "REMOVE_MEMBER",
+        entityType: "PROJECT_MEMBER",
+        entityId: member.id,
+        description: JSON.stringify({
+          target_user: actorUser,
+          role: member.role,
+          reason: "self-leave",
+        }),
+      });
+
+      res.json(member);
+    } catch (err: any) {
+      if (err.message === "Project member not found") {
+        res.status(404).json({ error: err.message });
+        return;
+      }
+      if (err.message === "Project owner cannot leave project") {
+        res.status(400).json({ error: err.message });
+        return;
+      }
+      if (err.message === "Project owner cannot leave project without transferring ownership") {
+        res.status(400).json({ error: err.message });
+        return;
+      }
+      if (err.message === "Next owner must be another project member") {
+        res.status(400).json({ error: err.message });
+        return;
+      }
+      res.status(500).json({ error: err.message });
+    }
+  }
+
   // ===== members =====
 
   async addMember(req: Request, res: Response) {
@@ -304,6 +486,7 @@ export class ProjectController {
       }
 
       const member = await projectService.addMember(projectId, data);
+      const addedUser = await this.getUserSummary(data.user_id);
       await ProjectActivityService.log({
         projectId,
         userId: actorUserId,
@@ -311,7 +494,7 @@ export class ProjectController {
         entityType: "PROJECT_MEMBER",
         entityId: member.id,
         description: JSON.stringify({
-          user_id: data.user_id,
+          target_user: addedUser,
           role: data.role,
         }),
       });
@@ -345,6 +528,7 @@ export class ProjectController {
       const beforeMember = before.find((m) => m.userId === userId);
 
       const member = await projectService.updateMemberRole(projectId, userId, data);
+      const targetUser = await this.getUserSummary(userId);
       await ProjectActivityService.log({
         projectId,
         userId: actorUserId,
@@ -352,9 +536,11 @@ export class ProjectController {
         entityType: "PROJECT_MEMBER",
         entityId: member.id,
         description: JSON.stringify({
-          user_id: userId,
-          from: beforeMember?.role ?? null,
-          to: data.role,
+          target_user: targetUser,
+          role_change: {
+            from: beforeMember?.role ?? null,
+            to: data.role,
+          },
         }),
       });
       res.json(member);
@@ -373,6 +559,7 @@ export class ProjectController {
       const userId = parseInt(req.params.userId as string);
       const actorUserId = req.user!.sub;
       const member = await projectService.removeMember(projectId, userId);
+      const removedUser = await this.getUserSummary(userId);
       await ProjectActivityService.log({
         projectId,
         userId: actorUserId,
@@ -380,7 +567,7 @@ export class ProjectController {
         entityType: "PROJECT_MEMBER",
         entityId: member.id,
         description: JSON.stringify({
-          user_id: userId,
+          target_user: removedUser,
           role: member.role,
         }),
       });
@@ -422,6 +609,7 @@ export class ProjectController {
       }
 
       const perm = await projectService.grantPermission(projectId, data);
+      const targetUser = await this.getUserSummary(data.user_id);
       await ProjectActivityService.log({
         projectId,
         userId: actorUserId,
@@ -429,7 +617,7 @@ export class ProjectController {
         entityType: "PROJECT_MEMBER_PERMISSION",
         entityId: perm.id,
         description: JSON.stringify({
-          user_id: data.user_id,
+          target_user: targetUser,
           permission: data.permission,
         }),
       });
@@ -459,6 +647,7 @@ export class ProjectController {
       }
 
       const removed = await projectService.revokePermission(projectId, data);
+      const targetUser = await this.getUserSummary(data.user_id);
       await ProjectActivityService.log({
         projectId,
         userId: actorUserId,
@@ -466,7 +655,7 @@ export class ProjectController {
         entityType: "PROJECT_MEMBER_PERMISSION",
         entityId: removed.id,
         description: JSON.stringify({
-          user_id: data.user_id,
+          target_user: targetUser,
           permission: data.permission,
         }),
       });
@@ -514,6 +703,25 @@ export class ProjectController {
       const projectId = parseInt(req.params.id as string);
       const activities = await ProjectActivityService.getUnifiedByProject(projectId);
       res.json(activities);
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  }
+
+  // ===== search =====
+
+  async searchProjects(req: Request, res: Response) {
+    try {
+      const userId = req.user!.sub;
+      const query = String(req.query.query || '').trim();
+      
+      if (query.length < 2) {
+        return res.json([]);
+      }
+
+      const limit = Math.min(Math.max(parseInt(req.query.limit as string) || 10, 1), 20);
+      const projects = await projectService.searchProjects(userId, query, limit);
+      res.json(projects);
     } catch (err: any) {
       res.status(500).json({ error: err.message });
     }

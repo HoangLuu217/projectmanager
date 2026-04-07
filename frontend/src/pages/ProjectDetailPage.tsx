@@ -5,6 +5,8 @@ import { projectService, type GitlabRepositorySummary, type Project, type Projec
 import { sprintService } from '../services/sprint.service';
 import { taskService } from '../services/task.service';
 import { permissionService } from '../services/permission.service';
+import { userService } from '../services/user.service';
+import { formatVietnamDate } from '../utils/datetime';
 
 const tokenScopeOptions = [
 	{ value: 'api', label: 'api', description: 'Read and write access to project APIs.' },
@@ -25,16 +27,21 @@ const tokenExpiryDayOptions = [
 	{ value: '', label: 'No expiry' },
 ] as const;
 
+type ProjectDetailLocationState = {
+	project?: Project;
+};
+
 export const ProjectDetailPage = () => {
 	const navigate = useNavigate();
 	const location = useLocation();
 	const { id } = useParams();
 	const projectId = Number(id);
+	const prefetchedProject = ((location.state as ProjectDetailLocationState | null)?.project ?? null);
 
-	const [project, setProject] = useState<Project | null>(null);
+	const [project, setProject] = useState<Project | null>(prefetchedProject);
 	const [members, setMembers] = useState<ProjectMember[]>([]);
 	const [sprints, setSprints] = useState<any[]>([]);
-	const [loading, setLoading] = useState(true);
+	const [loading, setLoading] = useState(prefetchedProject === null);
 	const [error, setError] = useState<string | null>(null);
 	const [tokenLoading, setTokenLoading] = useState(false);
 	const [tokenInfoLoading, setTokenInfoLoading] = useState(false);
@@ -46,7 +53,7 @@ export const ProjectDetailPage = () => {
 	const [tokenScopes, setTokenScopes] = useState<string[]>(['api']);
 	const [tokenAccessLevel, setTokenAccessLevel] = useState('40');
 	const [tokenExpiresDays, setTokenExpiresDays] = useState('90');
-	const [activeModal, setActiveModal] = useState<'token' | 'repository' | 'edit' | 'delete' | null>(null);
+	const [activeModal, setActiveModal] = useState<'token' | 'repository' | 'edit' | 'delete' | 'leave' | null>(null);
 	const [editName, setEditName] = useState('');
 	const [editDescription, setEditDescription] = useState('');
 	const [editStatus, setEditStatus] = useState<'planning' | 'active' | 'on_hold' | 'completed' | 'cancelled'>('planning');
@@ -55,9 +62,15 @@ export const ProjectDetailPage = () => {
 	const [deleteConfirmText, setDeleteConfirmText] = useState('');
 	const [deleteMessage, setDeleteMessage] = useState<string | null>(null);
 	const [deleteLoading, setDeleteLoading] = useState(false);
+	const [leaveMessage, setLeaveMessage] = useState<string | null>(null);
+	const [leaveLoading, setLeaveLoading] = useState(false);
+	const [leaveNextOwnerUserId, setLeaveNextOwnerUserId] = useState('');
+	const [currentUserId, setCurrentUserId] = useState<number | null>(null);
 	const [repoOptions, setRepoOptions] = useState<GitlabRepositorySummary[]>([]);
+	const [linkedRepository, setLinkedRepository] = useState<GitlabRepositorySummary | null>(null);
 	const [repoLoading, setRepoLoading] = useState(false);
 	const [repoLinking, setRepoLinking] = useState(false);
+	const [linkedRepoLoading, setLinkedRepoLoading] = useState(false);
 	const [repoMessage, setRepoMessage] = useState<string | null>(null);
 	const [selectedRepoId, setSelectedRepoId] = useState('');
 	const statusClassName = (status?: string) => {
@@ -144,6 +157,17 @@ export const ProjectDetailPage = () => {
 		void loadPermissions();
 	}, [projectId]);
 
+	useEffect(() => {
+		void (async () => {
+			try {
+				const currentUser = await userService.getCurrentUser();
+				setCurrentUserId(currentUser.id);
+			} catch {
+				setCurrentUserId(null);
+			}
+		})();
+	}, []);
+
 	const loadPermissions = async () => {
 		try {
 			setLoadingPermissions(true);
@@ -207,16 +231,21 @@ export const ProjectDetailPage = () => {
 			setLoading(true);
 			setError(null);
 
-			const [projectData, memberData] = await Promise.all([
-				projectService.getProjectById(projectId),
-				projectService.getProjectMembers(projectId),
-			]);
-
+			const projectData = await projectService.getProjectById(projectId);
 			setProject(projectData);
-			setMembers(memberData);
+
+			try {
+				const memberData = await projectService.getProjectMembers(projectId);
+				setMembers(memberData);
+			} catch (memberErr: any) {
+				console.error('Failed to load project members:', memberErr);
+				setMembers([]);
+			}
 		} catch (err: any) {
-			const message = err?.response?.data?.error || 'Unable to load project details.';
+			const message = getApiErrorMessage(err, 'Unable to load project details.');
 			setError(message);
+			setProject(null);
+			setMembers([]);
 		} finally {
 			setLoading(false);
 		}
@@ -257,7 +286,7 @@ export const ProjectDetailPage = () => {
 			});
 			await loadCurrentTokenInfo();
 
-			const expiresAtText = result.token_expires_at ? new Date(result.token_expires_at).toLocaleDateString() : 'no expiry';
+			const expiresAtText = result.token_expires_at ? formatVietnamDate(result.token_expires_at) : 'no expiry';
 			setTokenMessageType('success');
 			setTokenMessage(`${result.message}. Expires: ${expiresAtText}`);
 			showToast('Project access token updated successfully.', 'success');
@@ -292,7 +321,7 @@ export const ProjectDetailPage = () => {
 		});
 	};
 
-	const openModal = (modal: 'token' | 'repository' | 'edit' | 'delete') => {
+	const openModal = (modal: 'token' | 'repository' | 'edit' | 'delete' | 'leave') => {
 		if (!project) return;
 		setTokenMessage(null);
 
@@ -308,12 +337,18 @@ export const ProjectDetailPage = () => {
 			setDeleteMessage(null);
 		}
 
+		if (modal === 'leave') {
+			setLeaveMessage(null);
+			setLeaveNextOwnerUserId('');
+		}
+
 		setActiveModal(modal);
 	};
 
 	const closeModal = () => {
 		setActiveModal(null);
 		setRepoMessage(null);
+		setLinkedRepository(null);
 		const params = new URLSearchParams(location.search);
 		if (!params.has('settings')) {
 			return;
@@ -330,7 +365,7 @@ export const ProjectDetailPage = () => {
 
 		const params = new URLSearchParams(location.search);
 		const requested = params.get('settings');
-		if (requested === 'token' || requested === 'repository' || requested === 'edit' || requested === 'delete') {
+		if (requested === 'token' || requested === 'repository' || requested === 'edit' || requested === 'delete' || requested === 'leave') {
 			openModal(requested);
 			params.delete('settings');
 			const nextSearch = params.toString();
@@ -359,6 +394,18 @@ export const ProjectDetailPage = () => {
 		if (activeModal !== 'repository' || !Number.isFinite(projectId)) {
 			return;
 		}
+
+		void (async () => {
+			try {
+				setLinkedRepoLoading(true);
+				const repository = await projectService.getLinkedGitlabRepository(projectId);
+				setLinkedRepository(repository);
+			} catch {
+				setLinkedRepository(null);
+			} finally {
+				setLinkedRepoLoading(false);
+			}
+		})();
 
 		const canManageRepositoryLink = permissions.includes('MANAGE_PERMISSIONS');
 		if (!canManageRepositoryLink) {
@@ -429,6 +476,10 @@ export const ProjectDetailPage = () => {
 
 	const handleUpdateProject = async () => {
 		if (!project) return;
+		if (!canEditProjectSettings) {
+			setEditMessage('You have read-only access. Ask project owner to update this setting.');
+			return;
+		}
 		if (!editName.trim()) {
 			setEditMessage('Project name is required.');
 			return;
@@ -455,6 +506,10 @@ export const ProjectDetailPage = () => {
 
 	const handleDeleteProject = async () => {
 		if (!project) return;
+		if (!canEditProjectSettings) {
+			setDeleteMessage('You have read-only access. Ask project owner to update this setting.');
+			return;
+		}
 		if (deleteConfirmText.trim() !== project.name.trim()) {
 			setDeleteMessage('Please type the exact project name to confirm deletion.');
 			return;
@@ -478,11 +533,57 @@ export const ProjectDetailPage = () => {
 		}
 	};
 
-	if (loading) {
+	const handleLeaveProject = async () => {
+		if (!project) return;
+		const parsedNextOwnerUserId = Number(leaveNextOwnerUserId);
+		const shouldTransferOwner = isCurrentUserOwner && ownerCandidates.length > 0;
+		if (shouldTransferOwner && (!Number.isFinite(parsedNextOwnerUserId) || parsedNextOwnerUserId <= 0)) {
+			setLeaveMessage('Please choose a member to transfer owner role before leaving.');
+			return;
+		}
+
+		try {
+			setLeaveLoading(true);
+			setLeaveMessage(null);
+			await projectService.leaveProject(
+				projectId,
+				shouldTransferOwner ? parsedNextOwnerUserId : undefined,
+			);
+			closeModal();
+			showToast('You have left this project.', 'success');
+			window.setTimeout(() => {
+				navigate('/my-projects');
+			}, 400);
+		} catch (err: any) {
+			const message = err?.response?.data?.error || 'Failed to leave project.';
+			setLeaveMessage(message);
+			showToast(message, 'error');
+		} finally {
+			setLeaveLoading(false);
+		}
+	};
+
+	if (loading && !project) {
 		return (
-			<div className="page-shell">
-				<p>Loading project details...</p>
-			</div>
+			<section className="project-detail-shell pm-overview-page">
+				<header className="project-detail-hero">
+					<div className="project-detail-hero__content">
+						<div className="project-detail-hero__title-row">
+							<div className="project-detail-hero__title">
+								<h1>Project overview</h1>
+							</div>
+						</div>
+						<p className="project-detail-hero__description">Loading latest project snapshot...</p>
+					</div>
+				</header>
+
+				<section className="pm-kpi-grid">
+					<article className="pm-kpi-card"><p>Total sprints</p><strong>-</strong><small>Updating data...</small></article>
+					<article className="pm-kpi-card"><p>Active sprints</p><strong>-</strong><small>Updating data...</small></article>
+					<article className="pm-kpi-card"><p>Overdue sprints</p><strong>-</strong><small>Updating data...</small></article>
+					<article className="pm-kpi-card"><p>Members</p><strong>-</strong><small>Updating data...</small></article>
+				</section>
+			</section>
 		);
 	}
 
@@ -499,7 +600,6 @@ export const ProjectDetailPage = () => {
 
 	const isGitlabLinked = Boolean(project.gitlabProjectId || project.gitlabProjectUrl);
 	const selectedRepository = repoOptions.find((repo) => String(repo.id) === selectedRepoId) ?? null;
-	const creatorLabel = `U-${project.created_by}`;
 	const modalTitle =
 		activeModal === 'token'
 			? 'Project Access Token'
@@ -507,6 +607,8 @@ export const ProjectDetailPage = () => {
 				? 'Repository'
 				: activeModal === 'edit'
 					? 'Edit Project'
+					: activeModal === 'leave'
+						? 'Leave Project'
 					: 'Delete Project';
 	const modalClassName = activeModal === 'token' ? 'project-setting-modal project-setting-modal--token' : 'project-setting-modal';
 	const sprintTotal = sprints.length;
@@ -516,6 +618,9 @@ export const ProjectDetailPage = () => {
 	const completedSprintCount = sprints.filter((item) => String(item?.status || '').toUpperCase() === 'DONE').length;
 	const planningSprintCount = sprints.filter((item) => String(item?.status || '').toUpperCase() === 'PLANNING').length;
 	const ownerCount = members.filter((item) => String(item.role || '').toLowerCase() === 'owner').length;
+	const currentMembership = members.find((item) => item.userId === currentUserId);
+	const isCurrentUserOwner = String(currentMembership?.role || '').toLowerCase() === 'owner';
+	const ownerCandidates = members.filter((item) => item.userId !== currentUserId);
 	const overdueSprintCount = sprints.filter((item) => {
 		const status = String(item?.status || '').toUpperCase();
 		if (status === 'DONE') {
@@ -529,44 +634,47 @@ export const ProjectDetailPage = () => {
 	const canManageWorkspace =
 		permissions.includes('MANAGE_MEMBER') || permissions.includes('MANAGE_PERMISSIONS') || permissions.includes('MANAGE_PROJECT');
 	const canManageRepositoryLink = permissions.includes('MANAGE_PERMISSIONS');
+	const canEditProjectSettings = canManageWorkspace;
+	const shouldShowSelectedRepositoryPreview = Boolean(
+		canManageRepositoryLink &&
+		selectedRepository &&
+		(!linkedRepository || String(selectedRepository.id) !== String(linkedRepository.id)),
+	);
 	const permissionLabel = loadingPermissions
 		? 'Checking workspace access...'
 		: canManageWorkspace
 			? 'Manager access'
 			: 'Member access';
-	const completionRate = sprintTotal > 0 ? Math.round((completedSprintCount / sprintTotal) * 100) : 0;
-	const governanceItems = [
-		{
-			label: 'Project status',
-			value: statusLabel(project.status),
-			hint: `Sprint completion progress: ${completionRate}%`,
-		},
-		{
-			label: 'Your access level',
-			value: permissionLabel,
-			hint: canManageWorkspace ? 'Can manage members and permissions' : 'Member-level access only',
-		},
-		{
-			label: 'GitLab connection',
-			value: isGitlabLinked ? 'Connected' : 'Not connected',
-			hint: isGitlabLinked ? 'Repository and pipeline tracking are available' : 'Connect GitLab to manage code workflow',
-		},
-		{
-			label: 'Workload density',
-			value: `${avgTasksPerSprint} tasks / sprint`,
-			hint: `${totalTasks} tasks across ${sprintTotal} sprints`,
-		},
-	];
-	const topSprints = filteredSprints.slice(0, 5);
-	const memberPreview = members.slice(0, 5);
-	const upcomingSprints = [...sprints]
-		.filter((item) => item?.end_date)
-		.sort((a, b) => new Date(a.end_date).getTime() - new Date(b.end_date).getTime())
-		.slice(0, 4);
+	const topSprints = filteredSprints.slice(0, 4);
+	const memberPreview = members.slice(0, 4);
 	const maxSprintTaskCount = Math.max(1, ...topSprints.map((item) => {
 		const sprintId = Number(item.id);
 		return Number.isFinite(sprintId) ? taskCountBySprint[sprintId] || 0 : 0;
 	}));
+	const manageTasksHref = (() => {
+		const normalizedSprints = sprints
+			.map((sprint) => ({
+				id: Number(sprint?.id),
+				status: String(sprint?.status || '').toUpperCase(),
+				startAt: sprint?.start_date ? new Date(sprint.start_date).getTime() : Number.MAX_SAFE_INTEGER,
+			}))
+			.filter((sprint) => Number.isFinite(sprint.id));
+
+		if (normalizedSprints.length === 0) {
+			return `/projects/${projectId}/sprint`;
+		}
+
+		const activeSprint = normalizedSprints.find((sprint) => sprint.status === 'ACTIVE');
+		const planningSprint = normalizedSprints.find((sprint) => sprint.status === 'PLANNING');
+		const fallbackSprint = [...normalizedSprints].sort((a, b) => a.startAt - b.startAt)[0];
+		const preferredSprint = activeSprint ?? planningSprint ?? fallbackSprint;
+
+		if (!preferredSprint) {
+			return `/projects/${projectId}/sprint`;
+		}
+
+		return `/projects/${projectId}/sprint/${preferredSprint.id}/task`;
+	})();
 
 	return (
 		<section className="project-detail-shell pm-overview-page">
@@ -574,22 +682,7 @@ export const ProjectDetailPage = () => {
 				<div className="project-detail-hero__content">
 					<div className="project-detail-hero__title-row">
 						<div className="project-detail-hero__title">
-							<p className="project-detail-hero__eyebrow">Project management workspace</p>
 							<h1>{project.name}</h1>
-						</div>
-						<div className="project-detail-hero__actions">
-							<Link className="btn btn-primary" to={`/projects/${projectId}/sprints`}>
-								Manage sprints
-							</Link>
-							<Link className="btn btn-secondary" to={`/projects/${projectId}/gitlab/issues`}>
-								GitLab Issues
-							</Link>
-							<Link className="btn btn-secondary" to={`/projects/${projectId}/gitlab`}>
-								GitLab hub
-							</Link>
-							<Link className="btn btn-secondary" to={`/projects/${projectId}/teams`}>
-								Manage teams
-							</Link>
 						</div>
 					</div>
 					<p className="project-detail-hero__description">{project.description || 'This project has no description yet. You can update it in project settings.'}</p>
@@ -598,8 +691,6 @@ export const ProjectDetailPage = () => {
 						<span className={`project-signal ${isGitlabLinked ? 'is-linked' : ''}`}>
 							{isGitlabLinked ? 'GitLab linked' : 'GitLab unlinked'}
 						</span>
-						<span className="project-detail-chip">Project #{project.id}</span>
-						<span className="project-detail-chip">Owner {creatorLabel}</span>
 					</div>
 				</div>
 			</header>
@@ -628,7 +719,9 @@ export const ProjectDetailPage = () => {
 			</section>
 
 			<section className="pm-grid-main">
-				<article className="project-detail-panel pm-panel pm-panel--wide">
+				<article
+					className="project-detail-panel pm-panel pm-panel--wide"
+				>
 					<div className="project-detail-panel__header">
 						<h2>Sprint control board</h2>
 						<p>Track sprint timeline, deadlines, and workload distribution.</p>
@@ -672,64 +765,6 @@ export const ProjectDetailPage = () => {
 
 				<article className="project-detail-panel pm-panel">
 					<div className="project-detail-panel__header">
-						<h2>Governance and control</h2>
-						<p>Operational indicators for management decisions.</p>
-					</div>
-
-					<div className="pm-govern-list">
-						{governanceItems.map((item) => (
-							<div className="pm-govern-item" key={item.label}>
-								<div>
-									<span>{item.label}</span>
-									<p>{item.hint}</p>
-								</div>
-								<strong>{item.value}</strong>
-							</div>
-						))}
-					</div>
-				</article>
-			</section>
-
-			<section className="pm-grid-secondary">
-				<article id="project-members" className="project-detail-panel pm-panel">
-					<div className="project-detail-panel__header">
-						<h2>Upcoming milestones</h2>
-						<p>Nearest sprint deadlines to support priority planning.</p>
-					</div>
-
-					{upcomingSprints.length === 0 ? (
-						<div className="empty-card">
-							<p>No upcoming sprint deadlines.</p>
-						</div>
-					) : (
-						<div className="pm-milestone-list">
-							{upcomingSprints.map((sprint) => {
-								const sprintId = Number(sprint.id);
-								const sprintTasks = Number.isFinite(sprintId) ? taskCountBySprint[sprintId] || 0 : 0;
-								const dueDate = new Date(sprint.end_date).toLocaleDateString();
-								const status = String(sprint.status || 'PLANNING').toLowerCase();
-								return (
-									<div className="pm-milestone-row" key={sprint.id}>
-										<div className="project-member-cell project-member-cell--identity">
-											<span className="project-member-avatar">{String(sprint.name || `S${sprint.id}`).charAt(0).toUpperCase()}</span>
-											<div>
-												<strong>{sprint.name || `Sprint #${sprint.id}`}</strong>
-												<p>Due: {dueDate} • {sprintTasks} tasks</p>
-											</div>
-										</div>
-										<span className={`project-status-badge ${statusClassName(status)}`}>{String(sprint.status || 'PLANNING').replace('_', ' ')}</span>
-									</div>
-								);
-							})}
-							<Link className="pm-inline-link" to={`/projects/${projectId}/sprints`}>
-								Open sprint workspace
-							</Link>
-						</div>
-					)}
-				</article>
-
-				<article className="project-detail-panel pm-panel">
-					<div className="project-detail-panel__header">
 						<h2>Project team</h2>
 						<p>Current assignees and role ownership.</p>
 					</div>
@@ -756,60 +791,16 @@ export const ProjectDetailPage = () => {
 									</div>
 								);
 							})}
-							<Link className="pm-inline-link" to={`/projects/${projectId}/members`}>
+							<Link
+								className="pm-inline-link"
+								to={`/projects/${projectId}/members`}
+								state={{ project, members }}
+							>
 								Open full member directory
 							</Link>
 						</div>
 					)}
 				</article>
-
-				<section id="project-settings" className="project-detail-panel pm-panel">
-					<div className="project-detail-panel__header">
-						<h2>Management tools</h2>
-						<p>Quick access to core project administration actions.</p>
-					</div>
-					<div className="pm-actions-grid">
-						<Link className="project-settings-option" to={`/projects/${projectId}/members`}>
-							<i className="bi bi-people" aria-hidden="true" />
-							<span>Member directory</span>
-						</Link>
-						<Link className="project-settings-option" to={`/projects/${projectId}/teams`}>
-							<i className="bi bi-diagram-3" aria-hidden="true" />
-							<span>Manage teams</span>
-						</Link>
-						<Link className="project-settings-option" to={`/projects/${projectId}/sprints`}>
-							<i className="bi bi-kanban" aria-hidden="true" />
-							<span>Manage sprints</span>
-						</Link>
-						<Link className="project-settings-option" to={`/projects/${projectId}/gitlab`}>
-							<i className="bi bi-git" aria-hidden="true" />
-							<span>GitLab hub</span>
-						</Link>
-						<button type="button" className="project-settings-option" onClick={() => openModal('token')}>
-							<i className="bi bi-key" aria-hidden="true" />
-							<span>Project access token</span>
-						</button>
-						<button type="button" className="project-settings-option" onClick={() => openModal('edit')}>
-							<i className="bi bi-pencil-square" aria-hidden="true" />
-							<span>Edit project</span>
-						</button>
-						<button type="button" className="project-settings-option" onClick={() => openModal('repository')}>
-							<i className="bi bi-journal-code" aria-hidden="true" />
-							<span>Repository details</span>
-						</button>
-						<button type="button" className="project-settings-option danger" onClick={() => openModal('delete')}>
-							<i className="bi bi-trash" aria-hidden="true" />
-							<span>Delete project</span>
-						</button>
-					</div>
-				</section>
-			</section>
-
-			<section className="pm-footnote">
-				<span>Project ID #{project.id}</span>
-				<span>Owner {creatorLabel}</span>
-				<span>{completionRate}% sprint completion</span>
-				<span>{isGitlabLinked ? 'GitLab connected' : 'GitLab not connected'}</span>
 			</section>
 
 			{toast ? (
@@ -830,7 +821,6 @@ export const ProjectDetailPage = () => {
 
 						{activeModal === 'token' ? (
 							<>
-								<p className="muted">Generate or rotate GitLab token for automation pipelines and integrations.</p>
 								<div className="project-token-modal">
 									{tokenInfoLoading ? <p className="muted">Loading current access token...</p> : null}
 									{!tokenInfoLoading && currentAccessToken ? (
@@ -838,7 +828,6 @@ export const ProjectDetailPage = () => {
 											<div className="project-token-current-card__header">
 												<div>
 													<p className="project-token-current-card__label">Current token</p>
-													<strong>Project Access Token is active</strong>
 												</div>
 												<button type="button" className="btn btn-secondary" onClick={() => void handleCopyCurrentToken()}>
 													Copy token
@@ -943,9 +932,31 @@ export const ProjectDetailPage = () => {
 										{isGitlabLinked ? 'Connected to GitLab' : 'No GitLab repository linked'}
 									</span>
 								</div>
+								<div className="project-repository-preview project-repository-preview--summary">
+									{linkedRepoLoading ? (
+										<div className="project-repository-preview__loading">Loading linked repository...</div>
+									) : linkedRepository ? (
+										<>
+											<div>
+												<span>Name</span>
+												<strong>{linkedRepository.name}</strong>
+											</div>
+											<div>
+												<span>Path</span>
+												<strong>{linkedRepository.path_with_namespace}</strong>
+											</div>
+											<div>
+												<span>Visibility</span>
+												<strong>{linkedRepository.visibility ?? 'private'}</strong>
+											</div>
+										</>
+									) : (
+										<div className="project-repository-preview__loading">No linked repository found.</div>
+									)}
+								</div>
 								<div className="project-repository-picker">
 									<label className="form-field">
-										<span>Repository</span>
+										<span>{canManageRepositoryLink ? 'Select repository to relink' : 'Repository'}</span>
 										<select
 											value={selectedRepoId}
 											onChange={(event) => setSelectedRepoId(event.target.value)}
@@ -963,21 +974,24 @@ export const ProjectDetailPage = () => {
 											))}
 										</select>
 									</label>
-									{selectedRepository ? (
+									{shouldShowSelectedRepositoryPreview ? (
 										<div className="project-repository-preview">
 											<div>
 												<span>Name</span>
-												<strong>{selectedRepository.name}</strong>
+												<strong>{selectedRepository?.name}</strong>
 											</div>
 											<div>
 												<span>Path</span>
-												<strong>{selectedRepository.path_with_namespace}</strong>
+												<strong>{selectedRepository?.path_with_namespace}</strong>
 											</div>
 											<div>
 												<span>Visibility</span>
-												<strong>{selectedRepository.visibility ?? 'private'}</strong>
+												<strong>{selectedRepository?.visibility ?? 'private'}</strong>
 											</div>
 										</div>
+									) : null}
+									{canManageRepositoryLink && selectedRepository && !shouldShowSelectedRepositoryPreview ? (
+										<p className="muted project-repository-selection-note">Selected repository is currently linked.</p>
 									) : null}
 									<div className="project-detail-token-actions project-repository-actions">
 										<button
@@ -1004,15 +1018,16 @@ export const ProjectDetailPage = () => {
 						) : activeModal === 'edit' ? (
 							<div className="project-setting-modal__content">
 								<p className="muted">Update project information and status.</p>
+								{!canEditProjectSettings ? <div className="project-detail-inline-message">You have read-only access. Ask project owner to update this setting.</div> : null}
 								{editMessage ? <div className="project-detail-inline-message">{editMessage}</div> : null}
-								<div className="token-options-form token-options-form--modern">
+								<div className="token-options-form token-options-form--modern token-options-form--edit">
 									<label className="form-field">
 										<span>Project name</span>
-										<input type="text" value={editName} onChange={(event) => setEditName(event.target.value)} placeholder="Project name" />
+										<input type="text" value={editName} onChange={(event) => setEditName(event.target.value)} placeholder="Project name" disabled={!canEditProjectSettings} />
 									</label>
 									<label className="form-field">
 										<span>Status</span>
-										<select value={editStatus} onChange={(event) => setEditStatus(event.target.value as typeof editStatus)}>
+										<select value={editStatus} onChange={(event) => setEditStatus(event.target.value as typeof editStatus)} disabled={!canEditProjectSettings}>
 											<option value="planning">Planning</option>
 											<option value="active">Active</option>
 											<option value="on_hold">On hold</option>
@@ -1020,20 +1035,69 @@ export const ProjectDetailPage = () => {
 											<option value="cancelled">Cancelled</option>
 										</select>
 									</label>
-									<label className="form-field">
+									<label className="form-field form-field--description">
 										<span>Description</span>
-										<textarea value={editDescription} onChange={(event) => setEditDescription(event.target.value)} rows={4} placeholder="Project description" />
+										<textarea value={editDescription} onChange={(event) => setEditDescription(event.target.value)} rows={4} placeholder="Project description" disabled={!canEditProjectSettings} />
 									</label>
 									<div className="project-detail-token-actions">
-										<button type="button" className="btn btn-primary" onClick={() => void handleUpdateProject()} disabled={editLoading}>
+										<button type="button" className="btn btn-primary" onClick={() => void handleUpdateProject()} disabled={editLoading || !canEditProjectSettings}>
 											{editLoading ? 'Saving...' : 'Save changes'}
 										</button>
 									</div>
 								</div>
 							</div>
+						) : activeModal === 'leave' ? (
+							<div className="project-setting-modal__content">
+								<p className="muted">You are about to leave this project workspace.</p>
+								{leaveMessage ? <div className="project-detail-inline-message project-detail-inline-message--danger">{leaveMessage}</div> : null}
+								<div className="project-detail-inline-message project-detail-inline-message--danger">
+									After leaving, you will lose access to this project's boards, members, tasks, and settings.
+								</div>
+								{isCurrentUserOwner ? (
+									ownerCandidates.length > 0 ? (
+										<label className="form-field">
+											<span>Transfer owner role to</span>
+											<select
+												value={leaveNextOwnerUserId}
+												onChange={(event) => setLeaveNextOwnerUserId(event.target.value)}
+												disabled={leaveLoading}
+											>
+												<option value="">Select a member</option>
+												{ownerCandidates.map((member) => {
+													const memberName = member.user?.full_name || member.user?.email || `User #${member.userId}`;
+													const memberRole = String(member.role || '').toLowerCase();
+													return (
+														<option key={member.id} value={String(member.userId)}>
+															{memberName} ({memberRole})
+														</option>
+													);
+												})}
+											</select>
+										</label>
+									) : (
+										<div className="project-detail-inline-message project-detail-inline-message--danger">
+											You are the only member with owner role. Add another member first to transfer ownership.
+										</div>
+									)
+								) : null}
+								<div className="project-detail-token-actions">
+									<button type="button" className="btn btn-secondary" onClick={closeModal} disabled={leaveLoading}>
+										Cancel
+									</button>
+									<button
+										type="button"
+										className="btn btn-danger"
+										onClick={() => void handleLeaveProject()}
+										disabled={leaveLoading || (isCurrentUserOwner && ownerCandidates.length === 0)}
+									>
+										{leaveLoading ? 'Leaving...' : 'Leave project'}
+									</button>
+								</div>
+							</div>
 						) : (
 							<div className="project-setting-modal__content">
 								<p className="muted">This action cannot be undone. Type project name to confirm.</p>
+								{!canEditProjectSettings ? <div className="project-detail-inline-message">You have read-only access. Ask project owner to update this setting.</div> : null}
 								{deleteMessage ? <div className="project-detail-inline-message project-detail-inline-message--danger">{deleteMessage}</div> : null}
 								<label className="form-field">
 									<span>Type: {project.name}</span>
@@ -1042,13 +1106,14 @@ export const ProjectDetailPage = () => {
 										value={deleteConfirmText}
 										onChange={(event) => setDeleteConfirmText(event.target.value)}
 										placeholder="Enter project name"
+										disabled={!canEditProjectSettings}
 									/>
 								</label>
 								<div className="project-detail-token-actions">
 									<button type="button" className="btn btn-secondary" onClick={closeModal} disabled={deleteLoading}>
 										Cancel
 									</button>
-									<button type="button" className="btn btn-danger" onClick={() => void handleDeleteProject()} disabled={deleteLoading}>
+									<button type="button" className="btn btn-danger" onClick={() => void handleDeleteProject()} disabled={deleteLoading || !canEditProjectSettings}>
 										{deleteLoading ? 'Deleting...' : 'Delete project'}
 									</button>
 								</div>

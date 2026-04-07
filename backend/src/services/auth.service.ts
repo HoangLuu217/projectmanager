@@ -61,6 +61,16 @@ class AuthService {
 		return Boolean(avatarUrl && avatarUrl.startsWith('/uploads/'));
 	}
 
+	private async findUserByEmailInsensitive(email: string): Promise<User | null> {
+		const normalizedEmail = email.trim().toLowerCase();
+
+		return await this.userRepository
+			.createQueryBuilder('user')
+			.leftJoinAndSelect('user.providers', 'providers')
+			.where('LOWER(TRIM(user.email)) = :email', { email: normalizedEmail })
+			.getOne();
+	}
+
 	private signAccessToken(user: User): string {
 		const jwtSecret = process.env.JWT_SECRET;
 		if (!jwtSecret) {
@@ -328,10 +338,21 @@ class AuthService {
 		}
 
 		const gitlabProviderId = String(profile.id);
+		const gitlabEmail = typeof profile.email === 'string' ? profile.email.trim().toLowerCase() : '';
 		const gitlabUsername = profile.username || profile.name || profile.email;
 		const expiresAt = token.expires_in
 			? new Date(Date.now() + token.expires_in * 1000)
 			: undefined;
+
+		const user = await this.userRepository.findOne({
+			where: { id: userId },
+		});
+
+		if (!user) {
+			throw new Error('User not found');
+		}
+
+		const currentUserEmail = user.email.trim().toLowerCase();
 
 		const existingProvider = await this.providerRepository.findOne({
 			where: {
@@ -340,22 +361,27 @@ class AuthService {
 			},
 		});
 
-		if (existingProvider && existingProvider.user_id !== userId) {
-			throw new Error('GITLAB_ACCOUNT_ALREADY_LINKED');
-		}
-
-		const user = await this.userRepository.findOne({
-			where: { id: userId },
-			relations: ['providers'],
-		});
-
-		if (!user) {
-			throw new Error('User not found');
-		}
-
 		let provider = await this.providerRepository.findOne({
 			where: { user_id: userId, provider: AuthProvider.GITLAB },
 		});
+		let previousOwnerId: number | null = null;
+
+		if (existingProvider && existingProvider.user_id !== userId) {
+			if (!gitlabEmail || gitlabEmail !== currentUserEmail) {
+				throw new Error('GITLAB_ACCOUNT_ALREADY_LINKED');
+			}
+
+			previousOwnerId = existingProvider.user_id;
+
+			if (provider && provider.id !== existingProvider.id) {
+				await this.providerRepository.delete({ id: provider.id });
+			}
+
+			provider = existingProvider;
+			provider.user_id = userId;
+		} else if (existingProvider && existingProvider.user_id === userId) {
+			provider = existingProvider;
+		}
 
 		if (!provider) {
 			provider = this.providerRepository.create({
@@ -364,16 +390,48 @@ class AuthService {
 			});
 		}
 
-		provider.provider_id = gitlabProviderId;
-		provider.provider_email = gitlabUsername;
-		provider.access_token = token.access_token;
-		provider.access_token_expires_at = expiresAt;
-		provider.refresh_token = provider.refresh_token ?? null;
-		provider.token_expires_at = provider.token_expires_at ?? null;
-		await this.providerRepository.save(provider);
+		if (provider.id) {
+			await this.providerRepository.update(
+				{ id: provider.id },
+				{
+					user_id: userId,
+					provider: AuthProvider.GITLAB,
+					provider_id: gitlabProviderId,
+					provider_email: gitlabUsername,
+					access_token: token.access_token,
+					access_token_expires_at: expiresAt,
+					refresh_token: provider.refresh_token ?? null,
+					token_expires_at: provider.token_expires_at ?? null,
+				},
+			);
+		} else {
+			provider.provider_id = gitlabProviderId;
+			provider.provider_email = gitlabUsername;
+			provider.access_token = token.access_token;
+			provider.access_token_expires_at = expiresAt;
+			provider.refresh_token = provider.refresh_token ?? null;
+			provider.token_expires_at = provider.token_expires_at ?? null;
+			provider = await this.providerRepository.save(provider);
+		}
 
-		user.gitlab_user_id = profile.id;
-		await this.userRepository.save(user);
+		if (previousOwnerId) {
+			await this.userRepository
+				.createQueryBuilder()
+				.update(User)
+				.set({ gitlab_user_id: null })
+				.where('id = :previousOwnerId AND gitlab_user_id = :gitlabUserId', {
+					previousOwnerId,
+					gitlabUserId: profile.id,
+				})
+				.execute();
+		}
+
+		await this.userRepository.update(
+			{ id: userId },
+			{
+				gitlab_user_id: profile.id,
+			},
+		);
 
 		return { gitlab_user_id: profile.id, gitlab_username: gitlabUsername };
 	}
@@ -394,33 +452,47 @@ class AuthService {
 			: undefined;
 
 		const gitlabProviderId = String(profile.id);
+		const normalizedGitlabEmail = profile.email.trim().toLowerCase();
+		const gitlabDisplayIdentity = profile.username || profile.name || profile.email;
 		const fullName = profile.name || profile.username || profile.email;
 
 		// Tìm GitLab provider, fallback theo email để tránh miss sau deploy/data migrate
-		let provider = await this.findAuthProvider(AuthProvider.GITLAB, gitlabProviderId, profile.email);
+		let provider = await this.findAuthProvider(AuthProvider.GITLAB, gitlabProviderId, normalizedGitlabEmail);
 
 		let user: User;
 
 		if (!provider) {
 			// Chưa có GitLab provider → Kiểm tra user theo email
-			user = await this.userRepository.findOne({
-				where: { email: profile.email },
-				relations: ['providers'],
-			}) || undefined as any;
+			user = await this.findUserByEmailInsensitive(normalizedGitlabEmail) || undefined as any;
 
 			const refreshToken = this.generateRefreshToken();
 
 			if (!user) {
 				// Tạo user mới
 				user = this.userRepository.create({
-					email: profile.email,
+					email: normalizedGitlabEmail,
 					full_name: fullName,
 					avatar_url: profile.avatar_url ?? null,
 					role: UserRole.MEMBER,
 					is_active: true,
 				});
 
-				user = await this.userRepository.save(user);
+				try {
+					user = await this.userRepository.save(user);
+				} catch (error: any) {
+					// Another concurrent login may have created the same email first.
+					if (error?.code !== '23505') {
+						throw error;
+					}
+
+					const existingUser = await this.findUserByEmailInsensitive(normalizedGitlabEmail);
+
+					if (!existingUser) {
+						throw error;
+					}
+
+					user = existingUser;
+				}
 			} else {
 				// User đã tồn tại
 				await this.userRepository.save(user);
@@ -431,7 +503,7 @@ class AuthService {
 				user_id: user.id,
 				provider: AuthProvider.GITLAB,
 				provider_id: gitlabProviderId,
-				provider_email: profile.email,
+				provider_email: gitlabDisplayIdentity,
 				access_token: token.access_token,
 				access_token_expires_at: expiresAt,
 				refresh_token: refreshToken.token,
@@ -454,7 +526,7 @@ class AuthService {
 				}
 
 				existingProvider.provider_id = gitlabProviderId;
-				existingProvider.provider_email = profile.email;
+				existingProvider.provider_email = gitlabDisplayIdentity;
 				existingProvider.access_token = token.access_token;
 				existingProvider.access_token_expires_at = expiresAt;
 				existingProvider.refresh_token = refreshToken.token;
@@ -475,10 +547,7 @@ class AuthService {
 		user = provider.user;
 		const refreshToken = this.generateRefreshToken();
 
-		// Only update email and avatar if changed, preserve full_name
-		if (user.email !== profile.email) {
-			user.email = profile.email;
-		}
+		// Do not overwrite local account email from OAuth profile to avoid unique-email collisions.
 		if (!this.isLocalAvatar(user.avatar_url)) {
 			user.avatar_url = profile.avatar_url ?? null;
 		}
@@ -486,7 +555,7 @@ class AuthService {
 		await this.userRepository.save(user);
 
 		// Update GitLab provider
-		provider.provider_email = profile.email;
+		provider.provider_email = gitlabDisplayIdentity;
 		provider.access_token = token.access_token;
 		provider.access_token_expires_at = expiresAt;
 		provider.refresh_token = refreshToken.token;
@@ -549,14 +618,25 @@ class AuthService {
 		return { access_token: this.signAccessToken(provider.user) };
 	}
 
-	async logout(userId: number): Promise<void> {
-		// Reset refresh token to revoke the only active session immediately.
-		// Clear all provider tokens for security
-		await this.providerRepository.update(
-			{ user_id: userId },
+	async disconnectGitlab(userId: number): Promise<void> {
+		await this.providerRepository.delete({
+			user_id: userId,
+			provider: AuthProvider.GITLAB,
+		});
+
+		await this.userRepository.update(
+			{ id: userId },
 			{
-				access_token: () => 'NULL',
-				access_token_expires_at: () => 'NULL',
+				gitlab_user_id: () => 'NULL',
+			},
+		);
+	}
+
+	async logout(userId: number): Promise<void> {
+
+		await this.providerRepository.update(
+			{ user_id: userId, provider: AuthProvider.LOCAL },
+			{
 				refresh_token: () => 'NULL',
 				token_expires_at: () => 'NULL',
 			},

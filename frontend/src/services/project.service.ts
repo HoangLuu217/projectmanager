@@ -1,5 +1,6 @@
 import api from '../api/axiosInstance';
 import type { ProjectRole } from '../types/project';
+import { emitFavoriteProjectsUpdated } from '../utils/project-events';
 
 export type Project = {
   id: number;
@@ -8,7 +9,9 @@ export type Project = {
   created_by: number;
   gitlabProjectId?: string | null;
   gitlabProjectUrl?: string | null;
+  gitlabVisibility?: string | null;
   status?: string;
+  memberRole?: string;
 };
 
 export type ProjectStatus = 'planning' | 'active' | 'on_hold' | 'completed' | 'cancelled';
@@ -112,6 +115,14 @@ export type ProjectActivity = {
   action: string;
   entity_type: string;
   entity_id: string;
+  target_iid?: string | null;
+  target_title?: string | null;
+  /** GitLab Note events: links comment to issue/MR/snippet on GitLab. */
+  gitlab_note?: {
+    id: string;
+    noteable_type: string | null;
+    noteable_iid: string | null;
+  } | null;
   occurred_at: string;
   actor: ProjectActivityActor;
   commit?: ProjectActivityCommit;
@@ -133,6 +144,23 @@ class ProjectService {
     return response.data;
   }
 
+  async getFavoriteProjects(): Promise<Project[]> {
+    const response = await api.get<Project[]>('/projects/favorites');
+    return response.data;
+  }
+
+  async addFavoriteProject(projectId: number): Promise<Project[]> {
+    const response = await api.post<Project[]>(`/projects/${projectId}/favorite`);
+    emitFavoriteProjectsUpdated({ favorites: response.data });
+    return response.data;
+  }
+
+  async removeFavoriteProject(projectId: number): Promise<Project[]> {
+    const response = await api.delete<Project[]>(`/projects/${projectId}/favorite`);
+    emitFavoriteProjectsUpdated({ favorites: response.data });
+    return response.data;
+  }
+
   async getProjectById(projectId: number): Promise<Project> {
     const response = await api.get<Project>(`/projects/${projectId}`);
     return response.data;
@@ -145,6 +173,15 @@ class ProjectService {
 
   async deleteProject(projectId: number): Promise<void> {
     await api.delete(`/projects/${projectId}`);
+  }
+
+  async leaveProject(projectId: number, nextOwnerUserId?: number): Promise<ProjectMember> {
+    const response = await api.delete<ProjectMember>(`/projects/${projectId}/leave`, {
+      params: Number.isFinite(nextOwnerUserId) && nextOwnerUserId
+        ? { nextOwnerUserId }
+        : undefined,
+    });
+    return response.data;
   }
 
   async getProjectMembers(projectId: number): Promise<ProjectMember[]> {
@@ -190,6 +227,18 @@ class ProjectService {
   async getGitlabRepositories(projectId: number): Promise<GitlabRepositorySummary[]> {
     const response = await api.get<GitlabRepositorySummary[]>(`/projects/${projectId}/gitlab/repositories`);
     return response.data;
+  }
+
+  async getLinkedGitlabRepository(projectId: number): Promise<GitlabRepositorySummary | null> {
+    try {
+      const response = await api.get<GitlabRepositorySummary>(`/projects/${projectId}/gitlab/repository`);
+      return response.data;
+    } catch (error: any) {
+      if (error?.response?.status === 404) {
+        return null;
+      }
+      throw error;
+    }
   }
 
   async linkGitlabRepository(projectId: number, repoId: string): Promise<Project> {

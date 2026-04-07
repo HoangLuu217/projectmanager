@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { gitlabService, type GitlabChangedFile } from '../../services/gitlab.service';
 import { useGitlabContext } from './GitlabContext.ts';
@@ -8,6 +8,122 @@ type DiffLine = {
   type: 'add' | 'remove' | 'context';
   content: string;
 };
+
+type DiffSummary = {
+  filesChanged: number;
+  additions: number;
+  deletions: number;
+};
+
+type FileLineStats = {
+  additions: number;
+  deletions: number;
+};
+
+const KEYWORDS = new Set([
+  'const',
+  'let',
+  'var',
+  'return',
+  'function',
+  'if',
+  'else',
+  'for',
+  'while',
+  'switch',
+  'case',
+  'break',
+  'continue',
+  'import',
+  'from',
+  'export',
+  'default',
+  'new',
+  'class',
+  'extends',
+  'try',
+  'catch',
+  'finally',
+  'async',
+  'await',
+  'typeof',
+]);
+
+function renderHighlightedCode(content: string, lineIndex: number): ReactNode[] {
+  const firstChar = content.charAt(0);
+  const hasDiffSign = firstChar === '+' || firstChar === '-' || firstChar === ' ';
+  const sign = hasDiffSign ? firstChar : '';
+  const rawCode = hasDiffSign ? content.slice(1) : content;
+
+  const tokenRegex =
+    /("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|(<\/?[A-Za-z][\w:-]*\/?|\/?>)|([A-Za-z_][\w-]*=)|\b([A-Za-z_$][\w$]*)\b/g;
+
+  const nodes: ReactNode[] = [];
+  let cursor = 0;
+  let tokenIndex = 0;
+  let match = tokenRegex.exec(rawCode);
+
+  if (hasDiffSign) {
+    nodes.push(
+      <span key={`sign-${lineIndex}`} className="gl-code-sign" aria-hidden="true">
+        {sign}
+      </span>,
+    );
+  }
+
+  while (match) {
+    const matchStart = match.index;
+    const matchText = match[0];
+
+    if (matchStart > cursor) {
+      nodes.push(
+        <span key={`plain-${lineIndex}-${tokenIndex}`} className="gl-code-plain">
+          {rawCode.slice(cursor, matchStart)}
+        </span>,
+      );
+      tokenIndex += 1;
+    }
+
+    let className = 'gl-code-var';
+    if (match[1]) {
+      className = 'gl-code-string';
+    } else if (match[2]) {
+      className = 'gl-code-tag';
+    } else if (match[3]) {
+      className = 'gl-code-attr';
+    } else if (match[4] && KEYWORDS.has(match[4])) {
+      className = 'gl-code-keyword';
+    }
+
+    nodes.push(
+      <span key={`token-${lineIndex}-${tokenIndex}`} className={className}>
+        {matchText}
+      </span>,
+    );
+
+    tokenIndex += 1;
+    cursor = matchStart + matchText.length;
+    match = tokenRegex.exec(rawCode);
+  }
+
+  if (cursor < rawCode.length) {
+    nodes.push(
+      <span key={`tail-${lineIndex}`} className="gl-code-plain">
+        {rawCode.slice(cursor)}
+      </span>,
+    );
+  }
+
+  if (!hasDiffSign && nodes.length === 0) {
+    nodes.push(
+      <span key={`line-${lineIndex}`} className="gl-code-plain">
+        {rawCode || ' '}
+      </span>,
+    );
+  }
+
+  return nodes;
+}
 
 function mapDiffLines(diff?: string): DiffLine[] {
   if (!diff) return [];
@@ -33,6 +149,66 @@ function getFileStatusLabel(file: GitlabChangedFile): string {
   if (file.deleted_file) return 'deleted';
   if (file.renamed_file) return 'renamed';
   return 'modified';
+}
+
+function getFileStatusIcon(file: GitlabChangedFile): { iconClass: string; tone: string; label: string } {
+  if (file.new_file) {
+    return { iconClass: 'bi-file-earmark-plus-fill', tone: 'new', label: 'new file' };
+  }
+
+  if (file.deleted_file) {
+    return { iconClass: 'bi-file-earmark-x-fill', tone: 'deleted', label: 'deleted file' };
+  }
+
+  if (file.renamed_file) {
+    return { iconClass: 'bi-arrow-left-right', tone: 'modified', label: 'renamed file' };
+  }
+
+  return { iconClass: 'bi-pencil-square', tone: 'modified', label: 'modified file' };
+}
+
+function getDiffSummary(files: GitlabChangedFile[]): DiffSummary {
+  return files.reduce<DiffSummary>((acc, file) => {
+    acc.filesChanged += 1;
+
+    if (!file.diff) {
+      return acc;
+    }
+
+    file.diff.split('\n').forEach((line) => {
+      if (line.startsWith('+++') || line.startsWith('---') || line.startsWith('@@')) {
+        return;
+      }
+
+      if (line.startsWith('+')) {
+        acc.additions += 1;
+      } else if (line.startsWith('-')) {
+        acc.deletions += 1;
+      }
+    });
+
+    return acc;
+  }, { filesChanged: 0, additions: 0, deletions: 0 });
+}
+
+function getFileLineStats(file: GitlabChangedFile): FileLineStats {
+  if (!file.diff) {
+    return { additions: 0, deletions: 0 };
+  }
+
+  return file.diff.split('\n').reduce<FileLineStats>((acc, line) => {
+    if (line.startsWith('+++') || line.startsWith('---') || line.startsWith('@@')) {
+      return acc;
+    }
+
+    if (line.startsWith('+')) {
+      acc.additions += 1;
+    } else if (line.startsWith('-')) {
+      acc.deletions += 1;
+    }
+
+    return acc;
+  }, { additions: 0, deletions: 0 });
 }
 
 export default function GitlabCommitChanges() {
@@ -92,11 +268,14 @@ export default function GitlabCommitChanges() {
   const safeIndex = filteredFiles.length === 0 ? -1 : Math.min(activeIndex, filteredFiles.length - 1);
   const selectedFile = safeIndex >= 0 ? filteredFiles[safeIndex] : null;
   const diffLines = mapDiffLines(selectedFile?.diff);
+  const summary = useMemo(() => getDiffSummary(files), [files]);
   const commitLabel = selectedCommit?.message || commitSha || 'Commit';
 
   return (
     <section className="gl-changes-container">
-      <div className="gl-page-path">Project Hub / Projects / [ID: {projectId}] / Gitlab / Commits / Changes</div>
+      <div className="gl-page-path">
+        Project Hub / Projects / Gitlab / Commits / <strong>Changes</strong>
+      </div>
 
       <div className="gl-changes-toolbar">
         <div className="gl-changes-toolbar-left">
@@ -106,19 +285,11 @@ export default function GitlabCommitChanges() {
           <span className="gl-changes-summary" title={commitLabel}>
             Commit: {commitLabel}
           </span>
-          <span className="gl-changes-summary">{files.length} files changed</span>
         </div>
-        <div className="gl-search-box">
-          <i className="bi bi-search" />
-          <input
-            type="text"
-            placeholder="Search files..."
-            value={searchQuery}
-            onChange={(e) => {
-              setSearchQuery(e.target.value);
-              setActiveIndex(0);
-            }}
-          />
+        <div className="gl-diff-counters gl-commit-diff-counters" aria-label="Diff summary">
+          <span className="gl-diff-counter files">{summary.filesChanged} files</span>
+          <span className="gl-diff-counter additions">+{summary.additions}</span>
+          <span className="gl-diff-counter deletions">-{summary.deletions}</span>
         </div>
       </div>
 
@@ -128,7 +299,21 @@ export default function GitlabCommitChanges() {
       {!loading && !error ? (
         <div className="gl-changes-content">
           <aside className="gl-files-panel">
-            <div className="gl-files-panel-header">Files</div>
+            <div className="gl-files-panel-header gl-files-panel-header-row">
+              <span>Files</span>
+              <div className="gl-search-box gl-files-search-box">
+                <i className="bi bi-search" />
+                <input
+                  type="text"
+                  placeholder="Search files..."
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setActiveIndex(0);
+                  }}
+                />
+              </div>
+            </div>
             {filteredFiles.length === 0 ? (
               <div className="gl-changes-empty">No files found.</div>
             ) : (
@@ -136,6 +321,8 @@ export default function GitlabCommitChanges() {
                 {filteredFiles.map((file, index) => {
                   const filePath = file.new_path || file.old_path;
                   const isActive = index === safeIndex;
+                  const statusIcon = getFileStatusIcon(file);
+                  const stats = getFileLineStats(file);
                   return (
                     <button
                       type="button"
@@ -143,8 +330,14 @@ export default function GitlabCommitChanges() {
                       className={`gl-file-item ${isActive ? 'active' : ''}`}
                       onClick={() => setActiveIndex(index)}
                     >
-                      <span className={`gl-file-status ${getFileStatusLabel(file)}`}>{getFileStatusLabel(file)}</span>
-                      <span className="gl-file-path" title={filePath}>{filePath}</span>
+                      <span className="gl-file-item__main">
+                        <span className="gl-file-path" title={filePath}>{filePath}</span>
+                        <i
+                          className={`bi ${statusIcon.iconClass} gl-file-status-icon ${statusIcon.tone}`}
+                          aria-label={statusIcon.label}
+                          title={statusIcon.label}
+                        />
+                      </span>
                     </button>
                   );
                 })}
@@ -162,6 +355,14 @@ export default function GitlabCommitChanges() {
                   <span className={`gl-file-status ${getFileStatusLabel(selectedFile)}`}>
                     {getFileStatusLabel(selectedFile)}
                   </span>
+                  <span className="gl-file-item__meta gl-diff-file-stats" aria-label={`+${getFileLineStats(selectedFile).additions} additions, -${getFileLineStats(selectedFile).deletions} deletions`}>
+                    <span className="gl-file-stat additions" title={`+${getFileLineStats(selectedFile).additions} additions`}>
+                      +{getFileLineStats(selectedFile).additions}
+                    </span>
+                    <span className="gl-file-stat deletions" title={`-${getFileLineStats(selectedFile).deletions} deletions`}>
+                      -{getFileLineStats(selectedFile).deletions}
+                    </span>
+                  </span>
                 </div>
 
                 {selectedFile.too_large ? (
@@ -172,7 +373,7 @@ export default function GitlabCommitChanges() {
                   <pre className="gl-diff-code" aria-label="Diff content">
                     {diffLines.map((line, idx) => (
                       <div key={`${line.content}-${idx}`} className={`gl-diff-line ${line.type}`}>
-                        {line.content || ' '}
+                        {renderHighlightedCode(line.content || ' ', idx)}
                       </div>
                     ))}
                   </pre>

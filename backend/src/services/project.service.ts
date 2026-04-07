@@ -11,6 +11,7 @@ import { Task } from "../models/task.model";
 import { TaskComment } from "../models/task-comment.model";
 import { TaskHistory } from "../models/task-history.model";
 import { QualityScore } from "../models/quality-score.model";
+import { ProjectFavorite } from "../models/project-favorite.model";
 import { gitlabService } from "./gitlab.service";
 import {
   CreateProjectDto,
@@ -25,7 +26,7 @@ import {
   AddProjectMemberPermissionDto,
   RemoveProjectMemberPermissionDto,
 } from "../dtos/project.dto";
-import { In } from "typeorm";
+import { In, ILike } from "typeorm";
 
 export class ProjectService {
   private projectRepo = AppDataSource.getRepository(Project);
@@ -40,6 +41,7 @@ export class ProjectService {
   private taskCommentRepo = AppDataSource.getRepository(TaskComment);
   private taskHistoryRepo = AppDataSource.getRepository(TaskHistory);
   private qualityScoreRepo = AppDataSource.getRepository(QualityScore);
+  private projectFavoriteRepo = AppDataSource.getRepository(ProjectFavorite);
 
   // ------------------- PROJECTS -------------------
 
@@ -208,6 +210,29 @@ export class ProjectService {
     return savedProject;
   }
 
+  async getLinkedGitlabRepository(projectId: number) {
+    const project = await this.ensureProjectExists(projectId);
+    const config = await this.gitlabConfigRepo.findOneBy({ project_id: projectId });
+
+    if (!config?.repo_id) {
+      return null;
+    }
+
+    try {
+      const repository = await gitlabService.getProjectById(config.access_token, Number(config.repo_id));
+      return repository;
+    } catch (error) {
+      return {
+        id: Number(config.repo_id),
+        name: project.name,
+        path_with_namespace: project.gitlabProjectUrl ?? config.gitlab_repo_url,
+        web_url: project.gitlabProjectUrl ?? config.gitlab_repo_url,
+        visibility: null,
+        default_branch: null,
+      };
+    }
+  }
+
   async getAllProjects(userId?: number) {
     // If user is not logged in, return empty array (no public projects anymore)
     if (!userId) {
@@ -220,7 +245,64 @@ export class ProjectService {
       relations: ['project'],
     });
 
-    return userMemberships.map(m => m.project);
+    let visibilityByRepoId = new Map<string, string>();
+    try {
+      const gitlabAccessToken = await this.getGitlabAccessTokenForUser(userId);
+      const gitlabProjects = await gitlabService.listUserProjects(gitlabAccessToken);
+      visibilityByRepoId = new Map(
+        gitlabProjects.map((repo) => [String(repo.id), String(repo.visibility ?? '').toLowerCase()]),
+      );
+    } catch {
+      // Keep project listing resilient if GitLab visibility cannot be fetched.
+    }
+
+    return userMemberships.map((membership) => ({
+      ...membership.project,
+      memberRole: membership.role,
+      gitlabVisibility: membership.project.gitlabProjectId
+        ? visibilityByRepoId.get(String(membership.project.gitlabProjectId)) ?? null
+        : null,
+    }));
+  }
+
+  async getFavoriteProjects(userId: number) {
+    const favorites = await this.projectFavoriteRepo.find({
+      where: { user_id: userId },
+      relations: ['project'],
+      order: { created_at: 'DESC' },
+    });
+
+    return favorites.map((favorite) => favorite.project);
+  }
+
+  async addFavoriteProject(userId: number, projectId: number) {
+    await this.ensureProjectMembership(projectId, userId);
+
+    const existing = await this.projectFavoriteRepo.findOne({
+      where: {
+        user_id: userId,
+        project_id: projectId,
+      },
+    });
+
+    if (!existing) {
+      const favorite = this.projectFavoriteRepo.create({
+        user_id: userId,
+        project_id: projectId,
+      });
+      await this.projectFavoriteRepo.save(favorite);
+    }
+
+    return this.getFavoriteProjects(userId);
+  }
+
+  async removeFavoriteProject(userId: number, projectId: number) {
+    await this.projectFavoriteRepo.delete({
+      user_id: userId,
+      project_id: projectId,
+    });
+
+    return this.getFavoriteProjects(userId);
   }
 
   async getProjectById(id: number, userId?: number) {
@@ -341,9 +423,38 @@ export class ProjectService {
       throw new Error("Project owner cannot be removed");
     }
 
-    // Remove dependent permission rows first to satisfy FK constraints.
-    await this.projectMemberPermissionRepo.delete({ project_member_id: member.id });
-    await this.projectMemberRepo.remove(member);
+    await this.removeMemberEntity(member);
+    return member;
+  }
+
+  async leaveProject(projectId: number, userId: number, nextOwnerUserId?: number) {
+    const member = await this.findProjectMemberOrThrow(projectId, userId);
+
+    if (member.role === ProjectRole.OWNER) {
+      const parsedNextOwnerUserId = Number(nextOwnerUserId);
+      if (Number.isFinite(parsedNextOwnerUserId) && parsedNextOwnerUserId > 0) {
+        if (parsedNextOwnerUserId === userId) {
+          throw new Error("Next owner must be another project member");
+        }
+
+        const nextOwnerMember = await this.findProjectMemberOrThrow(projectId, parsedNextOwnerUserId);
+        if (nextOwnerMember.role !== ProjectRole.OWNER) {
+          nextOwnerMember.role = ProjectRole.OWNER;
+          const savedNextOwner = await this.projectMemberRepo.save(nextOwnerMember);
+          await this.assignDefaultPermissions(savedNextOwner);
+        }
+      } else {
+        const ownerCount = await this.projectMemberRepo.count({
+          where: { projectId, role: ProjectRole.OWNER },
+        });
+
+        if (ownerCount <= 1) {
+          throw new Error("Project owner cannot leave project without transferring ownership");
+        }
+      }
+    }
+
+    await this.removeMemberEntity(member);
     return member;
   }
 
@@ -420,6 +531,47 @@ export class ProjectService {
     return perms.map((p) => p.permission);
   }
 
+  async searchProjects(userId: number, query: string, limit: number = 10) {
+    const sanitizedQuery = String(query || '').trim();
+    if (sanitizedQuery.length < 2) {
+      return [];
+    }
+
+    // Get projects user is member of
+    const userMemberships = await this.projectMemberRepo.find({
+      where: { userId },
+      relations: ['project'],
+    });
+
+    const userProjectIds = userMemberships.map((m) => m.project.id);
+
+    if (userProjectIds.length === 0) {
+      return [];
+    }
+
+    // Search within those projects
+    const projects = await this.projectRepo.find({
+      where: [
+        {
+          id: In(userProjectIds),
+          name: ILike(`%${sanitizedQuery}%`),
+        },
+        {
+          id: In(userProjectIds),
+          description: ILike(`%${sanitizedQuery}%`),
+        },
+      ],
+      take: limit,
+    });
+
+    return projects.map((project) => ({
+      id: project.id,
+      name: project.name,
+      description: project.description,
+      type: 'project' as const,
+    }));
+  }
+
   private async findProjectMemberOrThrow(projectId: number, userId: number): Promise<ProjectMember> {
     const member = await this.projectMemberRepo.findOne({
       where: { projectId, userId },
@@ -428,6 +580,15 @@ export class ProjectService {
       throw new Error("Project member not found");
     }
     return member;
+  }
+
+  private async removeMemberEntity(member: ProjectMember) {
+    await this.projectMemberPermissionRepo.delete({ project_member_id: member.id });
+    await this.projectFavoriteRepo.delete({
+      user_id: member.userId,
+      project_id: member.projectId,
+    });
+    await this.projectMemberRepo.remove(member);
   }
 
   private getDefaultPermissionsForRole(role: ProjectRole): ProjectPermission[] {
@@ -462,6 +623,9 @@ export class ProjectService {
           ProjectPermission.MERGE_MR,
           ProjectPermission.VIEW_QUALITY_SCORE,
           ProjectPermission.VIEW_SECURITY,
+          ProjectPermission.CREATE_SPRINT,
+          ProjectPermission.UPDATE_SPRINT,
+          ProjectPermission.DELETE_SPRINT,
         ];
       case ProjectRole.DEVELOPER:
         return [
@@ -510,6 +674,16 @@ export class ProjectService {
       throw new Error("Project not found");
     }
     return project;
+  }
+
+  private async ensureProjectMembership(projectId: number, userId: number) {
+    await this.ensureProjectExists(projectId);
+    const membership = await this.projectMemberRepo.findOne({
+      where: { projectId, userId },
+    });
+    if (!membership) {
+      throw new Error("You are not a member of this project");
+    }
   }
 
   private async getGitlabAccessTokenForUser(userId: number): Promise<string> {

@@ -65,7 +65,7 @@ export const ProjectsPage = () => {
               <div key={project.id} className="project-card">
                 <div>
                   <h3>
-                    <Link to={`/projects/${project.id}`}>{project.name}</Link>
+                    <Link to={`/projects/${project.id}`} state={{ project }}>{project.name}</Link>
                   </h3>
                   <p>{project.description || 'No description'}</p>
                 </div>

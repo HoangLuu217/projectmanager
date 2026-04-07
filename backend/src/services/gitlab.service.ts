@@ -1,6 +1,6 @@
  import axios from 'axios';
 import { AppDataSource } from '../config/database';
-import { MoreThanOrEqual } from 'typeorm';
+import { IsNull, MoreThanOrEqual, Not } from 'typeorm';
 import { GitlabCommit } from '../models/gitlab-commit.model';
 import { GitlabConfig } from '../models/gitlab-config.model';
 import { GitlabMergeRequest, MergeRequestStatus } from '../models/gitlab-merge-request.model';
@@ -353,6 +353,64 @@ function getAxiosErrorMessage(error: unknown): string {
  }
  
  export const gitlabService = new GitlabService();
+
+async function resolveGitlabUser(options: { gitlabUserId?: number | null; email?: string | null }): Promise<User | null> {
+	const providerRepo = AppDataSource.getRepository(UserProvider);
+	const userRepo = AppDataSource.getRepository(User);
+
+	if (options.gitlabUserId !== undefined && options.gitlabUserId !== null) {
+		const provider = await providerRepo.findOne({
+			where: {
+				provider: AuthProvider.GITLAB,
+				provider_id: String(options.gitlabUserId),
+			},
+			relations: ['user'],
+		});
+
+		if (provider?.user) {
+			return provider.user;
+		}
+	}
+
+	if (options.email && options.email.trim()) {
+		const normalizedEmail = options.email.trim().toLowerCase();
+		const provider = await providerRepo.findOne({
+			where: {
+				provider: AuthProvider.GITLAB,
+				provider_email: normalizedEmail,
+			},
+			relations: ['user'],
+		});
+
+		if (provider?.user) {
+			return provider.user;
+		}
+
+		const user = await userRepo.findOne({ where: { email: normalizedEmail } });
+		if (user) {
+			return user;
+		}
+	}
+
+	return null;
+}
+
+async function resolvePipelineStatus(configId: number, sha?: string | null): Promise<PipelineStatus | null> {
+	if (!sha) {
+		return null;
+	}
+
+	const pipeline = await AppDataSource.getRepository(GitlabPipeline).findOne({
+		where: { gitlab_config_id: configId, sha },
+		order: { ran_at: 'DESC' },
+	});
+
+	return pipeline?.status ?? null;
+}
+
+async function markGitlabSynced(configId: number): Promise<void> {
+	await AppDataSource.getRepository(GitlabConfig).update({ id: configId }, { last_synced_at: new Date() });
+}
 
 const roleAccessLevelMap: Record<ProjectRole, number> = {
 	[ProjectRole.VIEWER]: 10,
@@ -774,14 +832,30 @@ export async function testProjectWebhook(
 
 export async function syncCommits(projectId: number): Promise<number> {
 	const config = await getConfig(projectId);
-	const { data } = await axios.get(
-		`${gitlabApiBaseUrl}/projects/${config.repo_id}/repository/commits`,
-		{ headers: { 'PRIVATE-TOKEN': config.access_token } }
-	);
+	let data: any[] = [];
+	let page = 1;
+	const perPage = 100;
+	while (page <= 20) {
+		const response = await axios.get(
+			`${gitlabApiBaseUrl}/projects/${config.repo_id}/repository/commits`,
+			{
+				headers: { 'PRIVATE-TOKEN': config.access_token },
+				params: { per_page: perPage, page }
+			}
+		);
+		if (response.data && Array.isArray(response.data)) {
+			data = data.concat(response.data);
+		}
+		if (!response.data || !Array.isArray(response.data) || response.data.length < perPage) {
+			break;
+		}
+		page++;
+	}
 
 	const repo = AppDataSource.getRepository(GitlabCommit);
 	let saved = 0;
 	for (const item of data) {
+		const resolvedUser = await resolveGitlabUser({ email: item.author_email ?? null });
 		const existing = await repo.findOneBy({ commit_hash: item.id });
 		if (existing) {
 			existing.gitlab_config_id = config.id;
@@ -791,6 +865,7 @@ export async function syncCommits(projectId: number): Promise<number> {
 			existing.author_name = item.author_name ?? existing.author_name;
 			existing.author_email = item.author_email ?? existing.author_email;
 			existing.web_url = item.web_url ?? existing.web_url;
+			existing.author_id = resolvedUser?.id ?? existing.author_id;
 			existing.committed_at = new Date(item.committed_date);
 			await repo.save(existing);
 			continue;
@@ -804,19 +879,36 @@ export async function syncCommits(projectId: number): Promise<number> {
 			author_name: item.author_name ?? null,
 			author_email: item.author_email ?? null,
 			web_url: item.web_url ?? null,
+			author_id: resolvedUser?.id ?? null,
 			committed_at: new Date(item.committed_date),
 		});
 		saved++;
 	}
+	await markGitlabSynced(config.id);
 	return saved;
 }
 
 export async function syncMergeRequests(projectId: number): Promise<number> {
 	const config = await getConfig(projectId);
-	const { data } = await axios.get(
-		`${gitlabApiBaseUrl}/projects/${config.repo_id}/merge_requests`,
-		{ headers: { 'PRIVATE-TOKEN': config.access_token } }
-	);
+	let data: any[] = [];
+	let page = 1;
+	const perPage = 100;
+	while (page <= 20) {
+		const response = await axios.get(
+			`${gitlabApiBaseUrl}/projects/${config.repo_id}/merge_requests`,
+			{
+				headers: { 'PRIVATE-TOKEN': config.access_token },
+				params: { per_page: perPage, page }
+			}
+		);
+		if (response.data && Array.isArray(response.data)) {
+			data = data.concat(response.data);
+		}
+		if (!response.data || !Array.isArray(response.data) || response.data.length < perPage) {
+			break;
+		}
+		page++;
+	}
 
 	const repo = AppDataSource.getRepository(GitlabMergeRequest);
 	let saved = 0;
@@ -827,6 +919,13 @@ export async function syncMergeRequests(projectId: number): Promise<number> {
 	};
 
 	for (const item of data) {
+		const mrSha = item.sha ?? item.merge_commit_sha ?? item.diff_refs?.head_sha ?? item.head_pipeline?.sha ?? null;
+		const resolvedUser = await resolveGitlabUser({
+			gitlabUserId: item.author?.id ?? null,
+			email: item.author?.email ?? null,
+		});
+		const pipelineStatus = await resolvePipelineStatus(config.id, mrSha);
+		const commentCount = Number.isFinite(Number(item.user_notes_count)) ? Number(item.user_notes_count) : 0;
 		const existing = await repo.findOne({
 			where: {
 				gitlab_config_id: config.id,
@@ -836,6 +935,12 @@ export async function syncMergeRequests(projectId: number): Promise<number> {
 
 		if (existing) {
 			existing.title = item.title;
+			existing.author_id = resolvedUser?.id ?? existing.author_id;
+			existing.author_name = item.author?.name ?? existing.author_name;
+			existing.author_username = item.author?.username ?? existing.author_username;
+			existing.author_avatar_url = item.author?.avatar_url ?? resolvedUser?.avatar_url ?? existing.author_avatar_url;
+			existing.comment_count = commentCount;
+			existing.pipeline_status = pipelineStatus;
 			existing.status = statusMap[item.state] ?? MergeRequestStatus.OPEN;
 			existing.merged_at = item.merged_at ? new Date(item.merged_at) : null;
 			await repo.save(existing);
@@ -846,20 +951,42 @@ export async function syncMergeRequests(projectId: number): Promise<number> {
 			gitlab_config_id: config.id,
 			gitlab_mr_iid: item.iid,
 			title: item.title,
+			author_id: resolvedUser?.id ?? null,
+			author_name: item.author?.name ?? null,
+			author_username: item.author?.username ?? null,
+			author_avatar_url: item.author?.avatar_url ?? resolvedUser?.avatar_url ?? null,
+			comment_count: commentCount,
+			pipeline_status: pipelineStatus,
 			status: statusMap[item.state] ?? MergeRequestStatus.OPEN,
 			merged_at: item.merged_at ? new Date(item.merged_at) : null,
 		});
 		saved++;
 	}
+	await markGitlabSynced(config.id);
 	return saved;
 }
 
 export async function syncPipelines(projectId: number): Promise<number> {
 	const config = await getConfig(projectId);
-	const { data } = await axios.get(
-		`${gitlabApiBaseUrl}/projects/${config.repo_id}/pipelines`,
-		{ headers: { 'PRIVATE-TOKEN': config.access_token } }
-	);
+	let data: any[] = [];
+	let page = 1;
+	const perPage = 100;
+	while (page <= 20) {
+		const response = await axios.get(
+			`${gitlabApiBaseUrl}/projects/${config.repo_id}/pipelines`,
+			{
+				headers: { 'PRIVATE-TOKEN': config.access_token },
+				params: { per_page: perPage, page }
+			}
+		);
+		if (response.data && Array.isArray(response.data)) {
+			data = data.concat(response.data);
+		}
+		if (!response.data || !Array.isArray(response.data) || response.data.length < perPage) {
+			break;
+		}
+		page++;
+	}
 
 	const repo = AppDataSource.getRepository(GitlabPipeline);
 	let saved = 0;
@@ -873,10 +1000,12 @@ export async function syncPipelines(projectId: number): Promise<number> {
 		if (!statusMap[item.status]) {
 			continue;
 		}
+
+		const pipelineId = String(item.id);
 		const existing = await repo.findOne({
 			where: {
 				gitlab_config_id: config.id,
-				gitlab_pipeline_id: String(item.id),
+				gitlab_pipeline_id: pipelineId,
 			},
 		});
 
@@ -891,9 +1020,32 @@ export async function syncPipelines(projectId: number): Promise<number> {
 			continue;
 		}
 
+		// Legacy cleanup path: older rows may have NULL gitlab_pipeline_id.
+		// Reuse one matching legacy row instead of inserting new duplicates.
+		const legacyRow = await repo.findOne({
+			where: {
+				gitlab_config_id: config.id,
+				gitlab_pipeline_id: IsNull(),
+				sha: item.sha ?? null,
+			},
+			order: { ran_at: 'DESC' },
+		});
+
+		if (legacyRow) {
+			legacyRow.gitlab_pipeline_id = pipelineId;
+			legacyRow.ref = item.ref ?? null;
+			legacyRow.sha = item.sha ?? null;
+			legacyRow.web_url = item.web_url ?? null;
+			legacyRow.status = statusMap[item.status];
+			legacyRow.coverage = item.coverage ? parseFloat(item.coverage) : null;
+			legacyRow.duration_seconds = item.duration ?? null;
+			await repo.save(legacyRow);
+			continue;
+		}
+
 		await repo.save({
 			gitlab_config_id: config.id,
-			gitlab_pipeline_id: String(item.id) ?? null,
+			gitlab_pipeline_id: pipelineId,
 			ref: item.ref ?? null,
 			sha: item.sha ?? null,
 			web_url: item.web_url ?? null,
@@ -903,14 +1055,16 @@ export async function syncPipelines(projectId: number): Promise<number> {
 		});
 		saved++;
 	}
+	await markGitlabSynced(config.id);
 	return saved;
 }
 
 export async function syncAll(projectId: number) {
-	const [commits, mrs, pipelines] = await Promise.all([
+	const [commits, mrs, pipelines, events] = await Promise.all([
 		syncCommits(projectId),
 		syncMergeRequests(projectId),
 		syncPipelines(projectId),
+		syncProjectEvents(projectId, { perPage: 100, page: 1 }),
 	]);
 
 	let vulnerabilities = 0;
@@ -924,7 +1078,7 @@ export async function syncAll(projectId: number) {
 
 	const repo = AppDataSource.getRepository(GitlabConfig);
 	await repo.update({ project_id: projectId }, { last_synced_at: new Date() });
-	return { commits, mrs, pipelines, vulnerabilities, vulnerabilitiesWarning };
+	return { commits, mrs, pipelines, events, vulnerabilities, vulnerabilitiesWarning };
 }
 
 export async function resetAndSyncGitlabData(projectId: number) {
@@ -1048,6 +1202,9 @@ export async function syncProjectEvents(
       continue;
     }
 
+    const targetId = item.target_id != null ? String(item.target_id) : null;
+    const targetIid = item.target_iid != null ? String(item.target_iid) : null;
+
     await repo.save(
       repo.create({
         project_id: projectId,
@@ -1056,14 +1213,14 @@ export async function syncProjectEvents(
         gitlab_event_id: gitlabEventId,
         gitlab_action_name: item.action_name ?? null,
         gitlab_target_type: item.target_type ?? null,
-        gitlab_target_id: item.target_id != null ? String(item.target_id) : null,
+        gitlab_target_id: targetId,
         gitlab_author_id: gitlabAuthorId,
         gitlab_created_at: item.created_at ? new Date(item.created_at) : null,
         gitlab_payload: item,
         // map into existing activity columns for UI compatibility
         type: "GITLAB_EVENT",
         entity_type: item.target_type ?? "GITLAB",
-        entity_id: item.target_id != null ? String(item.target_id) : gitlabEventId,
+        entity_id: targetIid ?? targetId ?? gitlabEventId,
         description: item.action_name ?? null,
       })
     );
@@ -1100,6 +1257,7 @@ export async function syncIssues(projectId: number): Promise<number> {
 		);
 
 		const repo = AppDataSource.getRepository(GitlabIssue);
+		const userRepo = AppDataSource.getRepository(User);
 		let saved = 0;
 		
 		const statusMap: Record<string, IssueStatus> = {
@@ -1108,11 +1266,53 @@ export async function syncIssues(projectId: number): Promise<number> {
 			reopened: IssueStatus.REOPENED,
 		};
 
+		// Helper function để lấy assignee local user ID từ GitLab response
+		const getAssigneeIdFromGitlab = async (gitlabAssignee: any): Promise<number | null> => {
+			if (!gitlabAssignee) return null;
+			try {
+				// Try to find user by gitlab_user_id
+				const user = await userRepo.findOneBy({ gitlab_user_id: gitlabAssignee.id });
+				if (user) return user.id;
+				
+				// Fallback: try to find by email
+				if (gitlabAssignee.email) {
+					const userByEmail = await userRepo.findOneBy({ email: gitlabAssignee.email });
+					if (userByEmail) return userByEmail.id;
+				}
+			} catch (err) {
+				console.warn('[syncIssues] Error mapping GitLab assignee:', err);
+			}
+			return null;
+		};
+
+		// Helper function để lấy author local user ID từ GitLab response
+		const getAuthorIdFromGitlab = async (gitlabAuthor: any): Promise<number | null> => {
+			if (!gitlabAuthor) return null;
+			try {
+				// Try to find user by gitlab_user_id
+				const user = await userRepo.findOneBy({ gitlab_user_id: gitlabAuthor.id });
+				if (user) return user.id;
+				
+				// Fallback: try to find by email
+				if (gitlabAuthor.email) {
+					const userByEmail = await userRepo.findOneBy({ email: gitlabAuthor.email });
+					if (userByEmail) return userByEmail.id;
+				}
+			} catch (err) {
+				console.warn('[syncIssues] Error mapping GitLab author:', err);
+			}
+			return null;
+		};
+
 		for (const item of data) {
 			const exists = await repo.findOneBy({ 
 				gitlab_config_id: config.id,
 				gitlab_issue_id: item.iid 
 			});
+			
+			// Get assignee and author IDs from GitLab
+			const assigneeId = await getAssigneeIdFromGitlab(item.assignee);
+			const authorId = await getAuthorIdFromGitlab(item.author);
 			
 			if (exists) {
 				// Update existing issue
@@ -1123,6 +1323,8 @@ export async function syncIssues(projectId: number): Promise<number> {
 				exists.labels = item.labels ?? null;
 				exists.gitlab_web_url = item.web_url ?? null;
 				exists.closed_at = item.closed_at ? new Date(item.closed_at) : null;
+				exists.assignee_id = assigneeId;
+				exists.author_id = authorId;
 				await repo.save(exists);
 			} else {
 				// Create new issue
@@ -1136,6 +1338,8 @@ export async function syncIssues(projectId: number): Promise<number> {
 					labels: item.labels ?? null,
 					gitlab_web_url: item.web_url ?? null,
 					closed_at: item.closed_at ? new Date(item.closed_at) : null,
+					assignee_id: assigneeId,
+					author_id: authorId,
 				});
 				saved++;
 			}
@@ -1147,19 +1351,43 @@ export async function syncIssues(projectId: number): Promise<number> {
 }
 
 export async function getIssues(projectId: number): Promise<GitlabIssue[]> {
-	const configRepo = AppDataSource.getRepository(GitlabConfig);
-	const config = await configRepo.findOneBy({ project_id: projectId });
-	
-	if (!config) {
-		// Nếu không có config, trả về empty array (không throw error)
+	try {
+		const configRepo = AppDataSource.getRepository(GitlabConfig);
+		const config = await configRepo.findOneBy({ project_id: projectId });
+		
+		if (!config) {
+			// Nếu không có config, trả về empty array (không throw error)
+			console.log('[getIssues] No config found for project:', projectId);
+			return [];
+		}
+
+		console.log('[getIssues] Found config with id:', config.id, 'for project:', projectId);
+		
+		const issueRepo = AppDataSource.getRepository(GitlabIssue);
+		console.log('[getIssues] Querying GitlabIssue with condition: gitlab_config_id =', config.id);
+		
+		const issues = await issueRepo
+			.createQueryBuilder('issue')
+			.leftJoinAndSelect('issue.assignee', 'assignee')
+			.leftJoinAndSelect('issue.author', 'author')
+			.leftJoinAndSelect('issue.task', 'task')
+			.where('issue.gitlab_config_id = :configId', { configId: config.id })
+			.orderBy('issue.created_at', 'DESC')
+			.getMany();
+			
+		console.log('[getIssues] Success! Found', issues.length, 'issues for config:', config.id);
+		return issues;
+	} catch (error: any) {
+		console.error('[getIssues] Database error:', {
+			message: error?.message,
+			code: error?.code,
+			detail: error?.detail,
+			fullError: error
+		});
+		// Return empty array instead of throwing to prevent 500 errors
+		console.log('[getIssues] Returning empty array due to error');
 		return [];
 	}
-
-	return AppDataSource.getRepository(GitlabIssue).find({
-		where: { gitlab_config_id: config.id },
-		order: { created_at: 'DESC' },
-		relations: ['assignee', 'author', 'task'],
-	});
 }
 
 export async function getIssueById(projectId: number, issueId: number): Promise<GitlabIssue | null> {
@@ -1174,7 +1402,7 @@ export async function getIssueById(projectId: number, issueId: number): Promise<
 			gitlab_config_id: config.id,
 			id: issueId
 		},
-		relations: ['assignee', 'author'],
+		relations: ['assignee', 'author', 'task'],
 	});
 }
 
@@ -1197,6 +1425,11 @@ export async function createGitlabIssue(
 				const payload: any = { title };
 				if (description) payload.description = description;
 				if (labels && labels.length > 0) payload.labels = labels.join(',');
+				
+				// Add due_date to GitLab API if provided
+				if (due_date) {
+					payload.due_date = due_date.toISOString().split('T')[0]; // Format: YYYY-MM-DD
+				}
 
 				// Nếu có assignee_id, lấy GitLab user ID và gửi lên
 				if (assignee_id) {
@@ -1205,6 +1438,8 @@ export async function createGitlabIssue(
 						const user = await userRepo.findOne({ where: { id: assignee_id } });
 						if (user && user.gitlab_user_id) {
 							payload.assignee_ids = [user.gitlab_user_id];
+						} else {
+							console.warn(`[createGitlabIssue] User ${assignee_id} not found or no gitlab_user_id`);
 						}
 					} catch (err) {
 						console.warn('[createGitlabIssue] Failed to get assignee GitLab ID:', err);
@@ -1217,28 +1452,100 @@ export async function createGitlabIssue(
 					payload,
 					{ headers: { 'PRIVATE-TOKEN': config.access_token } }
 				);
-				console.log('[createGitlabIssue] GitLab API response:', response.data);
+				console.log('[createGitlabIssue] GitLab API response status:', response.status);
+				console.log('[createGitlabIssue] GitLab API response data:', JSON.stringify(response.data, null, 2));
+
+				// Validate response has required fields - use iid or id from response
+				const issueId = response.data.iid || response.data.id;
+				if (!issueId || !response.data.title) {
+					console.error('[createGitlabIssue] Invalid response - missing iid/id or title:', {
+						iid: response.data.iid,
+						id: response.data.id,
+						title: response.data.title,
+						allKeys: Object.keys(response.data)
+					});
+					throw new Error(`Invalid GitLab API response: missing iid/id or title. Response keys: ${Object.keys(response.data).join(', ')}`);
+				}
+
+				// Validate assignee_id exists in users table
+				let validatedAssigneeId: number | null = null;
+				if (assignee_id) {
+					try {
+						const userRepo = AppDataSource.getRepository(User);
+						const user = await userRepo.findOne({ where: { id: assignee_id } });
+						if (user) {
+							validatedAssigneeId = assignee_id;
+						} else {
+							console.warn(`[createGitlabIssue] Assignee user ${assignee_id} not found in database, setting to null`);
+						}
+					} catch (err) {
+						console.warn('[createGitlabIssue] Error validating assignee:', err);
+					}
+				}
+
+				// Get author from GitLab response
+				let authorIdFromResponse: number | null = null;
+				if (response.data.author) {
+					try {
+						const userRepo = AppDataSource.getRepository(User);
+						const author = await userRepo.findOneBy({ gitlab_user_id: response.data.author.id });
+						if (author) {
+							authorIdFromResponse = author.id;
+						} else if (response.data.author.email) {
+							const authorByEmail = await userRepo.findOneBy({ email: response.data.author.email });
+							if (authorByEmail) {
+								authorIdFromResponse = authorByEmail.id;
+							}
+						}
+					} catch (err) {
+						console.warn('[createGitlabIssue] Error mapping author from GitLab:', err);
+					}
+				}
+
+				// Use assignee_id from request (already validated above)
+				// Do NOT override with assignee from GitLab response (may cause mapping issues)
+				const finalAssigneeId = validatedAssigneeId;
 
 				const issueData = {
 					gitlab_config_id: config.id,
-					gitlab_issue_id: response.data.iid,
+					gitlab_issue_id: issueId,
 					title: response.data.title,
 					description: response.data.description ?? null,
-					status: 'OPENED',
+					status: response.data.state === 'closed' ? 'CLOSED' : 'OPENED',
 					priority: determinePriority(response.data.labels ?? []),
 					labels: response.data.labels ?? null,
 					gitlab_web_url: response.data.web_url ?? null,
-					assignee_id: assignee_id ?? null,
-					task_id: task_id ?? null,
+					author_id: authorIdFromResponse,
+					assignee_id: validatedAssigneeId,
+					task_id: task_id && task_id > 0 ? task_id : null,
 					due_date: due_date ?? null,
 				};
-				console.log('[createGitlabIssue] Saving to database:', issueData);
+				console.log('[createGitlabIssue] Saving to database:', JSON.stringify(issueData, null, 2));
 				
-				const saved = await AppDataSource.getRepository(GitlabIssue).save(issueData);
-				console.log('[createGitlabIssue] Successfully saved:', saved);
-				return saved;
+				try {
+					const issueRepo = AppDataSource.getRepository(GitlabIssue);
+					const saved = await issueRepo.save(issueData);
+					console.log('[createGitlabIssue] Successfully saved issue:', { id: saved.id, iid: saved.gitlab_issue_id });
+					return saved;
+				} catch (dbError: any) {
+					console.error('[createGitlabIssue] Database save error:', {
+						message: dbError?.message,
+						code: dbError?.code,
+						detail: dbError?.detail,
+						column: dbError?.column,
+						table: dbError?.table,
+						constraint: dbError?.constraint,
+						stack: dbError?.stack,
+						fullError: dbError
+					});
+					throw new Error(`Lỗi lưu issue vào database: ${dbError?.message || String(dbError)}`);
+				}
 			} catch (error: unknown) {
-				console.error('[createGitlabIssue] Error:', error);
+				console.error('[createGitlabIssue] Error creating on GitLab:', {
+					message: error instanceof Error ? error.message : String(error),
+					stack: error instanceof Error ? error.stack : undefined,
+					error: error
+				});
 				throw new Error(`Lỗi tạo issue GitLab: ${getAxiosErrorMessage(error)}`);
 			}
 		}
@@ -1265,6 +1572,22 @@ export async function createGitlabIssue(
 			console.log('[createGitlabIssue] Created temp config:', tempConfig.id);
 		}
 
+		// Validate assignee_id exists in users table for demo mode too
+		let validatedDemoAssigneeId: number | null = null;
+		if (assignee_id) {
+			try {
+				const userRepo = AppDataSource.getRepository(User);
+				const user = await userRepo.findOne({ where: { id: assignee_id } });
+				if (user) {
+					validatedDemoAssigneeId = assignee_id;
+				} else {
+					console.warn(`[createGitlabIssue] Demo mode: Assignee user ${assignee_id} not found in database, setting to null`);
+				}
+			} catch (err) {
+				console.warn('[createGitlabIssue] Demo mode: Error validating assignee:', err);
+			}
+		}
+
 		const issueRepo = AppDataSource.getRepository(GitlabIssue);
 		const newIssue = issueRepo.create({
 			gitlab_config_id: tempConfig.id,
@@ -1273,18 +1596,32 @@ export async function createGitlabIssue(
 			description: description ?? null,
 			status: 'OPENED',
 			priority: determinePriority(labels ?? []),
-			labels: labels ?? null,
+			labels: labels && labels.length > 0 ? labels : null,
 			gitlab_web_url: null,
 			author_id: null,
-			assignee_id: assignee_id ?? null,
-			task_id: task_id ?? null,
+			assignee_id: validatedDemoAssigneeId,
+			task_id: task_id && task_id > 0 ? task_id : null,
 			due_date: due_date ?? null,
 		});
 		
-		console.log('[createGitlabIssue] Saving demo issue:', newIssue);
-		const saved = await issueRepo.save(newIssue);
-		console.log('[createGitlabIssue] Successfully saved demo issue:', saved);
-		return saved;
+		console.log('[createGitlabIssue] Saving demo issue:', JSON.stringify(newIssue, null, 2));
+		try {
+			const saved = await issueRepo.save(newIssue);
+			console.log('[createGitlabIssue] Successfully saved demo issue:', { id: saved.id, iid: saved.gitlab_issue_id });
+			return saved;
+		} catch (dbError: any) {
+			console.error('[createGitlabIssue] Demo mode database save error:', {
+				message: dbError?.message,
+				code: dbError?.code,
+				detail: dbError?.detail,
+				column: dbError?.column,
+				table: dbError?.table,
+				constraint: dbError?.constraint,
+				stack: dbError?.stack,
+				fullError: dbError
+			});
+			throw new Error(`Lỗi lưu demo issue vào database: ${dbError?.message || String(dbError)}`);
+		}
 	} catch (error) {
 		console.error('[createGitlabIssue] Exception caught:', error);
 		throw error;
@@ -1352,11 +1689,45 @@ export async function updateGitlabIssue(
 		issue.priority = determinePriority(updateData.labels);
 	}
 	if (updateData.assignee_id !== undefined) {
+		console.log('[updateGitlabIssue] Before update - issue object:', {
+			assignee_id: issue.assignee_id,
+			assignee: issue.assignee ? { id: issue.assignee.id, full_name: issue.assignee.full_name } : null,
+		});
 		issue.assignee_id = updateData.assignee_id ?? null;
+		// Clear the assignee relation object since we're changing the ID
+		issue.assignee = null;
+		console.log('[updateGitlabIssue] After update - issue object:', {
+			assignee_id: issue.assignee_id,
+			assignee: issue.assignee,
+		});
 	}
 	issue.updated_at = new Date();
 
-	return await AppDataSource.getRepository(GitlabIssue).save(issue);
+	const gitlabIssueRepo = AppDataSource.getRepository(GitlabIssue);
+	const saved = await gitlabIssueRepo.save(issue);
+	console.log('[updateGitlabIssue] Saved to DB - issue:', {
+		id: saved.id,
+		assignee_id: saved.assignee_id,
+		assignee: saved.assignee,
+	});
+	
+	// Reload issue with fresh query to get updated assignee relation
+	const configForReload = await AppDataSource.getRepository(GitlabConfig).findOneBy({ project_id: projectId });
+	const reloaded = await gitlabIssueRepo.findOne({
+		where: { 
+			gitlab_config_id: configForReload?.id,
+			id: issueId
+		},
+		relations: ['assignee', 'author', 'task'],
+	});
+	console.log('[updateGitlabIssue] Reloaded from DB with relations:', {
+		id: reloaded?.id,
+		title: reloaded?.title,
+		assignee_id: reloaded?.assignee_id,
+		assignee: reloaded?.assignee ? { id: reloaded.assignee.id, full_name: reloaded.assignee.full_name } : null,
+	});
+	
+	return reloaded;
 }
 
 export async function closeGitlabIssue(projectId: number, issueId: number): Promise<GitlabIssue | null> {
@@ -1417,7 +1788,14 @@ export async function deleteGitlabIssue(projectId: number, issueId: number): Pro
 	const configRepo = AppDataSource.getRepository(GitlabConfig);
 	const config = await configRepo.findOneBy({ project_id: projectId });
 	const issueRepo = AppDataSource.getRepository(GitlabIssue);
-	const issue = await getIssueById(projectId, issueId);
+	
+	// Load issue without relations to avoid lazy loading issues during deletion
+	const issue = await issueRepo.findOne({
+		where: { 
+			id: issueId,
+			...(config && { gitlab_config_id: config.id })
+		}
+	});
 	
 	if (!issue) {
 		throw new Error(`Không tìm thấy issue ${issueId}`);
@@ -1455,6 +1833,7 @@ export async function getCommits(projectId: number) {
 	const config = await getConfig(projectId);
 	return AppDataSource.getRepository(GitlabCommit).find({
 		where: { gitlab_config_id: config.id },
+		relations: ['author'],
 		order: { committed_at: 'DESC' },
 	});
 }
@@ -1534,17 +1913,180 @@ export async function getCommitDetails(projectId: number, sha: string) {
 	};
 }
 
+export async function addMergeRequestComment(
+  projectId: number,
+  mrIid: string,
+  body: string,
+  userId: number
+) {
+  const config = await getConfig(projectId);
+  
+  const userProviderRepo = AppDataSource.getRepository(UserProvider);
+  const provider = await userProviderRepo.findOne({
+    where: {
+      user_id: userId,
+      provider: AuthProvider.GITLAB,
+    }
+  });
+
+  const headers: Record<string, string> = {};
+  if (provider?.access_token) {
+    console.log('[DEBUG] Posting comment with User OAuth token for user_id:', userId);
+    headers['Authorization'] = `Bearer ${provider.access_token}`;
+  } else {
+    console.log('[DEBUG] FALLBACK: Posting comment with Project Access Token because no provider token found for user_id:', userId, 'provider:', provider);
+    headers['PRIVATE-TOKEN'] = config.access_token;
+  }
+
+  const encodedMrIid = encodeURIComponent(mrIid);
+  const { data } = await axios.post(
+    `${gitlabApiBaseUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}/notes`,
+    { body },
+    { headers }
+  );
+  return data;
+}
+
+export async function updateMergeRequestComment(
+  projectId: number,
+  mrIid: string,
+  noteId: number,
+  body: string,
+  userId: number
+) {
+  const config = await getConfig(projectId);
+
+  const userProviderRepo = AppDataSource.getRepository(UserProvider);
+  const provider = await userProviderRepo.findOne({
+    where: {
+      user_id: userId,
+      provider: AuthProvider.GITLAB,
+    }
+  });
+
+  const headers: Record<string, string> = {};
+  if (provider?.access_token) {
+    headers['Authorization'] = `Bearer ${provider.access_token}`;
+  } else {
+    headers['PRIVATE-TOKEN'] = config.access_token;
+  }
+
+  const encodedMrIid = encodeURIComponent(mrIid);
+  const { data } = await axios.put(
+    `${gitlabApiBaseUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}/notes/${noteId}`,
+    { body },
+    { headers }
+  );
+  return data;
+}
+
+export async function deleteMergeRequestComment(
+  projectId: number,
+  mrIid: string,
+  noteId: number,
+  userId: number
+) {
+  const config = await getConfig(projectId);
+
+  const userProviderRepo = AppDataSource.getRepository(UserProvider);
+  const provider = await userProviderRepo.findOne({
+    where: {
+      user_id: userId,
+      provider: AuthProvider.GITLAB,
+    }
+  });
+
+  const headers: Record<string, string> = {};
+  if (provider?.access_token) {
+    headers['Authorization'] = `Bearer ${provider.access_token}`;
+  } else {
+    headers['PRIVATE-TOKEN'] = config.access_token;
+  }
+
+  const encodedMrIid = encodeURIComponent(mrIid);
+  const { data } = await axios.delete(
+    `${gitlabApiBaseUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}/notes/${noteId}`,
+    { headers }
+  );
+  return data;
+}
+
+export async function getMergeRequestComments(
+	projectId: number,
+	mrIid: string,
+) {
+	const config = await getConfig(projectId);
+	const headers = { 'PRIVATE-TOKEN': config.access_token };
+	const encodedMrIid = encodeURIComponent(mrIid);
+
+	const [notesResponse, discussionsResponse] = await Promise.all([
+		axios.get(
+			`${gitlabApiBaseUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}/notes`,
+			{ headers },
+		),
+		axios.get(
+			`${gitlabApiBaseUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}/discussions`,
+			{ headers },
+		),
+	]);
+
+	const notes = Array.isArray(notesResponse.data) ? notesResponse.data : [];
+	const discussions = Array.isArray(discussionsResponse.data) ? discussionsResponse.data : [];
+	const discussionNotes = discussions.flatMap((discussion: any) =>
+		Array.isArray(discussion?.notes) ? discussion.notes : [],
+	);
+
+	const merged = [...notes, ...discussionNotes];
+	const uniqueById = new Map<number, any>();
+	merged.forEach((note: any) => {
+		if (note && Number.isFinite(Number(note.id))) {
+			uniqueById.set(Number(note.id), note);
+		}
+	});
+
+	return Array.from(uniqueById.values());
+}
+
 export async function getMergeRequests(projectId: number) {
 	const config = await getConfig(projectId);
-	return AppDataSource.getRepository(GitlabMergeRequest).find({
+	const repo = AppDataSource.getRepository(GitlabMergeRequest);
+	const reliableRows = await repo.find({
+		where: {
+			gitlab_config_id: config.id,
+			gitlab_mr_iid: Not(IsNull()),
+		},
+		relations: ['author'],
+		order: { created_at: 'DESC' },
+	});
+
+	if (reliableRows.length > 0) {
+		return reliableRows;
+	}
+
+	return repo.find({
 		where: { gitlab_config_id: config.id },
+		relations: ['author'],
 		order: { created_at: 'DESC' },
 	});
 }
 
 export async function getPipelines(projectId: number) {
 	const config = await getConfig(projectId);
-	return AppDataSource.getRepository(GitlabPipeline).find({
+	const repo = AppDataSource.getRepository(GitlabPipeline);
+
+	const reliableRows = await repo.find({
+		where: {
+			gitlab_config_id: config.id,
+			gitlab_pipeline_id: Not(IsNull()),
+		},
+		order: { ran_at: 'DESC' },
+	});
+
+	if (reliableRows.length > 0) {
+		return reliableRows;
+	}
+
+	return repo.find({
 		where: { gitlab_config_id: config.id },
 		order: { ran_at: 'DESC' },
 	});
@@ -1720,74 +2262,114 @@ export async function getChangedFiles(
 }
 
 export async function syncVulnerabilities(projectId: number): Promise<number> {
-	// đầu tiên lấy config để biết repo_id và access_token
 	const config = await getConfig(projectId);
-	try {
-		//gọi gitlab API để lấy danh sách findings
-		const { data } = await axios.get(
+	const headers = { 'PRIVATE-TOKEN': config.access_token };
+
+	const fetchVulnerabilities = async (): Promise<any[]> => {
+		const endpoints = [
 			`${gitlabApiBaseUrl}/projects/${config.repo_id}/vulnerability_findings`,
-			{ headers: { 'PRIVATE-TOKEN': config.access_token },
-				params: { per_page:100}//tối đa có 100 findings mỗi lần 
+			`${gitlabApiBaseUrl}/projects/${config.repo_id}/vulnerabilities`,
+		];
+		let lastError: unknown = null;
+
+		for (const endpoint of endpoints) {
+			try {
+				const { data } = await axios.get(endpoint, {
+					headers,
+					params: { per_page: 100 },
+				});
+				if (Array.isArray(data)) {
+					return data;
+				}
+				return [];
+			} catch (error) {
+				lastError = error;
 			}
-		);
-		// tiếp theo thì lấy repo để lưu vào DB
+		}
+
+		throw lastError;
+	};
+
+	try {
+		const data = await fetchVulnerabilities();
 		const repo = AppDataSource.getRepository(Vulnerability);
 		let saved = 0;
-		//duyệt qua từng finding
+
 		for (const item of data) {
-			//tính fingerprint tránh trùng vì có unique
-			//dùng id từ gilab nếu có không thì uuid
-			const fingerprint = item.id || item.uuid || `${config.id}_${item.title}`;
-			//map severity từ gitlab sang enum 
-			//gitlab sẽ trả về severity là critical, high, medium, low
-			// DB cần: CRITICAL, HIGH, MEDIUM, LOW
+			const title = item.title || item.name || 'GitLab vulnerability';
+			const description = item.description || item.message || '';
+			const fingerprint =
+				item.id ||
+				item.uuid ||
+				item.location_fingerprint ||
+				`${config.id}_${title}`;
 			const severity = mapSeverity(item.severity);
-			//map scanner type
-			const scanner = mapScanner(item.scanner?.name);
-			//lấy CVE nếu có
-			const cve = item.identifiers?.find((i: any) => i.type === 'cve')?.value || null;
-			// sau rồi check fingerprint đã có trong DB chưa
+			const scanner = mapScanner(item.scanner?.name || item.report_type || item.report?.type || '');
+			const cve =
+				item.identifiers?.find((i: any) => String(i?.type || '').toLowerCase() === 'cve')?.value ||
+				item.cve ||
+				null;
+
 			const exists = await repo.findOne({
-				where: { gitlab_config_id: config.id, fingerprint: fingerprint },
+				where: { gitlab_config_id: config.id, fingerprint },
 			});
+
 			if (exists) {
-				// đã có rồi thì update
-				exists.title = item.title;
-				exists.description = item.description;
+				exists.title = title;
+				exists.description = description;
 				exists.severity = severity;
 				exists.scanner = scanner;
 				exists.cve = cve;
 				await repo.save(exists);
-			} else {
-				// chưa có thì tạo mới
-				await repo.save({
-					gitlab_config_id: config.id,
-					fingerprint: fingerprint,
-					external_finding_id: item.id || item.uuid,
-					title: item.title,
-					description: item.description,
-					severity: severity,
-					scanner: scanner,
-					cve: cve,
-					status: VulnerabilityStatus.OPEN,
-				});
-				saved++;
+				continue;
 			}
+
+			await repo.save({
+				gitlab_config_id: config.id,
+				fingerprint,
+				external_finding_id: item.id || item.uuid || null,
+				title,
+				description,
+				severity,
+				scanner,
+				cve,
+				status: VulnerabilityStatus.OPEN,
+			});
+			saved++;
 		}
+
 		return saved;
 	} catch (error: any) {
-		console.error('Error syncing vulnerabilities:', error);
-		// Trả về chi tiết lỗi từ GitLab API
-		if (error.response) {
-			const status = error.response.status;
-			const message = error.response.data?.message || error.response.data?.error || 'Unknown error';
-			throw new Error(`GitLab API error (${status}): ${message}`);
+		const status = error?.response?.status;
+		const endpoint = error?.config?.url;
+		const normalizedStatus = Number.isFinite(Number(status)) ? Number(status) : null;
+		const normalizedMessage =
+			error?.response?.data?.message || error?.response?.data?.error || error?.message || 'Unknown error';
+
+		if (normalizedStatus === 403) {
+			console.warn('Skip vulnerability sync due to GitLab permission:', {
+				status: normalizedStatus,
+				endpoint,
+				message: normalizedMessage,
+			});
+			return 0;
 		}
-		throw new Error(`Lỗi khi đồng bộ vulnerabilities: ${error.message}`);
+
+		console.error('Error syncing vulnerabilities:', {
+			status: normalizedStatus,
+			endpoint,
+			message: normalizedMessage,
+		});
+		if (error?.response) {
+			const responseStatus = error.response.status;
+			const message = error.response.data?.message || error.response.data?.error || 'Unknown error';
+			throw new Error(`GitLab API error (${responseStatus}): ${message}`);
+		}
+		throw new Error(`Lỗi khi đồng bộ vulnerabilities: ${error?.message || 'Unknown error'}`);
 	}
 }
 // Hàm helper: Map severity từ GitLab sang enum
-function mapSeverity(gitlabSeverity: string): VulnerabilitySeverity {
+function mapSeverity(gitlabSeverity: string | null | undefined): VulnerabilitySeverity {
   const map: Record<string, VulnerabilitySeverity> = {
     'critical': VulnerabilitySeverity.CRITICAL,
     'high': VulnerabilitySeverity.HIGH,
@@ -1795,7 +2377,8 @@ function mapSeverity(gitlabSeverity: string): VulnerabilitySeverity {
     'low': VulnerabilitySeverity.LOW,
     'info': VulnerabilitySeverity.LOW,
   };
-  return map[gitlabSeverity.toLowerCase()] || VulnerabilitySeverity.MEDIUM;
+	if (!gitlabSeverity) return VulnerabilitySeverity.MEDIUM;
+	return map[String(gitlabSeverity).toLowerCase()] || VulnerabilitySeverity.MEDIUM;
 }
 
 // Hàm helper: Map scanner name sang enum
@@ -1873,3 +2456,168 @@ export async function syncVulnerabilitiesFromReport(projectId: number, reportCon
 		throw new Error(`Lỗi parse SAST report: ${error.message}`);
 	}
 }
+
+export async function getMergeRequestSummary(projectId: number, mrIid: string) {
+  const config = await getConfig(projectId);
+  const headers = { 'PRIVATE-TOKEN': config.access_token };
+  const encodedMrIid = encodeURIComponent(mrIid);
+  const gbUrl = process.env.GITLAB_API_BASE_URL || 'https://gitlab.com/api/v4';
+  
+  const [mrResponse, commitsResponse, changesResponse, pipelinesResponse] = await Promise.all([
+    axios.get(`${gbUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}`, { headers }),
+    axios.get(`${gbUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}/commits`, { headers, params: { per_page: 100 } }),
+    axios.get(`${gbUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}/changes`, { headers }),
+    axios.get(`${gbUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}/pipelines`, { headers, params: { per_page: 100 } })
+  ]);
+  
+  const commitsCountHeader = Number(commitsResponse.headers?.['x-total']);
+  const pipelinesCountHeader = Number(pipelinesResponse.headers?.['x-total']);
+  const changes = Array.isArray(changesResponse.data?.changes) ? changesResponse.data.changes : [];
+  
+  return {
+    id: mrResponse.data?.id,
+    iid: mrResponse.data?.iid,
+    title: mrResponse.data?.title,
+    description: mrResponse.data?.description ?? '',
+    state: String(mrResponse.data?.state ?? '').toUpperCase(),
+    source_branch: mrResponse.data?.source_branch ?? null,
+    target_branch: mrResponse.data?.target_branch ?? null,
+    sha: mrResponse.data?.sha ?? null,
+    web_url: mrResponse.data?.web_url ?? null,
+    updated_at: mrResponse.data?.updated_at ?? null,
+    commits_count: Number.isFinite(commitsCountHeader) ? commitsCountHeader : (Array.isArray(commitsResponse.data) ? commitsResponse.data.length : 0),
+    pipelines_count: Number.isFinite(pipelinesCountHeader) ? pipelinesCountHeader : (Array.isArray(pipelinesResponse.data) ? pipelinesResponse.data.length : 0),
+    changes_count: changes.length,
+      force_remove_source_branch: mrResponse.data?.force_remove_source_branch ?? false,
+      squash: mrResponse.data?.squash ?? false,
+      has_conflicts: mrResponse.data?.has_conflicts ?? false,
+    };
+  }
+
+export async function getMergeRequestCommits(projectId: number, mrIid: string) {
+  const config = await getConfig(projectId);
+  const headers = { 'PRIVATE-TOKEN': config.access_token };
+  const encodedMrIid = encodeURIComponent(mrIid);
+  const gbUrl = process.env.GITLAB_API_BASE_URL || 'https://gitlab.com/api/v4';
+
+  let allCommits: any[] = [];
+  let page = 1;
+  const perPage = 100;
+
+  while (true) {
+    const response = await axios.get(`${gbUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}/commits`, {
+      headers,
+      params: { per_page: perPage, page }
+    });
+    
+    if (response.data && Array.isArray(response.data)) {
+      allCommits = allCommits.concat(response.data);
+    }
+    
+    // Nếu số lượng trả về ít hơn per_page thì tức là đã hết trang
+    if (!response.data || !Array.isArray(response.data) || response.data.length < perPage) {
+      break;
+    }
+    page++;
+    
+    // Giới hạn fetch tối đa 10 trang (1000 commits) để tránh kẹt server
+    if (page > 10) break;
+  }
+  
+  return allCommits;
+}
+
+export async function getMergeRequestPipelines(projectId: number, mrIid: string) {
+  const config = await getConfig(projectId);
+  const headers = { 'PRIVATE-TOKEN': config.access_token };
+  const encodedMrIid = encodeURIComponent(mrIid);
+  const gbUrl = process.env.GITLAB_API_BASE_URL || 'https://gitlab.com/api/v4';
+
+  let allPipelines: any[] = [];
+  let page = 1;
+  const perPage = 100;
+
+  while (true) {
+    const response = await axios.get(`${gbUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}/pipelines`, {
+      headers,
+      params: { per_page: perPage, page }
+    });
+
+    if (response.data && Array.isArray(response.data)) {
+      allPipelines = allPipelines.concat(response.data);
+    }
+    
+    if (!response.data || !Array.isArray(response.data) || response.data.length < perPage) {
+      break;
+    }
+    page++;
+    
+    // Giới hạn max 500 pipelines
+    if (page > 5) break;
+  }
+  
+  return allPipelines;
+}
+
+export async function updateMergeRequest(projectId: number, mrIid: string, payload: any, userId: number) {
+  const config = await getConfig(projectId);
+  const userProviderRepo = AppDataSource.getRepository(UserProvider);
+  const provider = await userProviderRepo.findOne({ where: { user_id: userId, provider: AuthProvider.GITLAB } });
+  
+  const headers: Record<string, string> = {};
+  if (provider?.access_token) { 
+    headers['Authorization'] = 'Bearer ' + provider.access_token; 
+  } else { 
+    headers['PRIVATE-TOKEN'] = config.access_token; 
+  }
+  
+  const encodedMrIid = encodeURIComponent(mrIid);
+  const gbUrl = process.env.GITLAB_API_BASE_URL || 'https://gitlab.com/api/v4';
+  const apiUrl = `${gbUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}`;
+  
+  try {
+    const { data } = await axios.put(apiUrl, payload, { headers });
+    return data;
+  } catch (error: any) {
+    if (headers['Authorization'] && error.response?.status === 401) {
+      delete headers['Authorization']; 
+      headers['PRIVATE-TOKEN'] = config.access_token;
+      const { data } = await axios.put(apiUrl, payload, { headers });
+      return data;
+    }
+    throw error;
+  }
+}
+
+export async function closeMergeRequest(projectId: number, mrIid: string, userId: number) {
+  return await updateMergeRequest(projectId, mrIid, { state_event: 'close' }, userId);
+}
+
+export async function reopenMergeRequest(projectId: number, mrIid: string, userId: number) {
+  return await updateMergeRequest(projectId, mrIid, { state_event: 'reopen' }, userId);
+}
+
+export async function mergeMergeRequest(projectId: number, mrIid: string, payload: any, userId: number) {
+  const config = await getConfig(projectId);
+  const userProviderRepo = AppDataSource.getRepository(UserProvider);
+  const provider = await userProviderRepo.findOne({ where: { user_id: userId, provider: AuthProvider.GITLAB } });
+
+  const headers: Record<string, string> = {};
+  if (provider?.access_token) {
+    headers['Authorization'] = 'Bearer ' + provider.access_token;
+  } else {
+    headers['PRIVATE-TOKEN'] = config.access_token;
+  }
+
+  const { data } = await axios.put(
+    `${gitlabApiBaseUrl}/projects/${config.repo_id}/merge_requests/${mrIid}/merge`,
+    payload,
+    { headers }
+  );
+  return data;
+}
+
+
+
+
+

@@ -1,43 +1,30 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import type { UserInfo } from '../../services/user.service';
 import { userService } from '../../services/user.service';
 import { useAuth } from '../../auth/AuthContext';
 import { notificationService, type NotificationItem } from '../../services/notification.service';
+import { invitationService } from '../../services/invitation.service';
+import { NotificationItemRow } from '../notifications/NotificationItemRow';
 import type { Project } from '../../services/project.service';
 import { CreateProjectModal } from '../project/CreateProjectModal';
 import { emitProjectsRefresh } from '../../utils/project-events';
 import {
   connectNotificationSocket,
   disconnectNotificationSocket,
+  onNotificationDeleted,
   onNotificationNew,
 } from '../../services/notification-socket.service';
+import { SearchBox } from './SearchBox';
+import type { SearchResult } from '../../services/search.service';
 
 type TopBarProps = {
   user?: UserInfo | null;
   notificationsCount?: number;
 };
 
-const generateBreadcrumbs = (pathname: string) => {
-  const parts = pathname.split('/').filter(Boolean);
-  if (parts.length === 0) return 'Project Hub Workspace';
-
-  const formattedParts = parts.map((part) => {
-    if (!isNaN(Number(part))) {
-      return `[ID: ${part}]`;
-    }
-    return part
-      .split('-')
-      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-      .join(' ');
-  });
-
-  return ['Project Hub', ...formattedParts].join(' / ');
-};
-
 export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
   const navigate = useNavigate();
-  const location = useLocation();
   const { logout, accessToken } = useAuth();
   const [isAvatarMenuOpen, setIsAvatarMenuOpen] = useState(false);
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
@@ -49,6 +36,10 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [liveAvatarUrl, setLiveAvatarUrl] = useState<string | null>(null);
+  const [joinBusy, setJoinBusy] = useState<{ invitationId: number; action: 'approve' | 'reject' } | null>(
+    null
+  );
+  const [acceptInviteBusyToken, setAcceptInviteBusyToken] = useState<string | null>(null);
 
   const withCacheBuster = (url: string): string => {
     const separator = url.includes('?') ? '&' : '?';
@@ -65,8 +56,20 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
       .join('');
   }, [user?.full_name]);
 
+  const displayName = useMemo(() => {
+    const name = user?.full_name?.trim();
+    return name || 'User';
+  }, [user?.full_name]);
+
   const isGitlabConnected = useMemo(() => {
     return Boolean(user?.providers?.some((provider) => provider.provider === 'gitlab'));
+  }, [user?.providers]);
+
+  const gitlabConnectionLabel = useMemo(() => {
+    const gitlabProvider = user?.providers?.find((provider) => provider.provider === 'gitlab');
+    if (!gitlabProvider) return null;
+
+    return gitlabProvider.provider_email || gitlabProvider.provider_id || 'GitLab account';
   }, [user?.providers]);
 
   useEffect(() => {
@@ -126,9 +129,14 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
       });
       setHasLoadedNotifications(true);
     });
+    const offDeleted = onNotificationDeleted((ids) => {
+      setItems((prev) => prev.filter((item) => !ids.includes(item.id)));
+      setExpandedNotificationId((prev) => (prev != null && ids.includes(prev) ? null : prev));
+    });
 
     return () => {
       offNew();
+      offDeleted();
       disconnectNotificationSocket();
     };
   }, [user?.id, accessToken]);
@@ -220,28 +228,103 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
     }
   };
 
+  const handleJoinApprove = async (notification: NotificationItem, invitationId: number) => {
+    setJoinBusy({ invitationId, action: 'approve' });
+    try {
+      await invitationService.approveInvitation(invitationId);
+      await notificationService.markAsRead(notification.id, true);
+      await loadNotifications();
+      setToastMessage('Join request approved.');
+    } catch (error) {
+      console.error('Failed to approve join request:', error);
+    } finally {
+      setJoinBusy(null);
+    }
+  };
+
+  const handleJoinReject = async (notification: NotificationItem, invitationId: number) => {
+    setJoinBusy({ invitationId, action: 'reject' });
+    try {
+      await invitationService.rejectInvitation(invitationId);
+      await notificationService.markAsRead(notification.id, true);
+      await loadNotifications();
+      setToastMessage('Join request rejected.');
+    } catch (error) {
+      console.error('Failed to reject join request:', error);
+    } finally {
+      setJoinBusy(null);
+    }
+  };
+
+  const handleAcceptInvite = async (notification: NotificationItem, token: string) => {
+    setAcceptInviteBusyToken(token);
+    try {
+      const preview = await invitationService.getInvitationByToken(token);
+      await invitationService.acceptInvitation(token);
+      await notificationService.markAsRead(notification.id, true);
+      await loadNotifications();
+      setIsNotificationOpen(false);
+      setToastMessage('You joined the project.');
+      navigate(`/projects/${preview.project_id}/members`, { replace: true });
+    } catch (error) {
+      console.error('Failed to accept invitation:', error);
+    } finally {
+      setAcceptInviteBusyToken(null);
+    }
+  };
+
   const handleOpenCreate = () => {
     setIsCreateOpen(true);
     setIsAvatarMenuOpen(false);
     setIsNotificationOpen(false);
   };
 
+  useEffect(() => {
+    const openCreateFromAnywhere = () => {
+      handleOpenCreate();
+    };
+    window.addEventListener('app:create-project-open', openCreateFromAnywhere);
+    return () => {
+      window.removeEventListener('app:create-project-open', openCreateFromAnywhere);
+    };
+  }, []);
+
   const handleRequestConnectGitlab = () => {
     setIsCreateOpen(false);
     navigate('/profile');
+  };
+
+  const handleSearchResultSelect = (result: SearchResult) => {
+    if (result.type === 'project') {
+      navigate(`/projects/${result.id}`);
+    } else if (result.type === 'task') {
+      navigate(`/projects/${result.project_id}`);
+    } else if (result.type === 'team') {
+      navigate(`/projects/${result.project_id}`);
+    } else if (result.type === 'user') {
+      navigate(`/profile`);
+    }
   };
 
   const handleProjectCreated = (project: Project, mode: 'local' | 'gitlab') => {
     emitProjectsRefresh({ projectId: project.id, mode });
     setToastMessage(mode === 'gitlab' ? 'Project created from GitLab successfully.' : 'Project created successfully.');
     setIsCreateOpen(false);
-    navigate(`/projects/${project.id}`);
+    navigate(`/projects/${project.id}`, { state: { project } });
   };
 
   return (
     <header className="topbar">
-      <div className="topbar-left">
-        <h1 className="topbar-title">{generateBreadcrumbs(location.pathname)}</h1>
+      <div className="topbar-greeting">
+        <span>Welcome back</span>
+        <strong>{displayName}</strong>
+      </div>
+      <div className="topbar-center">
+        <SearchBox onResultSelect={handleSearchResultSelect} />
+        <button type="button" className="create-project-btn" onClick={handleOpenCreate}>
+          <i className="bi bi-plus-lg" aria-hidden="true" />
+          <span>Create</span>
+        </button>
       </div>
       <div className="topbar-actions">
         <div className="notification-shell">
@@ -275,38 +358,23 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
               ) : (
                 <div className="notification-popover__list">
                   {items.map((item) => (
-                    <article
+                    <NotificationItemRow
                       key={item.id}
-                      className={`notification-row${item.is_read ? '' : ' unread'}${expandedNotificationId === item.id ? ' active' : ''}`}
-                      role="button"
-                      tabIndex={0}
-                      aria-expanded={expandedNotificationId === item.id}
-                      onClick={() => void handleOpenDetail(item)}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter' || event.key === ' ') {
-                          event.preventDefault();
-                          void handleOpenDetail(item);
-                        }
-                      }}
-                    >
-                      <div className="notification-row__content">
-                        <strong>{item.title}</strong>
-                        <span>{new Date(item.created_at).toLocaleString()}</span>
-                      </div>
-                      {!item.is_read && <span className="notification-unread-dot" aria-hidden="true" />}
-                      {expandedNotificationId === item.id && (
-                        <div className="notification-detail">
-                          <p>{item.content}</p>
-                        </div>
-                      )}
-                    </article>
+                      item={item}
+                      expanded={expandedNotificationId === item.id}
+                      onActivate={(n) => void handleOpenDetail(n)}
+                      joinBusy={joinBusy}
+                      onJoinApprove={(n, id) => void handleJoinApprove(n, id)}
+                      onJoinReject={(n, id) => void handleJoinReject(n, id)}
+                      acceptInviteBusyToken={acceptInviteBusyToken}
+                      onAcceptInvite={(n, token) => void handleAcceptInvite(n, token)}
+                    />
                   ))}
                 </div>
               )}
             </div>
           )}
         </div>
-        <button type="button" className="btn btn-primary" onClick={handleOpenCreate}>Create</button>
         <button
           type="button"
           className="avatar-button"
@@ -315,7 +383,7 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
             setIsNotificationOpen(false);
           }}
         >
-          {liveAvatarUrl ? <img src={liveAvatarUrl} alt={user?.full_name} /> : <span>{initials}</span>}
+          {liveAvatarUrl ? <img src={liveAvatarUrl} alt={user?.full_name ?? 'User avatar'} /> : <span>{initials}</span>}
         </button>
         {isAvatarMenuOpen && (
           <div className="dropdown-menu">
@@ -329,13 +397,13 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
         <div className="modal-overlay" onClick={() => setDetailModalItem(null)}>
           <div className="notification-modal" onClick={(event) => event.stopPropagation()}>
             <div className="notification-modal__header">
-              <h3>{detailModalItem.title}</h3>
+              <h3>{detailModalItem?.title}</h3>
               <button type="button" className="icon-button" onClick={() => setDetailModalItem(null)} aria-label="Close modal">
                 <i className="bi bi-x-lg" aria-hidden="true" />
               </button>
             </div>
-            <p className="notification-modal__meta">{new Date(detailModalItem.created_at).toLocaleString()}</p>
-            <p className="notification-modal__content">{detailModalItem.content}</p>
+            <p className="notification-modal__meta">{new Date(detailModalItem?.created_at || Date.now()).toLocaleString()}</p>
+            <p className="notification-modal__content">{detailModalItem?.content}</p>
           </div>
         </div>
       )}
@@ -344,6 +412,7 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
         onClose={() => setIsCreateOpen(false)}
         onCreated={handleProjectCreated}
         isGitlabConnected={isGitlabConnected}
+        gitlabConnectionLabel={gitlabConnectionLabel}
         onRequestConnectGitlab={handleRequestConnectGitlab}
       />
       {toastMessage && (

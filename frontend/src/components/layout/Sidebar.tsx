@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
+import { projectService, type Project } from '../../services/project.service';
+import { FAVORITE_PROJECTS_UPDATED_EVENT, type FavoriteProjectsUpdatedDetail } from '../../utils/project-events';
 
 export const Sidebar = () => {
   const location = useLocation();
@@ -8,34 +10,113 @@ export const Sidebar = () => {
   const isProjectWorkspace = projectId !== null;
   const isGitlabRoute = location.pathname.includes('/gitlab');
   const [gitlabPinned, setGitlabPinned] = useState(false);
-  const [gitlabHover, setGitlabHover] = useState(false);
-  const gitlabExpanded = gitlabPinned || gitlabHover;
+  const gitlabExpanded = gitlabPinned;
   const [managePinned, setManagePinned] = useState(false);
-  const [manageHover, setManageHover] = useState(false);
-  const manageExpanded = managePinned || manageHover;
+  const manageExpanded = managePinned;
   const [settingsPinned, setSettingsPinned] = useState(false);
-  const [settingsHover, setSettingsHover] = useState(false);
-  const settingsExpanded = settingsPinned || settingsHover;
+  const settingsExpanded = settingsPinned;
+  const [favoriteProjects, setFavoriteProjects] = useState<Project[]>([]);
+  const [isFavoriteLoading, setIsFavoriteLoading] = useState(false);
+  const [favoriteActionProjectId, setFavoriteActionProjectId] = useState<number | null>(null);
+  const [projectMemberCount, setProjectMemberCount] = useState<number | null>(null);
+
+  const loadFavoriteProjects = useCallback(async () => {
+    try {
+      setIsFavoriteLoading(true);
+      const favorites = await projectService.getFavoriteProjects();
+      setFavoriteProjects(favorites);
+    } catch (error) {
+      console.error('Failed to load favorite projects:', error);
+    } finally {
+      setIsFavoriteLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     setGitlabPinned(isGitlabRoute);
-    setGitlabHover(false);
     setManagePinned(
       location.pathname.endsWith('/members') ||
       location.pathname.includes('/teams') ||
+      location.pathname.includes('/sprint') ||
       location.pathname.endsWith('/activity'),
     );
-    setManageHover(false);
-    setSettingsPinned(false);
-    setSettingsHover(false);
-  }, [location.pathname, isGitlabRoute]);
+    const settingsQueryOpen = new URLSearchParams(location.search).has('settings');
+    setSettingsPinned(location.pathname.endsWith('/webhook') || settingsQueryOpen);
+  }, [location.pathname, location.search, isGitlabRoute]);
+
+  useEffect(() => {
+    void loadFavoriteProjects();
+  }, [loadFavoriteProjects]);
+
+  useEffect(() => {
+    if (!isProjectWorkspace || !projectId) {
+      setProjectMemberCount(null);
+      return;
+    }
+
+    let isMounted = true;
+
+    void (async () => {
+      try {
+        const members = await projectService.getProjectMembers(projectId);
+        if (!isMounted) {
+          return;
+        }
+        setProjectMemberCount(members.length);
+      } catch (error) {
+        console.error('Failed to load project member count:', error);
+        if (isMounted) {
+          setProjectMemberCount(null);
+        }
+      }
+    })();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [isProjectWorkspace, projectId, location.pathname]);
+
+  useEffect(() => {
+    const handleFavoriteProjectsUpdated = (event: Event) => {
+      const customEvent = event as CustomEvent<FavoriteProjectsUpdatedDetail>;
+      setFavoriteProjects(customEvent.detail.favorites as Project[]);
+    };
+
+    window.addEventListener(FAVORITE_PROJECTS_UPDATED_EVENT, handleFavoriteProjectsUpdated);
+    return () => {
+      window.removeEventListener(FAVORITE_PROJECTS_UPDATED_EVENT, handleFavoriteProjectsUpdated);
+    };
+  }, []);
+
+  const favoriteProjectIds = useMemo(
+    () => new Set(favoriteProjects.map((project) => project.id)),
+    [favoriteProjects],
+  );
+
+  const handleToggleFavorite = useCallback(
+    async (targetProjectId: number, shouldFavorite: boolean) => {
+      try {
+        setFavoriteActionProjectId(targetProjectId);
+        const nextFavorites = shouldFavorite
+          ? await projectService.addFavoriteProject(targetProjectId)
+          : await projectService.removeFavoriteProject(targetProjectId);
+        setFavoriteProjects(nextFavorites);
+      } catch (error) {
+        console.error('Failed to toggle favorite project:', error);
+      } finally {
+        setFavoriteActionProjectId(null);
+      }
+    },
+    [],
+  );
 
   return (
     <aside className="sidebar">
       <div className="sidebar-brand">
-        <span className="brand-dot" />
         <div>
-          <p className="brand-title">Project Hub</p>
+          <Link to="/home" className="brand-title sidebar-brand__title-link">
+            Project Hub
+          </Link>
           <p className="brand-subtitle">Workspace</p>
         </div>
       </div>
@@ -43,14 +124,12 @@ export const Sidebar = () => {
       <nav className="sidebar-nav">
         {isProjectWorkspace ? (
           <>
-            <p className="sidebar-section-title">Project Workspace</p>
             <NavLink to={`/projects/${projectId}`} className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
-              Overview
+              <i className="bi bi-grid sidebar-link__icon" aria-hidden="true" />
+              <span>Overview</span>
             </NavLink>
             <div
-              className={`sidebar-settings-shell${gitlabExpanded ? ' is-open' : ''}`}
-              onMouseEnter={() => setGitlabHover(true)}
-              onMouseLeave={() => setGitlabHover(false)}
+              className={`sidebar-settings-shell sidebar-settings-shell--flyout${gitlabExpanded ? ' is-open' : ''}`}
             >
               <button
                 type="button"
@@ -59,7 +138,10 @@ export const Sidebar = () => {
                 aria-expanded={gitlabExpanded}
                 aria-haspopup="menu"
               >
-                <span>GitLab Hub</span>
+                <span className="sidebar-link__content">
+                  <i className="bi bi-git sidebar-link__icon" aria-hidden="true" />
+                  <span>GitLab Hub</span>
+                </span>
                 <i className="bi bi-chevron-right sidebar-link__chevron" aria-hidden="true" />
               </button>
               <div className="sidebar-settings-submenu" role="menu">
@@ -69,7 +151,8 @@ export const Sidebar = () => {
                   role="menuitem"
                   onClick={() => setGitlabPinned(true)}
                 >
-                  Overview
+                  <i className="bi bi-house-door sidebar-sub-link__icon" aria-hidden="true" />
+                  <span>Overview</span>
                 </NavLink>
                 <NavLink
                   to={`/projects/${projectId}/gitlab/commits`}
@@ -77,7 +160,8 @@ export const Sidebar = () => {
                   role="menuitem"
                   onClick={() => setGitlabPinned(true)}
                 >
-                  Commits
+                  <i className="bi bi-git sidebar-sub-link__icon" aria-hidden="true" />
+                  <span>Commits</span>
                 </NavLink>
                 <NavLink
                   to={`/projects/${projectId}/gitlab/merge-requests`}
@@ -85,7 +169,8 @@ export const Sidebar = () => {
                   role="menuitem"
                   onClick={() => setGitlabPinned(true)}
                 >
-                  Merge Requests
+                  <i className="bi bi-diagram-3 sidebar-sub-link__icon" aria-hidden="true" />
+                  <span>Merge Requests</span>
                 </NavLink>
                 <NavLink
                   to={`/projects/${projectId}/gitlab/pipelines`}
@@ -93,7 +178,8 @@ export const Sidebar = () => {
                   role="menuitem"
                   onClick={() => setGitlabPinned(true)}
                 >
-                  Pipelines
+                  <i className="bi bi-gear sidebar-sub-link__icon" aria-hidden="true" />
+                  <span>Pipelines</span>
                 </NavLink>
                 <NavLink
                   to={`/projects/${projectId}/gitlab/security`}
@@ -101,14 +187,22 @@ export const Sidebar = () => {
                   role="menuitem"
                   onClick={() => setGitlabPinned(true)}
                 >
-                  Security
+                  <i className="bi bi-shield-check sidebar-sub-link__icon" aria-hidden="true" />
+                  <span>Security</span>
+                </NavLink>
+                <NavLink
+                  to={`/projects/${projectId}/gitlab/issues`}
+                  className={({ isActive }) => `sidebar-sub-link${isActive ? ' active' : ''}`}
+                  role="menuitem"
+                  onClick={() => setGitlabPinned(true)}
+                >
+                  <i className="bi bi-exclamation-circle sidebar-sub-link__icon" aria-hidden="true" />
+                  <span>Issues</span>
                 </NavLink>
               </div>
             </div>
             <div
-              className={`sidebar-settings-shell${manageExpanded ? ' is-open' : ''}`}
-              onMouseEnter={() => setManageHover(true)}
-              onMouseLeave={() => setManageHover(false)}
+              className={`sidebar-settings-shell sidebar-settings-shell--flyout${manageExpanded ? ' is-open' : ''}`}
             >
               <button
                 type="button"
@@ -117,7 +211,10 @@ export const Sidebar = () => {
                 aria-expanded={manageExpanded}
                 aria-haspopup="menu"
               >
-                <span>Manage</span>
+                <span className="sidebar-link__content">
+                  <i className="bi bi-sliders sidebar-link__icon" aria-hidden="true" />
+                  <span>Manage</span>
+                </span>
                 <i className="bi bi-chevron-right sidebar-link__chevron" aria-hidden="true" />
               </button>
               <div className="sidebar-settings-submenu" role="menu">
@@ -127,7 +224,8 @@ export const Sidebar = () => {
                   role="menuitem"
                   onClick={() => setManagePinned(true)}
                 >
-                  Members
+                  <i className="bi bi-people sidebar-sub-link__icon" aria-hidden="true" />
+                  <span>Members</span>
                 </NavLink>
                 <NavLink
                   to={`/projects/${projectId}/sprint`}
@@ -135,7 +233,8 @@ export const Sidebar = () => {
                   role="menuitem"
                   onClick={() => setManagePinned(true)}
                 >
-                  Sprint
+                  <i className="bi bi-lightning-charge sidebar-sub-link__icon" aria-hidden="true" />
+                  <span>Sprint</span>
                 </NavLink>
                 <NavLink
                   to={`/projects/${projectId}/teams`}
@@ -143,7 +242,8 @@ export const Sidebar = () => {
                   role="menuitem"
                   onClick={() => setManagePinned(true)}
                 >
-                  Teams
+                  <i className="bi bi-diagram-2 sidebar-sub-link__icon" aria-hidden="true" />
+                  <span>Teams</span>
                 </NavLink>
                 <NavLink
                   to={`/projects/${projectId}/activity`}
@@ -151,14 +251,13 @@ export const Sidebar = () => {
                   role="menuitem"
                   onClick={() => setManagePinned(true)}
                 >
-                  Activity
+                  <i className="bi bi-activity sidebar-sub-link__icon" aria-hidden="true" />
+                  <span>Activity</span>
                 </NavLink>
               </div>
             </div>
             <div
-              className={`sidebar-settings-shell${settingsExpanded ? ' is-open' : ''}`}
-              onMouseEnter={() => setSettingsHover(true)}
-              onMouseLeave={() => setSettingsHover(false)}
+              className={`sidebar-settings-shell sidebar-settings-shell--flyout${settingsExpanded ? ' is-open' : ''}`}
             >
               <button
                 type="button"
@@ -167,7 +266,10 @@ export const Sidebar = () => {
                 aria-expanded={settingsExpanded}
                 aria-haspopup="menu"
               >
-                <span>Settings</span>
+                <span className="sidebar-link__content">
+                  <i className="bi bi-gear-wide-connected sidebar-link__icon" aria-hidden="true" />
+                  <span>Settings</span>
+                </span>
                 <i className="bi bi-chevron-right sidebar-link__chevron" aria-hidden="true" />
               </button>
               <div className="sidebar-settings-submenu" role="menu">
@@ -175,63 +277,137 @@ export const Sidebar = () => {
                   to={`/projects/${projectId}?settings=token#project-settings`}
                   className="sidebar-sub-link"
                   role="menuitem"
-                  onClick={() => setSettingsPinned(false)}
+                  onClick={() => setSettingsPinned(true)}
                 >
-                  Project Access Token
+                  <i className="bi bi-key sidebar-sub-link__icon" aria-hidden="true" />
+                  <span>Project Access Token</span>
                 </Link>
                 <Link
                   to={`/projects/${projectId}?settings=repository#project-settings`}
                   className="sidebar-sub-link"
                   role="menuitem"
-                  onClick={() => setSettingsPinned(false)}
+                  onClick={() => setSettingsPinned(true)}
                 >
-                  Repository
+                  <i className="bi bi-folder2-open sidebar-sub-link__icon" aria-hidden="true" />
+                  <span>Repository</span>
                 </Link>
                 <Link
                   to={`/projects/${projectId}?settings=edit#project-settings`}
                   className="sidebar-sub-link"
                   role="menuitem"
-                  onClick={() => setSettingsPinned(false)}
+                  onClick={() => setSettingsPinned(true)}
                 >
-                  Edit project
+                  <i className="bi bi-pencil-square sidebar-sub-link__icon" aria-hidden="true" />
+                  <span>Edit project</span>
                 </Link>
                 <NavLink
                   to={`/projects/${projectId}/webhook`}
                   className={({ isActive }) => `sidebar-sub-link${isActive ? ' active' : ''}`}
                   role="menuitem"
-                  onClick={() => setSettingsPinned(false)}
+                  onClick={() => setSettingsPinned(true)}
                 >
-                  Webhook
+                  <i className="bi bi-broadcast-pin sidebar-sub-link__icon" aria-hidden="true" />
+                  <span>Webhook</span>
                 </NavLink>
+                {projectMemberCount === 1 ? null : (
+                  <Link
+                    to={`/projects/${projectId}?settings=leave#project-settings`}
+                    className="sidebar-sub-link danger"
+                    role="menuitem"
+                    onClick={() => setSettingsPinned(true)}
+                  >
+                    <i className="bi bi-box-arrow-right sidebar-sub-link__icon" aria-hidden="true" />
+                    <span>Leave project</span>
+                  </Link>
+                )}
                 <Link
                   to={`/projects/${projectId}?settings=delete#project-settings`}
                   className="sidebar-sub-link danger"
                   role="menuitem"
-                  onClick={() => setSettingsPinned(false)}
+                  onClick={() => setSettingsPinned(true)}
                 >
-                  Delete project
+                  <i className="bi bi-trash sidebar-sub-link__icon" aria-hidden="true" />
+                  <span>Delete project</span>
                 </Link>
+                
               </div>
             </div>
-            <NavLink to="/my-projects" className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
-              Back to projects
-            </NavLink>
           </>
         ) : (
           <>
             <NavLink to="/home" className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
-              Dashboard
+              <i className="bi bi-house-door sidebar-link__icon" aria-hidden="true" />
+              <span>Dashboard</span>
             </NavLink>
             <NavLink to="/my-projects" className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
-              My Projects
+              <i className="bi bi-kanban sidebar-link__icon" aria-hidden="true" />
+              <span>My Projects</span>
             </NavLink>
 
-            <NavLink to="/profile" className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
-              Profile
+            <NavLink to="/activity" className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
+              <i className="bi bi-activity sidebar-link__icon" aria-hidden="true" />
+              <span>Activity</span>
             </NavLink>
+            <NavLink to="/notifications" className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
+              <i className="bi bi-bell sidebar-link__icon" aria-hidden="true" />
+              <span>Notifications</span>
+            </NavLink>
+            <NavLink to="/profile" className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
+              <i className="bi bi-person-circle sidebar-link__icon" aria-hidden="true" />
+              <span>Profile</span>
+            </NavLink>
+            <div className="sidebar-favorites-section">
+              <div className="sidebar-favorites-section__header">
+                <i className="bi bi-star sidebar-favorites-section__header-icon" aria-hidden="true" />
+                <span>Favorite Projects</span>
+              </div>
+
+              <div className="sidebar-favorites-section__list">
+                {isFavoriteLoading ? (
+                  <p className="sidebar-favorites-popover__empty">Loading favorites...</p>
+                ) : favoriteProjects.length === 0 ? (
+                  <p className="sidebar-favorites-popover__empty">No pinned project yet.</p>
+                ) : (
+                  <div className="sidebar-favorites-popover__list">
+                    {favoriteProjects.map((project) => (
+                      <div key={project.id} className="sidebar-favorites-popover__item-row">
+                        <NavLink
+                          to={`/projects/${project.id}`}
+                          state={{ project }}
+                          className={({ isActive }) => `sidebar-sub-link sidebar-favorites-popover__item${isActive ? ' active' : ''}`}
+                        >
+                          <span className="sidebar-favorites-popover__name">{project.name}</span>
+                        </NavLink>
+                        <button
+                          type="button"
+                          className={`sidebar-favorites-popover__pin-toggle${favoriteProjectIds.has(project.id) ? ' is-active' : ''}`}
+                          onClick={() => {
+                            if (favoriteActionProjectId !== null) {
+                              return;
+                            }
+                            void handleToggleFavorite(project.id, favoriteProjectIds.has(project.id));
+                          }}
+                          disabled={favoriteActionProjectId !== null}
+                          aria-label={favoriteProjectIds.has(project.id) ? `Unpin ${project.name}` : `Pin ${project.name}`}
+                          title={favoriteProjectIds.has(project.id) ? 'Unpin project' : 'Pin project'}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
           </>
         )}
       </nav>
+      {isProjectWorkspace ? (
+        <div className="sidebar-footer">
+          <NavLink to="/my-projects" className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
+            <i className="bi bi-arrow-left-circle sidebar-link__icon" aria-hidden="true" />
+            <span>Back to projects</span>
+          </NavLink>
+        </div>
+      ) : null}
     </aside>
   );
 };

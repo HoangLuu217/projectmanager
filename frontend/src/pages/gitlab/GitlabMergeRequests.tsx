@@ -1,7 +1,9 @@
 ﻿import { useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useNavigate } from 'react-router-dom';
 import { useGitlabContext } from './GitlabContext.ts';
 import '../../styles/gitlab/GitlabMergeRequests.css';
+import { formatVietnamDateTime } from '../../utils/datetime';
+import { getAvatarInitials, resolveAvatarUrl } from '../../utils/avatar';
 
 const getTimeAgo = (dateString?: string | null) => {
   if (!dateString) return '';
@@ -21,6 +23,7 @@ const getTimeAgo = (dateString?: string | null) => {
 export default function GitlabMergeRequests() {
   const { mergeRequests, configMissing } = useGitlabContext();
   const { projectId } = useParams();
+  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<'OPEN' | 'MERGED' | 'CLOSED' | 'ALL'>('OPEN');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -45,6 +48,16 @@ export default function GitlabMergeRequests() {
 
   return (
     <section className="gl-mr-container">
+      <div className="gl-page-path">
+        <span className="gl-breadcrumb-item" onClick={() => navigate('/')}>Project Hub</span>
+        <span className="gl-sec-breadcrumb-sep" style={{ margin: '0 6px' }}>/</span>
+        <span className="gl-breadcrumb-item" onClick={() => navigate(`/projects/${projectId}`)}>Projects</span>
+        <span className="gl-sec-breadcrumb-sep" style={{ margin: '0 6px' }}>/</span>
+        <span className="gl-breadcrumb-item" onClick={() => navigate(`/projects/${projectId}/gitlab/overview`)}>Gitlab</span>
+        <span className="gl-sec-breadcrumb-sep" style={{ margin: '0 6px' }}>/</span>
+        <strong className="text-body gl-breadcrumb-item">Merge Requests</strong>
+      </div>
+
       <div className="gl-mr-top-actions">
         <button type="button" className="gl-control-btn">Bulk edit</button>
         <button type="button" className="gl-control-btn gl-control-btn-primary">New merge request</button>
@@ -78,17 +91,44 @@ export default function GitlabMergeRequests() {
           filteredMRs.map((mr) => (
             <div key={mr.id} className="gl-mr-item">
               <div className="gl-mr-item-content">
+                <div className="gl-mr-author-row">
+                  {(() => {
+                    const authorName = mr.author?.full_name || mr.author_name || 'Unknown author';
+                    const avatarUrl = resolveAvatarUrl(mr.author?.avatar_url ?? mr.author_avatar_url ?? null);
+
+                    return avatarUrl ? (
+                      <img className="gl-mr-avatar gl-avatar-image" src={avatarUrl} alt={authorName} />
+                    ) : (
+                      <div className="gl-mr-avatar gl-avatar-fallback" title={authorName}>
+                        {getAvatarInitials(authorName)}
+                      </div>
+                    );
+                  })()}
+                  <div className="gl-mr-author-meta">
+                    <span className="gl-mr-author-name">{mr.author?.full_name || mr.author_name || 'Unknown author'}</span>
+                    {mr.author_username ? <span className="gl-mr-author-handle">@{mr.author_username}</span> : null}
+                  </div>
+                </div>
                 <div className="gl-mr-title-row">
-                  <Link to={`/projects/${projectId}/gitlab/merge-requests/${mr.gitlab_mr_iid ?? mr.id}/changes`} className="gl-mr-title">
-                    {mr.title}
-                  </Link>
+                  {mr.gitlab_mr_iid ? (
+                    <Link to={`/projects/${projectId}/gitlab/merge-requests/${mr.gitlab_mr_iid}/overview`} className="gl-mr-title">
+                      {mr.title}
+                    </Link>
+                  ) : (
+                    <span className="gl-mr-title gl-mr-title-disabled" title="MR chua co GitLab IID, hay bam Sync All de cap nhat.">
+                      {mr.title}
+                    </span>
+                  )}
                 </div>
                 <div className="gl-mr-meta-row">
                   <span className="gl-mr-id">!{mr.gitlab_mr_iid ?? mr.id}</span>
                   <span className="gl-mr-meta-text"> created {getTimeAgo(mr.created_at)}</span>
+                  {mr.pipeline_status ? <span className={`gl-mr-badge gl-pipeline-${mr.pipeline_status.toLowerCase()}`}>{mr.pipeline_status}</span> : null}
+                  <span className="gl-mr-badge gl-comment-badge">
+                    <i className="bi bi-chat-square-text"> {mr.comment_count ?? 0}</i></span>
                 </div>
               </div>
-              <div className="gl-mr-updated">updated {getTimeAgo(mr.updated_at)}</div>
+              <div className="gl-mr-updated">updated {getTimeAgo(mr.updated_at)} · {formatVietnamDateTime(mr.updated_at)}</div>
             </div>
           ))
         )}

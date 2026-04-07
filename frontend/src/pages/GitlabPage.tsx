@@ -1,4 +1,4 @@
-ï»¿import { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { Outlet, useLocation, useParams } from 'react-router-dom';
 import { projectService, type Project, type ProjectMember } from '../services/project.service';
@@ -11,9 +11,17 @@ import {
   type VulnerabilityStatus,
 } from '../services/gitlab.service';
 import type { GitlabOutletContext } from './gitlab/GitlabContext.ts';
+import { formatVietnamDateTime } from '../utils/datetime';
+import { useAuth } from '../auth/AuthContext';
+import {
+  connectTeamRealtimeSocket,
+  disconnectTeamRealtimeSocket,
+  subscribeProjectRealtime,
+} from '../services/team-realtime-socket.service';
 import '../styles/GitlabPage.css';
 
 const PERMISSION_CACHE_TTL_MS = 5 * 60 * 1000;
+const GITLAB_DATA_STALE_MS = 15 * 60 * 1000;
 
 const getPermissionCacheKey = (projectId: number) => `gitlab:permissions:${projectId}`;
 
@@ -68,6 +76,7 @@ export default function GitlabPage() {
   const [loadingData, setLoadingData] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
 
   const [commits, setCommits] = useState<GitlabCommit[]>([]);
   const [mergeRequests, setMergeRequests] = useState<GitlabMergeRequest[]>([]);
@@ -76,17 +85,45 @@ export default function GitlabPage() {
   const [projectMembers, setProjectMembers] = useState<ProjectMember[]>([]);
 
   const skipPermissionChecks = import.meta.env.DEV && import.meta.env.VITE_SKIP_GITLAB_PERMISSION_CHECK !== 'false';
-  const effectiveProjectId = projectId;
+    const effectiveProjectId = projectId;
+  const { accessToken } = useAuth();
+
+  useEffect(() => {
+    if (!Number.isFinite(effectiveProjectId) || !accessToken) return;
+
+    connectTeamRealtimeSocket(accessToken);
+    const unsubscribe = subscribeProjectRealtime(effectiveProjectId, (event) => {
+      if (
+        event.type === 'changed' &&
+        event.source === 'gitlab-activity' &&
+        event.data?.phase === 'synced'
+      ) {
+        void loadGitlabData(effectiveProjectId, false);
+      }
+    });
+
+    return () => unsubscribe();
+  }, [effectiveProjectId, accessToken]);
 
   const canSync =
     skipPermissionChecks || myPermissions.includes('MANAGE_PERMISSIONS') || myPermissions.includes('MANAGE_MEMBER');
   const canUpdateVulnerability =
     skipPermissionChecks || myPermissions.includes('VIEW_SECURITY') || myPermissions.includes('MANAGE_PERMISSIONS');
   const canManageVulnerabilityPlanning = skipPermissionChecks || myPermissions.includes('MANAGE_PERMISSIONS');
+  const isDataStale = Boolean(lastSyncedAt) && Date.now() - new Date(lastSyncedAt ?? '').getTime() > GITLAB_DATA_STALE_MS;
 
   useEffect(() => {
     void initializePage();
   }, [effectiveProjectId]);
+
+  useEffect(() => {
+    if (!error) {
+      return;
+    }
+
+    toast.error(error);
+    setError(null);
+  }, [error]);
 
   const initializePage = async () => {
     if (!Number.isFinite(effectiveProjectId)) {
@@ -104,7 +141,9 @@ export default function GitlabPage() {
       if (cachedPermissions) {
         setMyPermissions(cachedPermissions);
         setCheckingAccess(false);
-        void loadGitlabData(effectiveProjectId);
+        const cachedCanSync =
+          skipPermissionChecks || cachedPermissions.includes('MANAGE_PERMISSIONS') || cachedPermissions.includes('MANAGE_MEMBER');
+        void loadGitlabData(effectiveProjectId, cachedCanSync);
       }
 
       void projectService
@@ -116,7 +155,7 @@ export default function GitlabPage() {
         setMyPermissions([]);
         setCheckingAccess(false);
         writeCachedPermissions(effectiveProjectId, []);
-        void loadGitlabData(effectiveProjectId);
+        void loadGitlabData(effectiveProjectId, true);
         return;
       }
 
@@ -125,7 +164,9 @@ export default function GitlabPage() {
         setMyPermissions(permissions);
         writeCachedPermissions(effectiveProjectId, permissions);
         if (!cachedPermissions) {
-          void loadGitlabData(effectiveProjectId);
+          const permissionCanSync =
+            skipPermissionChecks || permissions.includes('MANAGE_PERMISSIONS') || permissions.includes('MANAGE_MEMBER');
+          void loadGitlabData(effectiveProjectId, permissionCanSync);
         }
       } catch {
         setMyPermissions([]);
@@ -143,17 +184,21 @@ export default function GitlabPage() {
     }
   };
 
-  const loadGitlabData = async (targetProjectId: number) => {
+  const loadGitlabData = async (targetProjectId: number, allowAutoSync = false) => {
     try {
       setLoadingData(true);
       setConfigMissing(false);
       setError(null);
+      let configLastSyncedAt: string | null = null;
 
       try {
-        await gitlabService.getConfig(targetProjectId);
+        const config = await gitlabService.getConfig(targetProjectId);
+        configLastSyncedAt = config.last_synced_at;
+        setLastSyncedAt(configLastSyncedAt);
       } catch (configError: any) {
         if (configError?.response?.status === 404) {
           setConfigMissing(true);
+          setLastSyncedAt(null);
           setCommits([]);
           setMergeRequests([]);
           setPipelines([]);
@@ -168,6 +213,32 @@ export default function GitlabPage() {
         gitlabService.getMergeRequests(targetProjectId),
         gitlabService.getPipelines(targetProjectId),
       ]);
+
+      if (
+        allowAutoSync &&
+        commitData.length === 0 &&
+        mrData.length === 0 &&
+        pipelineData.length === 0 &&
+        !configLastSyncedAt
+      ) {
+        await gitlabService.syncAll(targetProjectId);
+        const freshConfig = await gitlabService.getConfig(targetProjectId);
+        setLastSyncedAt(freshConfig.last_synced_at);
+
+        const [freshCommitData, freshMrData, freshPipelineData] = await Promise.all([
+          gitlabService.getCommits(targetProjectId),
+          gitlabService.getMergeRequests(targetProjectId),
+          gitlabService.getPipelines(targetProjectId),
+        ]);
+
+        setCommits(freshCommitData);
+        setMergeRequests(freshMrData);
+        setPipelines(freshPipelineData);
+      } else {
+        setCommits(commitData);
+        setMergeRequests(mrData);
+        setPipelines(pipelineData);
+      }
 
       let vulnerabilityData: Vulnerability[] = [];
       try {
@@ -186,9 +257,6 @@ export default function GitlabPage() {
         membersData = [];
       }
 
-      setCommits(commitData);
-      setMergeRequests(mrData);
-      setPipelines(pipelineData);
       setVulnerabilities(vulnerabilityData);
       setProjectMembers(membersData);
     } catch (err: any) {
@@ -212,6 +280,10 @@ export default function GitlabPage() {
     } finally {
       setSyncing(false);
     }
+  };
+
+  const handleRefreshGitlabData = async () => {
+    await loadGitlabData(effectiveProjectId, false);
   };
 
   const handleSyncVulnerabilities = async () => {
@@ -262,11 +334,15 @@ export default function GitlabPage() {
     pipelines,
     vulnerabilities,
     projectMembers,
+    lastSyncedAt,
+    isDataStale,
     canUpdateVulnerability,
     canManageVulnerabilityPlanning,
     canSync,
     syncing,
     configMissing,
+    handleRefreshGitlabData,
+    handleSyncAll,
     handleUpdateVulnerabilityStatus,
     handleUpdateVulnerability,
     handleSyncVulnerabilities,
@@ -294,26 +370,26 @@ export default function GitlabPage() {
     );
   }
 
-  const showHeader = location.pathname.endsWith('/overview');
+  const showHeader = location.pathname.match(/\/projects\/\d+\/gitlab\/overview$/);
 
   return (
     <section className={`dashboard-section gitlab-page ${!showHeader ? 'full-page' : ''}`}>
       {showHeader && (
         <div className="section-header gitlab-header">
-          <div>
+          
             <h2>DevOps Dashboard + Security</h2>
-            <p>
-              Project: <strong>{project?.name ?? `#${effectiveProjectId}`}</strong>
-            </p>
-          </div>
+          
           <div className="gitlab-actions">
+            <div className={`gitlab-sync-meta ${isDataStale ? 'is-stale' : ''}`}>
+              {lastSyncedAt ? `Last sync ${formatVietnamDateTime(lastSyncedAt)}${isDataStale ? ' • stale' : ''}` : 'Not synced yet'}
+            </div>
             <button
               type="button"
               className="btn btn-secondary"
-              onClick={() => void loadGitlabData(effectiveProjectId)}
+              onClick={() => void handleRefreshGitlabData()}
               disabled={loadingData || syncing}
             >
-              Refresh
+              Refresh cache
             </button>
             <button
               type="button"
@@ -327,8 +403,6 @@ export default function GitlabPage() {
           </div>
         </div>
       )}
-
-      {error ? <div className="error-banner">{error}</div> : null}
 
       {configMissing ? (
         <div className="empty-card">
@@ -345,3 +419,5 @@ export default function GitlabPage() {
     </section>
   );
 }
+
+

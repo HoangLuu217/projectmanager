@@ -4,6 +4,8 @@ import { HomePage } from './pages/HomePage';
 import { Dashboard } from './pages/Dashboard';
 import { MyProjectsPage } from './pages/MyProjectsPage';
 import { ProfilePage } from './pages/ProfilePage';
+import { ActivityPage } from './pages/ActivityPage';
+import { NotificationsPage } from './pages/NotificationsPage';
 import { TeamListPage } from './pages/TeamListPage';
 import { TeamDetailPage } from './pages/TeamDetailPage';
 import { Login } from './pages/Login';
@@ -22,6 +24,9 @@ import GitlabCommits from './pages/gitlab/GitlabCommits';
 import GitlabCommitChanges from './pages/gitlab/GitlabCommitChanges';
 import GitlabMergeRequests from './pages/gitlab/GitlabMergeRequests';
 import GitlabFileChanges from './pages/gitlab/GitlabFileChanges';
+import GitlabMROverview from './pages/gitlab/GitlabMROverview';
+import GitlabMRCommits from './pages/gitlab/GitlabMRCommits';
+import GitlabMRPipelines from './pages/gitlab/GitlabMRPipelines';
 import GitlabPipelines from './pages/gitlab/GitlabPipelines';
 import GitlabSecurity from './pages/gitlab/GitlabSecurity';
 import GitlabIssuePage from './pages/GitlabIssuePage';
@@ -71,6 +76,14 @@ function App() {
           path="/profile"
           element={<ProfilePage />}
         />
+        <Route
+          path="/activity"
+          element={<ActivityPage />}
+        />
+        <Route
+          path="/notifications"
+          element={<NotificationsPage />}
+        />
 
         <Route path="/projects/:projectId/sprint/:sprintId/tasks" element={<TaskPage />} />
 
@@ -82,6 +95,9 @@ function App() {
           <Route path="commits" element={<GitlabCommits />} />
           <Route path="commits/:commitSha/changes" element={<GitlabCommitChanges />} />
           <Route path="merge-requests" element={<GitlabMergeRequests />} />
+          <Route path="merge-requests/:mrId/overview" element={<GitlabMROverview />} />
+          <Route path="merge-requests/:mrId/commits" element={<GitlabMRCommits />} />
+          <Route path="merge-requests/:mrId/pipelines" element={<GitlabMRPipelines />} />
           <Route path="merge-requests/:mrId/changes" element={<GitlabFileChanges />} />
           <Route path="pipelines" element={<GitlabPipelines />} />
           <Route path="security" element={<GitlabSecurity />} />

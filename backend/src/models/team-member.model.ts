@@ -38,10 +38,10 @@ export class TeamMember {
   })
   status: TeamMemberStatus;
 
-  @CreateDateColumn({ type: 'timestamp', name: 'joined_at' })
+  @CreateDateColumn({ type: 'timestamptz', name: 'joined_at' })
   joined_at: Date;
 
-  @Column({ type: 'timestamp', nullable: true })
+  @Column({ type: 'timestamptz', nullable: true })
   left_at: Date | null;
 
   @ManyToOne(() => Team)

@@ -8,10 +8,12 @@ import {
   AddTeamMemberDto
 } from '../dtos/team.dto';
 import {
-  emitInternTrackingChanged,
+  emitProjectActivityChanged,
   emitTeamMemberUpdated,
   emitTeamUpdated,
 } from '../socket/team-realtime.socket';
+import { In, ILike } from 'typeorm';
+import { ProjectActivityService } from './project-activity.service';
 
 export class TeamService {
   private teamRepository = AppDataSource.getRepository(Team);
@@ -245,6 +247,46 @@ export class TeamService {
 
     const created = await this.teamMemberRepository.save(teamMember);
 
+    const targetMember = await this.projectMemberRepository.findOne({
+      where: {
+        projectId,
+        userId: data.user_id,
+      },
+      relations: ['user'],
+    });
+    const targetName = targetMember?.user?.full_name || null;
+    const targetEmail = targetMember?.user?.email || null;
+    await ProjectActivityService.log({
+      projectId: team.project_id,
+      userId: actorUserId,
+      type: 'ADD_TEAM_MEMBER',
+      entityType: 'TEAM_MEMBER',
+      entityId: String(created.id),
+      description: JSON.stringify({
+        user_id: data.user_id,
+        team_id: team.id,
+        team_name: team.name,
+        target_user: {
+          id: data.user_id,
+          name: targetName,
+          email: targetEmail,
+        },
+      }),
+    });
+
+    emitProjectActivityChanged({
+      type: 'changed',
+      team_id: team.id,
+      project_id: team.project_id,
+      source: 'team',
+      occurred_at: new Date().toISOString(),
+      data: {
+        reason: 'team-member-added',
+        team_member_id: created.id,
+        user_id: data.user_id,
+      },
+    });
+
     emitTeamMemberUpdated({
       type: 'added',
       team_id: teamId,
@@ -252,18 +294,6 @@ export class TeamService {
       source: 'team-member',
       occurred_at: new Date().toISOString(),
       data: {
-        user_id: data.user_id,
-      },
-    });
-
-    emitInternTrackingChanged({
-      type: 'changed',
-      team_id: teamId,
-      project_id: team.project_id,
-      source: 'intern-tracking',
-      occurred_at: new Date().toISOString(),
-      data: {
-        reason: 'team-member-added',
         user_id: data.user_id,
       },
     });
@@ -299,7 +329,28 @@ export class TeamService {
       throw new Error('Only project owner or mentor can remove team members');
     }
 
-    // 4. Tìm team member active
+    // 4. Mentor bắt buộc phải là thành viên active trong chính team này.
+    // Owner có thể xóa member dù không tham gia team.
+    if (actorMembership.role === ProjectRole.MENTOR) {
+      const actorTeamMembership = await this.teamMemberRepository.findOne({
+        where: {
+          team_id: teamId,
+          user_id: actorUserId,
+          status: TeamMemberStatus.ACTIVE,
+        },
+      });
+
+      if (!actorTeamMembership) {
+        throw new Error('Only active team members can remove members from this team');
+      }
+    }
+
+    // 5. Không cho tự xóa chính mình
+    if (actorUserId === userId) {
+      throw new Error('You cannot remove yourself from team');
+    }
+
+    // 6. Tìm team member active cần bị remove
     const teamMember = await this.teamMemberRepository.findOne({
       where: {
         team_id: teamId,
@@ -312,9 +363,93 @@ export class TeamService {
       throw new Error('Active team member not found');
     }
 
+    // 7. Áp dụng hierarchy role khi remove
+    const targetMembership = await this.projectMemberRepository.findOne({
+      where: {
+        projectId,
+        userId,
+      },
+    });
+
+    if (!targetMembership) {
+      throw new Error('Target user is not a project member');
+    }
+
+    if (actorMembership.role === ProjectRole.MENTOR) {
+      if (targetMembership.role === ProjectRole.MENTOR || targetMembership.role === ProjectRole.OWNER) {
+        throw new Error('Mentor cannot remove mentor or owner');
+      }
+    }
+
+    if (actorMembership.role === ProjectRole.OWNER && targetMembership.role === ProjectRole.OWNER) {
+      throw new Error('Owner cannot remove owner');
+    }
+
+    // 8. Owner cannot remove the last mentor in a team
+    if (targetMembership.role === ProjectRole.MENTOR) {
+      const activeMentorCountInTeam = await this.teamMemberRepository
+        .createQueryBuilder('team_member')
+        .innerJoin(
+          ProjectMember,
+          'project_member',
+          'project_member.projectId = :projectId AND project_member.userId = team_member.user_id',
+          { projectId },
+        )
+        .where('team_member.team_id = :teamId', { teamId })
+        .andWhere('team_member.status = :activeStatus', { activeStatus: TeamMemberStatus.ACTIVE })
+        .andWhere('project_member.role = :mentorRole', { mentorRole: ProjectRole.MENTOR })
+        .getCount();
+
+      if (activeMentorCountInTeam <= 1) {
+        throw new Error('Cannot remove the last mentor from this team');
+      }
+    }
+
     teamMember.status = TeamMemberStatus.REMOVED;
     teamMember.left_at = new Date();
     const updated = await this.teamMemberRepository.save(teamMember);
+
+    const targetMember = await this.projectMemberRepository.findOne({
+      where: {
+        projectId,
+        userId,
+      },
+      relations: ['user'],
+    });
+    const targetName = targetMember?.user?.full_name || null;
+    const targetEmail = targetMember?.user?.email || null;
+    await ProjectActivityService.log({
+      projectId: team.project_id,
+      userId: actorUserId,
+      type: 'REMOVE_TEAM_MEMBER',
+      entityType: 'TEAM_MEMBER',
+      entityId: String(updated.id),
+      description: JSON.stringify({
+        user_id: userId,
+        team_id: team.id,
+        team_name: team.name,
+        target_user: {
+          id: userId,
+          name: targetName,
+          email: targetEmail,
+        },
+        previous_status: TeamMemberStatus.ACTIVE,
+        next_status: TeamMemberStatus.REMOVED,
+      }),
+    });
+
+    emitProjectActivityChanged({
+      type: 'changed',
+      team_id: team.id,
+      project_id: team.project_id,
+      source: 'team',
+      occurred_at: new Date().toISOString(),
+      data: {
+        reason: 'team-member-removed',
+        team_member_id: updated.id,
+        user_id: userId,
+      },
+    });
 
     emitTeamMemberUpdated({
       type: 'removed',
@@ -323,18 +458,6 @@ export class TeamService {
       source: 'team-member',
       occurred_at: new Date().toISOString(),
       data: {
-        user_id: userId,
-      },
-    });
-
-    emitInternTrackingChanged({
-      type: 'changed',
-      team_id: teamId,
-      project_id: team.project_id,
-      source: 'intern-tracking',
-      occurred_at: new Date().toISOString(),
-      data: {
-        reason: 'team-member-removed',
         user_id: userId,
       },
     });
@@ -382,9 +505,84 @@ export class TeamService {
     });
   }
 
+  async leaveTeam(projectId: number, teamId: number, actorUserId: number): Promise<TeamMember> {
+    const team = await this.teamRepository.findOne({ where: { id: teamId } });
+    if (!team) {
+      throw new Error('Team not found');
+    }
+
+    if (team.project_id !== projectId) {
+      throw new Error('Team does not belong to this project');
+    }
+
+    const actorMembership = await this.teamMemberRepository.findOne({
+      where: {
+        team_id: teamId,
+        user_id: actorUserId,
+        status: TeamMemberStatus.ACTIVE,
+      },
+    });
+
+    if (!actorMembership) {
+      throw new Error('Active team member not found');
+    }
+
+    actorMembership.status = TeamMemberStatus.REMOVED;
+    actorMembership.left_at = new Date();
+    const updated = await this.teamMemberRepository.save(actorMembership);
+
+    emitTeamMemberUpdated({
+      type: 'removed',
+      team_id: teamId,
+      project_id: team.project_id,
+      source: 'team-member',
+      occurred_at: new Date().toISOString(),
+      data: {
+        user_id: actorUserId,
+        reason: 'self-leave',
+      },
+    });
+
+    return updated;
+  }
+
   async getTeamMemberById(teamMemberId: number): Promise<TeamMember | null> {
     return await this.teamMemberRepository.findOne({
       where: { id: teamMemberId, status: TeamMemberStatus.ACTIVE },
     });
+  }
+
+  async searchTeams(userId: number, query: string, limit: number = 10) {
+    const sanitizedQuery = String(query || '').trim();
+    if (sanitizedQuery.length < 2) {
+      return [];
+    }
+
+    // Get projects user is member of
+    const userMemberships = await this.projectMemberRepository.find({
+      where: { userId },
+    });
+
+    const userProjectIds = userMemberships.map((m) => m.projectId);
+
+    if (userProjectIds.length === 0) {
+      return [];
+    }
+
+    // Search teams in those projects
+    const teams = await this.teamRepository.find({
+      where: {
+        project_id: In(userProjectIds),
+        name: ILike(`%${sanitizedQuery}%`),
+      },
+      take: limit,
+    });
+
+    return teams.map((team) => ({
+      id: team.id,
+      name: team.name,
+      project_id: team.project_id,
+      type: 'team' as const,
+    }));
   }
 }

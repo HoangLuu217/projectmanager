@@ -21,6 +21,7 @@ export enum NotificationType {
   JOIN_REQUEST         = 'JOIN_REQUEST',
   JOIN_REQUEST_APPROVED = 'JOIN_REQUEST_APPROVED',
   JOIN_REQUEST_REJECTED = 'JOIN_REQUEST_REJECTED',
+  INVITATION_RECEIVED = 'INVITATION_RECEIVED',
   OTP_LOGIN            = 'OTP_LOGIN',
 }
 
@@ -61,10 +62,10 @@ export class Notification {
   @Column({ type: 'enum', enum: NotificationRefTable, nullable: true })
   ref_table: NotificationRefTable | null;
 
-  @CreateDateColumn({ type: 'timestamp' })
+  @CreateDateColumn({ type: 'timestamptz' })
   created_at: Date;
 
-  @UpdateDateColumn({ type: 'timestamp' })
+  @UpdateDateColumn({ type: 'timestamptz' })
   updated_at: Date;
 
   @ManyToOne(() => User)

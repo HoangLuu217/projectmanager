@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   projectService,
   type GitlabVisibility,
@@ -11,10 +12,19 @@ type CreateProjectModalProps = {
   onClose: () => void;
   onCreated: (project: Project, mode: 'local' | 'gitlab') => void;
   isGitlabConnected: boolean;
+  gitlabConnectionLabel: string | null;
   onRequestConnectGitlab: () => void;
 };
 
-const defaultFormState = {
+type CreateProjectFormState = {
+  name: string;
+  description: string;
+  status: ProjectStatus;
+  visibility: GitlabVisibility;
+  initialize_with_readme: boolean;
+};
+
+const DEFAULT_FORM_STATE: CreateProjectFormState = {
   name: '',
   description: '',
   status: 'planning' as ProjectStatus,
@@ -22,17 +32,22 @@ const defaultFormState = {
   initialize_with_readme: true,
 };
 
+const createInitialFormState = (): CreateProjectFormState => ({
+  ...DEFAULT_FORM_STATE,
+});
+
 export const CreateProjectModal = ({
   isOpen,
   onClose,
   onCreated,
   isGitlabConnected,
+  gitlabConnectionLabel,
   onRequestConnectGitlab,
 }: CreateProjectModalProps) => {
   const [createMode, setCreateMode] = useState<'local' | 'gitlab'>('local');
   const [submittingCreate, setSubmittingCreate] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
-  const [createForm, setCreateForm] = useState(defaultFormState);
+  const [createForm, setCreateForm] = useState<CreateProjectFormState>(createInitialFormState);
 
   useEffect(() => {
     if (!isGitlabConnected && createMode === 'gitlab') {
@@ -40,14 +55,24 @@ export const CreateProjectModal = ({
     }
   }, [isGitlabConnected, createMode]);
 
-  const handleClose = () => {
+  const resetModalState = useCallback(() => {
+    setCreateForm(createInitialFormState());
+    setCreateMode('local');
     setCreateError(null);
     setSubmittingCreate(false);
+  }, []);
+
+  const handleClose = () => {
+    resetModalState();
     onClose();
   };
 
   const handleSubmitCreate = async (event: React.FormEvent) => {
     event.preventDefault();
+
+    if (submittingCreate) {
+      return;
+    }
 
     const projectName = createForm.name.trim();
     if (!projectName) {
@@ -60,6 +85,8 @@ export const CreateProjectModal = ({
       return;
     }
 
+    const modeAtSubmit = createMode;
+
     setSubmittingCreate(true);
     setCreateError(null);
 
@@ -70,7 +97,7 @@ export const CreateProjectModal = ({
         status: createForm.status,
       };
 
-      const createdProject = createMode === 'gitlab'
+      const createdProject = modeAtSubmit === 'gitlab'
         ? await projectService.createGitlabProject({
             ...basePayload,
             visibility: createForm.visibility,
@@ -78,9 +105,8 @@ export const CreateProjectModal = ({
           })
         : await projectService.createProject(basePayload);
 
-      setCreateForm(defaultFormState);
-      setCreateMode('local');
-      onCreated(createdProject, createMode);
+      resetModalState();
+      onCreated(createdProject, modeAtSubmit);
     } catch (error: any) {
       const apiMessage = error?.response?.data?.error;
       setCreateError(typeof apiMessage === 'string' ? apiMessage : 'Unable to create project.');
@@ -93,7 +119,7 @@ export const CreateProjectModal = ({
     return null;
   }
 
-  return (
+  return createPortal(
     <div className="modal-overlay" onClick={handleClose}>
       <div className="notification-modal create-project-modal" onClick={(event) => event.stopPropagation()}>
         <div className="notification-modal__header">
@@ -107,7 +133,10 @@ export const CreateProjectModal = ({
           <button
             type="button"
             className={`btn btn-secondary${createMode === 'local' ? ' is-active' : ''}`}
-            onClick={() => setCreateMode('local')}
+            onClick={() => {
+              setCreateMode('local');
+              setCreateError(null);
+            }}
           >
             Create local project
           </button>
@@ -117,6 +146,7 @@ export const CreateProjectModal = ({
             onClick={() => {
               if (isGitlabConnected) {
                 setCreateMode('gitlab');
+                setCreateError(null);
               }
             }}
             disabled={!isGitlabConnected}
@@ -131,6 +161,16 @@ export const CreateProjectModal = ({
             <button type="button" className="btn btn-secondary" onClick={onRequestConnectGitlab}>
               Connect GitLab in Profile
             </button>
+          </div>
+        )}
+
+        {createMode === 'gitlab' && isGitlabConnected && gitlabConnectionLabel && (
+          <div className="create-project-link-card">
+            <div>
+              <p className="create-project-link-card__eyebrow">Connected GitLab account</p>
+              <strong>{gitlabConnectionLabel}</strong>
+            </div>
+            <span className="create-project-link-card__hint">The new project will be created under this connection.</span>
           </div>
         )}
 
@@ -179,7 +219,6 @@ export const CreateProjectModal = ({
                   onChange={(event) => setCreateForm((prev) => ({ ...prev, visibility: event.target.value as GitlabVisibility }))}
                 >
                   <option value="private">Private</option>
-                  <option value="internal">Internal</option>
                   <option value="public">Public</option>
                 </select>
               </label>
@@ -212,6 +251,7 @@ export const CreateProjectModal = ({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };

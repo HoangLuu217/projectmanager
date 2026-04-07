@@ -35,6 +35,13 @@ router.get(
 );
 
 router.get(
+  "/:id/gitlab/repository",
+  authenticateAccessToken,
+  requireProjectPermission(ProjectPermission.VIEW_PROJECT),
+  controller.getLinkedGitlabRepository.bind(controller)
+);
+
+router.get(
   "/:id/gitlab/repositories",
   authenticateAccessToken,
   requireProjectPermission(ProjectPermission.MANAGE_PERMISSIONS),
@@ -52,6 +59,24 @@ router.get(
   "/",
   authenticateAccessToken,
   controller.getAllProjects.bind(controller)
+);
+
+router.get(
+  "/favorites",
+  authenticateAccessToken,
+  controller.getFavoriteProjects.bind(controller)
+);
+
+router.post(
+  "/:id/favorite",
+  authenticateAccessToken,
+  controller.addFavoriteProject.bind(controller)
+);
+
+router.delete(
+  "/:id/favorite",
+  authenticateAccessToken,
+  controller.removeFavoriteProject.bind(controller)
 );
 
 router.get(
@@ -73,6 +98,13 @@ router.delete(
   authenticateAccessToken,
   requireProjectPermission(ProjectPermission.MANAGE_MEMBER),
   controller.deleteProject.bind(controller)
+);
+
+router.delete(
+  "/:id/leave",
+  authenticateAccessToken,
+  requireProjectPermission(ProjectPermission.VIEW_PROJECT),
+  controller.leaveProject.bind(controller)
 );
 
 // activities
@@ -138,6 +170,12 @@ router.delete(
   authenticateAccessToken,
   requireProjectPermission(ProjectPermission.MANAGE_PERMISSIONS),
   controller.revokePermission.bind(controller)
+);
+
+router.get(
+  "/search/list",
+  authenticateAccessToken,
+  controller.searchProjects.bind(controller)
 );
 
 export default router;

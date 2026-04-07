@@ -19,6 +19,7 @@ export type TeamMember = {
     id: number;
     full_name: string;
     email: string;
+    avatar_url?: string;
   };
 };
 
@@ -126,6 +127,11 @@ class TeamService {
     return response.data;
   }
 
+  async updateTeam(projectId: number, teamId: number, name: string): Promise<Team> {
+    const response = await api.put<Team>(`/projects/${projectId}/teams/${teamId}`, { name });
+    return response.data;
+  }
+
   async getTeamsByProject(projectId: number): Promise<Team[]> {
     const response = await api.get<Team[]>(`/projects/${projectId}/teams`);
     return response.data;
@@ -149,6 +155,10 @@ class TeamService {
 
   async removeTeamMember(projectId: number, teamId: number, userId: number): Promise<void> {
     await api.delete(`/projects/${projectId}/teams/${teamId}/members/${userId}`);
+  }
+
+  async leaveTeam(projectId: number, teamId: number): Promise<void> {
+    await api.delete(`/projects/${projectId}/teams/${teamId}/leave`);
   }
 
   async getProjectPermissions(projectId: number): Promise<ProjectMemberPermissionView[]> {

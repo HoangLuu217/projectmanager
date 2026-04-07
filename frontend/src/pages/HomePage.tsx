@@ -3,7 +3,11 @@ import { userService, type UserInfo } from '../services/user.service';
 import { projectService, type Project } from '../services/project.service';
 import { notificationService, type NotificationItem } from '../services/notification.service';
 import { useAuth } from '../auth/AuthContext';
-import { connectNotificationSocket, onNotificationNew } from '../services/notification-socket.service';
+import {
+  connectNotificationSocket,
+  onNotificationDeleted,
+  onNotificationNew,
+} from '../services/notification-socket.service';
 
 type HomeCache = {
   user: UserInfo | null;
@@ -41,9 +45,13 @@ export const HomePage = () => {
         return [notification, ...prev];
       });
     });
+    const offDeleted = onNotificationDeleted((ids) => {
+      setNotifications((prev) => prev.filter((item) => !ids.includes(item.id)));
+    });
 
     return () => {
       offNew();
+      offDeleted();
     };
   }, [user?.id, accessToken]);
 
@@ -107,16 +115,12 @@ export const HomePage = () => {
       <section className="hero-card">
         <div>
           <p className="eyebrow">Welcome back</p>
-          <h1>Ready to build with your team, {user?.full_name?.split(' ')[0] ?? 'there'}?</h1>
+          <h1>Ready to build with your team {user?.full_name?.trim() || 'User'}?</h1>
           <p className="muted">
             Track active workspaces and keep tabs on the latest updates from your team.
           </p>
         </div>
         <div className="stats-grid">
-          <div className="stat-card">
-            <span className="stat-label">Joined projects</span>
-            <strong>{myProjects.length}</strong>
-          </div>
           <div className="stat-card">
             <span className="stat-label">Unread notifications</span>
             <strong>{unreadNotificationCount}</strong>
@@ -134,38 +138,6 @@ export const HomePage = () => {
         </div>
       ) : null}
 
-      <section className="dashboard-section">
-        <div className="section-header">
-          <div>
-            <h2>Notifications</h2>
-            <p>Latest updates from your projects.</p>
-          </div>
-        </div>
-
-        {loading ? (
-          <div className="empty-card">
-            <p>Loading dashboard data...</p>
-          </div>
-        ) : notifications.length === 0 ? (
-          <div className="empty-card">
-            <p>No notifications yet.</p>
-          </div>
-        ) : (
-          <div className="notification-list">
-            {notifications.slice(0, 6).map((notification) => (
-              <article key={notification.id} className="notification-card">
-                <div>
-                  <h4>{notification.title}</h4>
-                  <p>{notification.content}</p>
-                </div>
-                <div>
-                  <span>{new Date(notification.created_at).toLocaleDateString()}</span>
-                </div>
-              </article>
-            ))}
-          </div>
-        )}
-      </section>
     </>
   );
 };
