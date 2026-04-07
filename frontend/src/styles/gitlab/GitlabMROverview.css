@@ -1,6 +1,7 @@
 .gl-mr-overview-page {
   margin: -28px;
-  min-height: calc(100vh - 61px);
+  height: calc(100vh - 61px);
+  overflow-y: auto; overflow-x: hidden;
   background: #f4f6f8;
   padding: 14px 18px 18px;
 }
@@ -307,7 +308,7 @@
   border: 1px solid rgba(148, 163, 184, 0.32);
   border-radius: 8px;
   background: #ffffff;
-  overflow: hidden;
+  overflow-y: auto; overflow-x: hidden;
 }
 
 .gl-mr-comment-item__head {

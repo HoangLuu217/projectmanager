@@ -24,3 +24,6 @@ npm run dev        # http://localhost:5000
 # Terminal 2 - Frontend
 cd frontend
 npm run dev        # http://localhost:3000
+chạy test merge request
+thử test 3
+thử test 4
