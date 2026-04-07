@@ -14,6 +14,7 @@ import {
   disconnectTeamRealtimeSocket,
   subscribeTeamRealtime,
 } from '../services/team-realtime-socket.service';
+import { resolveAvatarUrl } from '../utils/avatar';
 import '../styles/team.css';
 
 const ROLE_TONE: Record<string, 'owner' | 'mentor' | 'developer' | 'viewer' | 'default'> = {
@@ -23,13 +24,8 @@ const ROLE_TONE: Record<string, 'owner' | 'mentor' | 'developer' | 'viewer' | 'd
   viewer: 'viewer',
 };
 
-const getMemberInitials = (fullName?: string, email?: string, userId?: number): string => {
-  const source = (fullName || email || `User ${userId || ''}`).trim();
-  const words = source.split(/\s+/).filter(Boolean);
-  const first = words[0]?.charAt(0) || 'U';
-  const second = words.length > 1 ? words[1].charAt(0) : words[0]?.charAt(1) || '';
-  return `${first}${second}`.toUpperCase();
-};
+const DEFAULT_AVATAR_DATA_URI =
+  'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="32" fill="%23e5e7eb"/><circle cx="32" cy="24" r="12" fill="%2394a3b8"/><path d="M12 56c2-10 10-16 20-16s18 6 20 16" fill="%2394a3b8"/></svg>';
 
 const fadeInUp = {
   initial: { opacity: 0, y: 14 },
@@ -267,7 +263,7 @@ export const TeamDetailPage = () => {
   };
 
   const getProjectMemberAvatar = (projectMember: ProjectMember) => {
-    return projectMember.user?.avatar_url || projectMember.avatar_url || null;
+    return resolveAvatarUrl(projectMember.user?.avatar_url || projectMember.avatar_url || null);
   };
 
   const availableProjectMembers = useMemo(() => {
@@ -751,14 +747,19 @@ export const TeamDetailPage = () => {
                             <div className="team-member-name-cell">
                               {member.user?.avatar_url ? (
                                 <img
-                                  src={member.user.avatar_url}
+                                  src={resolveAvatarUrl(member.user.avatar_url) || DEFAULT_AVATAR_DATA_URI}
+                                  alt={member.user?.full_name || member.user?.email || `User #${member.user_id}`}
+                                  className="team-member-photo"
+                                  onError={(event) => {
+                                    event.currentTarget.src = DEFAULT_AVATAR_DATA_URI;
+                                  }}
+                                />
+                              ) : (
+                                <img
+                                  src={DEFAULT_AVATAR_DATA_URI}
                                   alt={member.user?.full_name || member.user?.email || `User #${member.user_id}`}
                                   className="team-member-photo"
                                 />
-                              ) : (
-                                <span className="team-member-avatar" aria-hidden="true">
-                                  {getMemberInitials(member.user?.full_name, member.user?.email, member.user_id)}
-                                </span>
                               )}
                               <span className="team-member-name">{member.user?.full_name || member.user?.email || `User #${member.user_id}`}</span>
                               <span className={`role-pill role-pill--${roleTone}`}>{roleLabel}</span>
@@ -847,11 +848,16 @@ export const TeamDetailPage = () => {
                             src={getProjectMemberAvatar(projectMember) || ''}
                             alt={getProjectMemberName(projectMember)}
                             className="project-member-avatar"
+                            onError={(event) => {
+                              event.currentTarget.src = DEFAULT_AVATAR_DATA_URI;
+                            }}
                           />
                         ) : (
-                          <span className="project-member-avatar">
-                            {getProjectMemberName(projectMember).trim().charAt(0).toUpperCase() || '?'}
-                          </span>
+                          <img
+                            src={DEFAULT_AVATAR_DATA_URI}
+                            alt={getProjectMemberName(projectMember)}
+                            className="project-member-avatar"
+                          />
                         )}
                         <span>
                           <strong>{getProjectMemberName(projectMember)}</strong>
