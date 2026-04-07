@@ -33,7 +33,7 @@
 }
 
 /* PRIMARY BUTTON */
-.btn-primary {
+.meetings-page .btn-primary {
   padding: 8px 16px;
   background-color: #3b82f6;
   color: white;
@@ -45,7 +45,7 @@
   transition: background-color 0.2s;
 }
 
-.btn-primary:hover {
+.meetings-page .btn-primary:hover {
   background-color: #2563eb;
 }
 
@@ -141,7 +141,7 @@
   margin-top: 8px;
 }
 
-.btn {
+.meetings-page .btn {
   padding: 8px 16px;
   border: none;
   border-radius: 4px;
@@ -151,21 +151,21 @@
   transition: all 0.2s;
 }
 
-.btn-submit {
+.meetings-page .btn-submit {
   background-color: #3b82f6;
   color: white;
 }
 
-.btn-submit:hover {
+.meetings-page .btn-submit:hover {
   background-color: #2563eb;
 }
 
-.btn-cancel {
+.meetings-page .btn-cancel {
   background-color: #e5e7eb;
   color: #374151;
 }
 
-.btn-cancel:hover {
+.meetings-page .btn-cancel:hover {
   background-color: #d1d5db;
 }
 
