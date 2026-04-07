@@ -194,6 +194,8 @@ class NotificationService {
       throw new Error("User not found for given id");
     }
 
+    console.log(`[Notification] Creating notification for user ${user.id} (${user.email}), type: ${input.type}`);
+
     const notification = this.notificationRepo.create({
       user_id: user.id,
       type: input.type,
@@ -205,6 +207,7 @@ class NotificationService {
     });
 
     const saved = await this.notificationRepo.save(notification);
+    console.log(`[Notification] Notification saved with ID ${saved.id}`);
     emitNotificationCreated(saved);
 
     const from =
@@ -215,6 +218,7 @@ class NotificationService {
     }
 
     if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
+      console.log(`[Notification] SMTP configured, attempting to send email to ${user.email}`);
       try {
         const { subject, text, html } = this.buildEmailContent(
           {
@@ -235,12 +239,15 @@ class NotificationService {
           text,
           html,
         });
+        console.log(`[Notification] Email sent successfully to ${user.email}`);
       } catch (error) {
         console.error(
           "[notification] Failed to send email notification by user id",
           error
         );
       }
+    } else {
+      console.log(`[Notification] SMTP not configured (SMTP_HOST: ${!!process.env.SMTP_HOST}, SMTP_USER: ${!!process.env.SMTP_USER}, SMTP_PASS: ${!!process.env.SMTP_PASS})`);
     }
 
     return saved;

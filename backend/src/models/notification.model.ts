@@ -23,6 +23,7 @@ export enum NotificationType {
   JOIN_REQUEST_REJECTED = 'JOIN_REQUEST_REJECTED',
   INVITATION_RECEIVED = 'INVITATION_RECEIVED',
   OTP_LOGIN            = 'OTP_LOGIN',
+  GITLAB_ISSUE_ASSIGNED = 'GITLAB_ISSUE_ASSIGNED',
 }
 
 export enum NotificationRefTable {
@@ -30,6 +31,7 @@ export enum NotificationRefTable {
   VULNERABILITY = 'VULNERABILITY',
   SPRINT        = 'SPRINT',
   MERGE_REQUEST = 'MERGE_REQUEST',
+  GITLAB_ISSUES = 'GITLAB_ISSUES',
 }
 
 @Entity('notifications')

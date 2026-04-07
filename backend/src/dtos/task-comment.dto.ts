@@ -1,4 +1,4 @@
-import { IsInt, IsString } from "class-validator";
+import { IsInt, IsString, IsOptional } from "class-validator";
 
 export class CreateCommentDto {
 
@@ -7,4 +7,8 @@ export class CreateCommentDto {
 
   @IsString()
   content: string;
+
+  @IsOptional()
+  @IsInt()
+  reply_to?: number;
 }

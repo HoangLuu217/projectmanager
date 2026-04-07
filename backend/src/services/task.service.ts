@@ -258,6 +258,16 @@ export class TaskService {
 
     // Track changes and log history
     const changes: Array<{field: TaskHistoryField, oldValue: string | null, newValue: string | null}> = [];
+    let hasChanges = false;
+
+    // Helper function to normalize dates for comparison
+    const normalizeDateValue = (value: any): string | null => {
+      if (!value) return null;
+      if (value instanceof Date) {
+        return value.toISOString().split('T')[0]; // YYYY-MM-DD format
+      }
+      return String(value);
+    };
 
     if (data.title !== undefined && data.title !== task.title) {
       changes.push({
@@ -266,6 +276,7 @@ export class TaskService {
         newValue: data.title
       });
       task.title = data.title;
+      hasChanges = true;
     }
 
     if (data.description !== undefined && data.description !== task.description) {
@@ -275,6 +286,7 @@ export class TaskService {
         newValue: data.description
       });
       task.description = data.description;
+      hasChanges = true;
     }
 
     if (data.priority !== undefined && data.priority !== task.priority) {
@@ -284,6 +296,7 @@ export class TaskService {
         newValue: data.priority
       });
       task.priority = data.priority;
+      hasChanges = true;
     }
 
     if (data.status !== undefined && data.status !== task.status) {
@@ -293,6 +306,7 @@ export class TaskService {
         newValue: data.status
       });
       task.status = data.status;
+      hasChanges = true;
     }
 
     if (data.assigned_to !== undefined && data.assigned_to !== task.assigned_to) {
@@ -302,19 +316,30 @@ export class TaskService {
         newValue: data.assigned_to ? String(data.assigned_to) : null
       });
       task.assigned_to = data.assigned_to;
+      hasChanges = true;
     }
 
-    if (data.due_date !== undefined && data.due_date !== task.due_date) {
+    // Normalize dates for proper comparison
+    const oldDueDateNormalized = normalizeDateValue(task.due_date);
+    const newDueDateNormalized = normalizeDateValue(data.due_date);
+    
+    if (data.due_date !== undefined && newDueDateNormalized !== oldDueDateNormalized) {
       changes.push({
         field: TaskHistoryField.DUE_DATE,
-        oldValue: task.due_date || null,
-        newValue: data.due_date
+        oldValue: oldDueDateNormalized,
+        newValue: newDueDateNormalized
       });
       task.due_date = data.due_date;
+      hasChanges = true;
+    }
+
+    if (data.gitlab_mr_url !== undefined && data.gitlab_mr_url !== task.gitlab_mr_url) {
+      task.gitlab_mr_url = data.gitlab_mr_url;
+      hasChanges = true;
     }
 
     // Save task if there are changes
-    if (changes.length > 0) {
+    if (hasChanges) {
       const updatedTask = await this.repo.save(task);
 
       // Log all changes

@@ -12,6 +12,8 @@ import { ProjectActivity } from '../models/project-activity.model';
 import { AuthProvider, UserProvider } from '../models/user-provider.model';
 import { User } from '../models/user.model';
 import { Vulnerability,VulnerabilityScanner,VulnerabilitySeverity, VulnerabilityStatus } from '../models/vulnerability.model';
+import { NotificationType, NotificationRefTable } from '../models/notification.model';
+import { notificationService } from './notification.service';
 const gitlabApiBaseUrl =
 	process.env.GITLAB_API_BASE_URL ?? `${process.env.GITLAB_BASE_URL ?? 'https://gitlab.com'}/api/v4`;
  
@@ -1526,7 +1528,26 @@ export async function createGitlabIssue(
 					const issueRepo = AppDataSource.getRepository(GitlabIssue);
 					const saved = await issueRepo.save(issueData);
 					console.log('[createGitlabIssue] Successfully saved issue:', { id: saved.id, iid: saved.gitlab_issue_id });
-					return saved;
+					
+					// Send notification to assignee if assigned
+					if (validatedAssigneeId) {
+						try {
+							console.log('[createGitlabIssue] Sending notification to assignee:', validatedAssigneeId);
+							await notificationService.sendAndSaveByUserId({
+								userId: validatedAssigneeId,
+							type: NotificationType.GITLAB_ISSUE_ASSIGNED,
+							title: 'New GitLab Issue Assigned',
+							content: `You have been assigned to issue "${saved.title}" (Issue #${saved.gitlab_issue_id})`,
+							refId: String(saved.id),
+							refTable: NotificationRefTable.GITLAB_ISSUES,
+						});
+						console.log('[createGitlabIssue] Notification sent successfully');
+					} catch (notifError) {
+						console.error('[createGitlabIssue] Failed to send notification:', notifError);
+					}
+				}
+				
+				return saved;
 				} catch (dbError: any) {
 					console.error('[createGitlabIssue] Database save error:', {
 						message: dbError?.message,
@@ -1608,6 +1629,25 @@ export async function createGitlabIssue(
 		try {
 			const saved = await issueRepo.save(newIssue);
 			console.log('[createGitlabIssue] Successfully saved demo issue:', { id: saved.id, iid: saved.gitlab_issue_id });
+			
+			// Send notification to assignee if assigned
+			if (validatedDemoAssigneeId) {
+				try {
+					console.log('[createGitlabIssue] Sending notification to assignee (demo):', validatedDemoAssigneeId);
+					await notificationService.sendAndSaveByUserId({
+						userId: validatedDemoAssigneeId,
+						type: NotificationType.GITLAB_ISSUE_ASSIGNED,
+						title: 'New GitLab Issue Assigned',
+						content: `You have been assigned to issue "${saved.title}" (Issue #${saved.gitlab_issue_id})`,
+						refId: String(saved.id),
+						refTable: NotificationRefTable.GITLAB_ISSUES,
+					});
+					console.log('[createGitlabIssue] Notification sent successfully (demo)');
+				} catch (notifError) {
+					console.error('[createGitlabIssue] Failed to send notification (demo):', notifError);
+				}
+			}
+			
 			return saved;
 		} catch (dbError: any) {
 			console.error('[createGitlabIssue] Demo mode database save error:', {
@@ -1710,6 +1750,24 @@ export async function updateGitlabIssue(
 		assignee_id: saved.assignee_id,
 		assignee: saved.assignee,
 	});
+	
+	// Send notification to new assignee if assignee_id was changed
+	if (updateData.assignee_id !== undefined && updateData.assignee_id) {
+		try {
+			console.log('[updateGitlabIssue] Sending notification to new assignee:', updateData.assignee_id);
+			await notificationService.sendAndSaveByUserId({
+				userId: updateData.assignee_id,
+				type: NotificationType.GITLAB_ISSUE_ASSIGNED,
+				title: 'GitLab Issue Assigned to You',
+				content: `You have been assigned to issue "${saved.title}" (Issue #${saved.gitlab_issue_id})`,
+				refId: String(saved.id),
+				refTable: NotificationRefTable.GITLAB_ISSUES,
+			});
+			console.log('[updateGitlabIssue] Notification sent successfully');
+		} catch (notifError) {
+			console.error('[updateGitlabIssue] Failed to send notification:', notifError);
+		}
+	}
 	
 	// Reload issue with fresh query to get updated assignee relation
 	const configForReload = await AppDataSource.getRepository(GitlabConfig).findOneBy({ project_id: projectId });
