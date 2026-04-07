@@ -895,6 +895,17 @@ async syncVulnerabilities(req: Request, res: Response): Promise<Response> {
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Lỗi sync vulnerabilities';
+    const normalized = String(message).toLowerCase();
+
+    if (normalized.includes('api error (403)')) {
+      return res.status(200).json({
+        count: 0,
+        warning: true,
+        message:
+          'Không có quyền đọc vulnerabilities từ GitLab API cho project này. Hệ thống bỏ qua đồng bộ vulnerabilities và giữ nguyên dữ liệu hiện có.',
+      });
+    }
+
     return res.status(500).json({ message });
   }
 }

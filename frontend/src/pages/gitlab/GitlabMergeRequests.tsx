@@ -111,7 +111,7 @@ export default function GitlabMergeRequests() {
                 </div>
                 <div className="gl-mr-title-row">
                   {mr.gitlab_mr_iid ? (
-                    <Link to={`/projects/${projectId}/gitlab/merge-requests/${mr.gitlab_mr_iid}/changes`} className="gl-mr-title">
+                    <Link to={`/projects/${projectId}/gitlab/merge-requests/${mr.gitlab_mr_iid}/overview`} className="gl-mr-title">
                       {mr.title}
                     </Link>
                   ) : (
