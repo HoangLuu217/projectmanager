@@ -654,16 +654,6 @@ export default function SprintPage() {
                   </button>
 
                   <button
-                    onClick={() => {
-                      navigate(`/projects/${id}/meetings?sprintId=${s.id}`);
-                    }}
-                    className="btn btn-secondary"
-                    title="View and manage meetings for this sprint"
-                  >
-                    🎥 Meetings
-                  </button>
-
-                  <button
                     onClick={(e) => {
                       const rect = e.currentTarget.getBoundingClientRect();
                       setMenuPosition({ x: rect.right, y: rect.bottom });
