@@ -334,9 +334,9 @@ export default function SprintPage() {
       {/* BREADCRUMB + FILTERS + BUTTONS */}
       <div style={{ padding: '16px 0' }}>
         <p className="small text-muted mb-2" style={{ margin: 0 }}>
-          <span onClick={() => navigate('/home')} style={{ cursor: 'pointer', color: '#0284c7', textDecoration: 'none' }}>Project Hub</span>
+          <span onClick={() => navigate('/home')} style={{ cursor: 'pointer', color: '#1f2937', textDecoration: 'none', fontWeight: 500 }}>Project Hub</span>
           {' / '}
-          <span onClick={() => navigate(`/projects/${id}`)} style={{ cursor: 'pointer', color: '#0284c7', textDecoration: 'none' }}>Projects</span>
+          <span onClick={() => navigate(`/projects/${id}`)} style={{ cursor: 'pointer', color: '#1f2937', textDecoration: 'none', fontWeight: 500 }}>Projects</span>
           {' / '}
           <strong className="text-body">Sprints</strong>
         </p>

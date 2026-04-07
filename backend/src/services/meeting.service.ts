@@ -6,12 +6,16 @@ import { generateJitsiToken } from '../utils/jitsi.utils';
 import { notificationService } from './notification.service';
 import { NotificationType } from '../models/notification.model';
 import { User } from '../models/user.model';
+import { Project } from '../models/project.model';
+import { ProjectMember } from '../models/project-member.model';
 import { v4 as uuidv4 } from 'uuid';
 
 export class MeetingService {
   private meetingRepository = AppDataSource.getRepository(Meeting);
   private participantRepository = AppDataSource.getRepository(MeetingParticipant);
   private userRepository = AppDataSource.getRepository(User);
+  private projectRepository = AppDataSource.getRepository(Project);
+  private projectMemberRepository = AppDataSource.getRepository(ProjectMember);
 
   /**
    * Create a new meeting
@@ -50,6 +54,42 @@ export class MeetingService {
     });
 
     await this.participantRepository.save(hostParticipant);
+
+    // Send notifications if enabled
+    if (dto.send_notifications) {
+      try {
+        // Get all project members
+        const projectMembers = await this.projectMemberRepository.find({
+          where: { project_id: dto.project_id },
+          relations: ['user'],
+        });
+
+        // Send notification to each member (except creator)
+        for (const member of projectMembers) {
+          if (member.user_id !== userId) {
+            try {
+              const notificationTitle = `Cuộc họp mới: ${dto.title}`;
+              const notificationContent = `Cuộc họp "${dto.title}" được tạo vào ${new Date(dto.start_time).toLocaleString('vi-VN')}`;
+
+              await notificationService.sendAndSaveByUserId({
+                userId: member.user_id,
+                type: NotificationType.INVITATION_RECEIVED,
+                title: notificationTitle,
+                content: notificationContent,
+                refId: meeting.id.toString(),
+                actionUrl: `/projects/${meeting.project_id}/meetings/${meeting.id}`,
+              });
+            } catch (err) {
+              // Log but continue if notification for one member fails
+              console.error(`Failed to send notification to user ${member.user_id}:`, err);
+            }
+          }
+        }
+      } catch (err) {
+        // Log but don't fail if notification sending fails
+        console.error('Failed to send meeting creation notifications:', err);
+      }
+    }
 
     return this.formatMeetingResponse(meeting);
   }
