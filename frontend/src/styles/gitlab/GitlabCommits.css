@@ -5,7 +5,7 @@
     min-height: 0;
 	margin: 0;
 	height: 100%;
-	overflow: hidden;
+	overflow-y: auto; overflow-x: hidden;
 	background: linear-gradient(135deg, #e8f0ef 0%, #e7eef5 30%, #f4eee6 72%, #fff7d8 100%);
 }
 
@@ -19,7 +19,7 @@
 	border-bottom: 1px solid #e2e8f0;
 	font-size: 13px;
 	flex-wrap: wrap;
-	overflow: hidden;
+	overflow-y: auto; overflow-x: hidden;
 }
 
 .gl-breadcrumb a {
@@ -65,7 +65,7 @@
 	background: rgba(255, 255, 255, 0.72);
 	backdrop-filter: blur(8px);
 	border-bottom: 1px solid #dbe7f5;
-	overflow: hidden;
+	overflow-y: auto; overflow-x: hidden;
 }
 
 .gl-toolbar-left {
@@ -156,7 +156,7 @@
     min-height: 0;
 	border: 1px solid #dbe7f5;
 	border-radius: 8px;
-	overflow: hidden;
+	overflow-y: auto; overflow-x: hidden;
 	background: #ffffff;
 }
 
@@ -217,7 +217,7 @@
 	width: 100%;
 	max-width: 860px;
 	max-height: 88vh;
-	overflow: hidden;
+	overflow-y: auto; overflow-x: hidden;
 	display: flex;
 	flex-direction: column;
     flex: 1;
@@ -419,7 +419,7 @@ a.gl-commit-list-item:hover {
 	flex: 1;
 	min-width: 0;
 	white-space: nowrap;
-	overflow: hidden;
+	overflow-y: auto; overflow-x: hidden;
 	text-overflow: ellipsis;
 	color: #334155;
 }
@@ -527,7 +527,7 @@ a.gl-commit-list-item:hover {
 	color: #fff;
 	display: grid;
 	place-items: center;
-	overflow: hidden;
+	overflow-y: auto; overflow-x: hidden;
 	font-weight: 700;
 	font-size: 12px;
 }
