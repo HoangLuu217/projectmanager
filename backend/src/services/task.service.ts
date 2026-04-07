@@ -2,6 +2,7 @@ import { AppDataSource } from "../config/database";
 import { Task, TaskStatus } from "../models/task.model";
 import { CreateTaskDto, UpdateTaskDto } from "../dtos/task.dto";
 import { TaskHistoryService } from "./taskHistory.service";
+import { notificationService } from "./notification.service";
 import { TaskHistoryField, TaskHistory } from "../models/task-history.model";
 import { ProjectMember } from "../models/project-member.model";
 import { ProjectMemberPermission, ProjectPermission } from "../models/project-member-permission.model";
@@ -12,6 +13,8 @@ import { TaskComment } from "../models/task-comment.model";
 import { GitlabIssue } from "../models/gitlab-issue.model";
 import { GitlabCommit } from "../models/gitlab-commit.model";
 import { GitlabMergeRequest } from "../models/gitlab-merge-request.model";
+import { User } from "../models/user.model";
+import { NotificationType, NotificationRefTable } from "../models/notification.model";
 
 export class TaskService {
 
@@ -19,6 +22,7 @@ export class TaskService {
   private historyService = new TaskHistoryService();
   private memberRepo = AppDataSource.getRepository(ProjectMember);
   private permissionRepo = AppDataSource.getRepository(ProjectMemberPermission);
+  private userRepo = AppDataSource.getRepository(User);
   private teamMemberRepo = AppDataSource.getRepository(TeamMember);
   private sprintRepo = AppDataSource.getRepository(Sprint);
 
@@ -122,7 +126,48 @@ export class TaskService {
       status: TaskStatus.NOT_STARTED
     });
 
-    return await this.repo.save(task);
+    const savedTask = await this.repo.save(task);
+
+    // Send notification if task is assigned to someone
+    console.log(`[TaskService.create] Task created: id=${savedTask.id}, assigned_to=${savedTask.assigned_to}, created_by=${userId}`);
+    
+    if (savedTask.assigned_to) {
+      console.log(`[TaskService.create] Sending notification to user ${savedTask.assigned_to}`);
+      try {
+        const assignee = await this.userRepo.findOne({
+          where: { id: savedTask.assigned_to }
+        });
+
+        if (assignee) {
+          console.log(`[TaskService.create] Found assignee: ${assignee.email}`);
+          
+          // Build action URL
+          const appUrl = process.env.APP_URL || 'http://localhost:5173';
+          const actionUrl = savedTask.sprint_id 
+            ? `${appUrl}/projects/${savedTask.project_id}/sprint/${savedTask.sprint_id}/tasks/${savedTask.id}`
+            : `${appUrl}/projects/${savedTask.project_id}/tasks/${savedTask.id}`;
+          
+          await notificationService.sendAndSaveByUserId({
+            userId: assignee.id,
+            type: NotificationType.TASK_ASSIGNED,
+            title: `Task assigned to you: ${savedTask.title}`,
+            content: `You have been assigned a new task: "${savedTask.title}"${savedTask.description ? '\n\nDescription: ' + savedTask.description : ''}\n\nPlease click the link below to view the task details.`,
+            refId: String(savedTask.id),
+            refTable: NotificationRefTable.TASK,
+            actionUrl
+          });
+        } else {
+          console.log(`[TaskService.create] Assignee not found for user_id ${savedTask.assigned_to}`);
+        }
+      } catch (error) {
+        console.error('[TaskService.create] Failed to send assignment notification:', error);
+        // Don't throw - continue even if notification fails
+      }
+    } else {
+      console.log(`[TaskService.create] No notification sent: assigned_to=${savedTask.assigned_to}`);
+    }
+
+    return savedTask;
   }
 
   async changeStatus(id: number, status: TaskStatus, userId: number) {
@@ -241,6 +286,9 @@ export class TaskService {
     if (!task)
       throw new Error("Task not found");
 
+    // Store old assigned_to to check for changes later
+    const oldAssignedTo = task.assigned_to;
+
     const member = await this.checkProjectMember(task.project_id, userId);
 
     await this.checkPermission(member.id, ProjectPermission.UPDATE_TASK);
@@ -351,6 +399,44 @@ export class TaskService {
           change.oldValue,
           change.newValue
         );
+      }
+
+      // Send notification if assigned_to was changed
+      console.log(`[TaskService.update] Task assignment changed: old=${oldAssignedTo}, new=${updatedTask.assigned_to}, userId=${userId}`);
+      if (oldAssignedTo !== updatedTask.assigned_to && updatedTask.assigned_to) {
+        console.log(`[TaskService.update] Sending notification to user ${updatedTask.assigned_to}`);
+        try {
+          const newAssignee = await this.userRepo.findOne({
+            where: { id: updatedTask.assigned_to }
+          });
+
+          if (newAssignee) {
+            console.log(`[TaskService.update] Found new assignee: ${newAssignee.email}`);
+            
+            // Build action URL
+            const appUrl = process.env.APP_URL || 'http://localhost:5173';
+            const actionUrl = updatedTask.sprint_id 
+              ? `${appUrl}/projects/${updatedTask.project_id}/sprint/${updatedTask.sprint_id}/tasks/${updatedTask.id}`
+              : `${appUrl}/projects/${updatedTask.project_id}/tasks/${updatedTask.id}`;
+            
+            await notificationService.sendAndSaveByUserId({
+              userId: newAssignee.id,
+              type: NotificationType.TASK_ASSIGNED,
+              title: `Task assigned to you: ${updatedTask.title}`,
+              content: `You have been assigned a task: "${updatedTask.title}"${updatedTask.description ? '\n\nDescription: ' + updatedTask.description : ''}\n\nPlease click the link below to view the task details.`,
+              refId: String(updatedTask.id),
+              refTable: NotificationRefTable.TASK,
+              actionUrl
+            });
+          } else {
+            console.log(`[TaskService.update] New assignee not found for user_id ${updatedTask.assigned_to}`);
+          }
+        } catch (error) {
+          console.error('[TaskService.update] Failed to send assignment notification:', error);
+          // Don't throw - continue even if notification fails
+        }
+      } else {
+        console.log(`[TaskService.update] No notification sent: condition check failed`);
       }
 
       return updatedTask;

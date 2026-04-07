@@ -18,6 +18,7 @@ type CreateNotificationInput = {
   content: string;
   refId?: string | null;
   refTable?: NotificationRefTable | null;
+  actionUrl?: string | null;
 };
 
 type CreateNotificationDbInput = {
@@ -28,6 +29,7 @@ type CreateNotificationDbInput = {
   isRead?: boolean;
   refId?: string | null;
   refTable?: NotificationRefTable | null;
+  actionUrl?: string | null;
 };
 
 type SendAndSaveByUserIdInput = {
@@ -38,6 +40,7 @@ type SendAndSaveByUserIdInput = {
   isRead?: boolean;
   refId?: string | null;
   refTable?: NotificationRefTable | null;
+  actionUrl?: string | null;
 };
 
 class NotificationService {
@@ -228,6 +231,7 @@ class NotificationService {
             content: input.content,
             refId: input.refId,
             refTable: input.refTable,
+            actionUrl: input.actionUrl,
           },
           user
         );
@@ -319,14 +323,24 @@ class NotificationService {
           </div>
 
           <div style="padding: 20px 24px; color: #111827; font-size: 14px; line-height: 1.6;">
-            <p style="margin: 0 0 12px 0;">Xin chào <strong>${(user as any).full_name || user.email}</strong>,</p>
+            <p style="margin: 0 0 12px 0;">Hello <strong>${(user as any).full_name || user.email}</strong>,</p>
             <p style="margin: 0 0 16px 0; white-space: pre-line;">${input.content}</p>
-
+            ${
+              input.actionUrl
+                ? `
+                <div style="margin: 20px 0 16px 0;">
+                  <a href="${input.actionUrl}" style="display: inline-block; padding: 12px 24px; background: linear-gradient(135deg, #0f172a, #1f2937); color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: 600; font-size: 14px;">
+                    View Details
+                  </a>
+                </div>
+                `
+                : ''
+            }
           </div>
 
           <div style="padding: 16px 24px; border-top: 1px solid #e5e7eb; background: #f9fafb; color: #6b7280; font-size: 12px;">
-            <p style="margin: 0 0 4px 0;">Đây là email thông báo tự động từ hệ thống <strong>${appName}</strong>.</p>
-            <p style="margin: 0;">Vui lòng không trả lời trực tiếp email này.</p>
+            <p style="margin: 0 0 4px 0;">This is an automated notification email from <strong>${appName}</strong>.</p>
+            <p style="margin: 0;">Please do not reply directly to this email.</p>
           </div>
         </div>
       </div>

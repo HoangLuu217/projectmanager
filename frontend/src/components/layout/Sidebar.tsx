@@ -38,6 +38,7 @@ export const Sidebar = () => {
       location.pathname.endsWith('/members') ||
       location.pathname.includes('/teams') ||
       location.pathname.includes('/sprint') ||
+      location.pathname.includes('/meetings') ||
       location.pathname.endsWith('/activity'),
     );
     const settingsQueryOpen = new URLSearchParams(location.search).has('settings');
@@ -235,6 +236,15 @@ export const Sidebar = () => {
                 >
                   <i className="bi bi-lightning-charge sidebar-sub-link__icon" aria-hidden="true" />
                   <span>Sprint</span>
+                </NavLink>
+                <NavLink
+                  to={`/projects/${projectId}/meetings`}
+                  className={({ isActive }) => `sidebar-sub-link${isActive ? ' active' : ''}`}
+                  role="menuitem"
+                  onClick={() => setManagePinned(true)}
+                >
+                  <i className="bi bi-calendar-event sidebar-sub-link__icon" aria-hidden="true" />
+                  <span>Meetings</span>
                 </NavLink>
                 <NavLink
                   to={`/projects/${projectId}/teams`}

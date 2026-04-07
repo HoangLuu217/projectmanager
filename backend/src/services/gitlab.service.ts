@@ -1535,19 +1535,20 @@ export async function createGitlabIssue(
 							console.log('[createGitlabIssue] Sending notification to assignee:', validatedAssigneeId);
 							await notificationService.sendAndSaveByUserId({
 								userId: validatedAssigneeId,
-							type: NotificationType.GITLAB_ISSUE_ASSIGNED,
-							title: 'New GitLab Issue Assigned',
-							content: `You have been assigned to issue "${saved.title}" (Issue #${saved.gitlab_issue_id})`,
-							refId: String(saved.id),
-							refTable: NotificationRefTable.GITLAB_ISSUES,
-						});
-						console.log('[createGitlabIssue] Notification sent successfully');
-					} catch (notifError) {
-						console.error('[createGitlabIssue] Failed to send notification:', notifError);
+								type: NotificationType.GITLAB_ISSUE_ASSIGNED,
+								title: 'New GitLab Issue Assigned',
+								content: `You have been assigned to issue "${saved.title}" (Issue #${saved.gitlab_issue_id})`,
+								refId: String(saved.id),
+								refTable: NotificationRefTable.GITLAB_ISSUES,
+								actionUrl: saved.gitlab_web_url || undefined,
+							});
+							console.log('[createGitlabIssue] Notification sent successfully');
+						} catch (notifError) {
+							console.error('[createGitlabIssue] Failed to send notification:', notifError);
+						}
 					}
-				}
-				
-				return saved;
+					
+					return saved;
 				} catch (dbError: any) {
 					console.error('[createGitlabIssue] Database save error:', {
 						message: dbError?.message,
@@ -1641,6 +1642,7 @@ export async function createGitlabIssue(
 						content: `You have been assigned to issue "${saved.title}" (Issue #${saved.gitlab_issue_id})`,
 						refId: String(saved.id),
 						refTable: NotificationRefTable.GITLAB_ISSUES,
+						actionUrl: saved.gitlab_web_url || undefined,
 					});
 					console.log('[createGitlabIssue] Notification sent successfully (demo)');
 				} catch (notifError) {
@@ -1762,6 +1764,7 @@ export async function updateGitlabIssue(
 				content: `You have been assigned to issue "${saved.title}" (Issue #${saved.gitlab_issue_id})`,
 				refId: String(saved.id),
 				refTable: NotificationRefTable.GITLAB_ISSUES,
+				actionUrl: saved.gitlab_web_url || undefined,
 			});
 			console.log('[updateGitlabIssue] Notification sent successfully');
 		} catch (notifError) {

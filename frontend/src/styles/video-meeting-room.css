@@ -1,0 +1,84 @@
+/* Video Meeting Room */
+.video-meeting-room {
+  width: 100%;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: #000;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2000;
+}
+
+.video-room-header {
+  background: #1a1a1a;
+  color: white;
+  padding: 1rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid #333;
+}
+
+.video-room-header h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.video-room-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.video-room-actions .btn {
+  padding: 0.5rem 1rem;
+  font-size: 0.9rem;
+}
+
+.video-room-container {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  background: #000;
+}
+
+.video-room-container iframe {
+  width: 100% !important;
+  height: 100% !important;
+  border: none;
+}
+
+.video-room-info {
+  background: #f0f0f0;
+  padding: 0.75rem 1rem;
+  text-align: center;
+  font-size: 0.9rem;
+  color: #666;
+  border-top: 1px solid #ddd;
+}
+
+.video-room-info p {
+  margin: 0;
+}
+
+@media (max-width: 768px) {
+  .video-room-header {
+    flex-wrap: wrap;
+  }
+
+  .video-room-header h2 {
+    flex: 0 0 100%;
+  }
+
+  .video-room-actions {
+    width: 100%;
+    margin-top: 0.5rem;
+  }
+
+  .video-room-actions .btn {
+    flex: 1;
+  }
+}
