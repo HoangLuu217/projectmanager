@@ -89,14 +89,21 @@ export class TaskCommentService {
 
           console.log(`[TaskComment] Sending notification to user ${parentComment.user_id} from ${authorName}`);
 
+          // Build action URL
+          const appUrl = process.env.APP_URL || 'http://localhost:5173';
+          const actionUrl = task.sprint_id
+            ? `${appUrl}/projects/${task.project_id}/sprint/${task.sprint_id}/tasks/${task.id}`
+            : `${appUrl}/projects/${task.project_id}/tasks/${task.id}`;
+
           // Send notification and email to the person being replied to
           await notificationService.sendAndSaveByUserId({
             userId: parentComment.user_id,
             type: NotificationType.TASK_COMMENTED,
             title: `${authorName} replied to your comment`,
-            content: `${authorName} replied to your comment on task: "${taskTitle}"\n\nReply: "${data.content.substring(0, 100)}${data.content.length > 100 ? '...' : ''}"`,
+            content: `${authorName} replied to your comment on task: "${taskTitle}"\n\nReply: "${data.content.substring(0, 100)}${data.content.length > 100 ? '...' : ''}"\n\nPlease click the link below to view the comment.`,
             refId: String(task.id),
-            refTable: NotificationRefTable.TASK
+            refTable: NotificationRefTable.TASK,
+            actionUrl
           });
 
           console.log(`[TaskComment] Notification sent successfully`);

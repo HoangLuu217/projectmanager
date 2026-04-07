@@ -18,6 +18,7 @@ import { ProtectedRoute } from './auth/ProtectedRoute';
 import { AppLayout } from './components/layout/AppLayout';
 import TaskPage from './pages/TasksPage';
 import SprintPage from './pages/SprintPage';
+import MeetingsPage from './pages/MeetingsPage';
 import GitlabPage from './pages/GitlabPage';
 import GitlabOverview from './pages/gitlab/GitlabOverview';
 import GitlabCommits from './pages/gitlab/GitlabCommits';
@@ -83,8 +84,12 @@ function App() {
         />
 
         <Route path="/projects/:projectId/sprint/:sprintId/tasks" element={<TaskPage />} />
+        <Route path="/projects/:projectId/sprint/:sprintId/tasks/:taskId" element={<TaskPage />} />
 
         <Route path="/projects/:projectId/sprint" element={<SprintPage />} />
+
+        <Route path="/projects/:projectId/meetings" element={<MeetingsPage />} />
+        <Route path="/projects/:projectId/sprint/:sprintId/meetings" element={<MeetingsPage />} />
 
         <Route path="/projects/:projectId/gitlab" element={<GitlabPage />}>
           <Route index element={<Navigate to="overview" replace />} />
@@ -103,18 +108,9 @@ function App() {
           element={<ProjectMembersPage />}
         />
 
-        <Route
-          path="/projects/:id"
-          element={<ProjectDetailPage />}
-        />
-        <Route
-          path="/projects/:id/activity"
-          element={<ProjectActivityPage />}
-        />
-        <Route
-          path="/projects/:id/webhook"
-          element={<ProjectWebhookPage />}
-        />
+        <Route path="/projects/:id" element={<ProjectDetailPage />} />
+        <Route path="/projects/:id/activity" element={<ProjectActivityPage />} />
+        <Route path="/projects/:id/webhook" element={<ProjectWebhookPage />} />
       </Route>
       <Route
         path="/admin"

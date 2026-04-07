@@ -20,6 +20,7 @@ export enum TaskStatus {
   IN_PROGRESS = "IN_PROGRESS",
   IN_CODE_REVIEW = "IN_CODE_REVIEW",
   IN_TEST = "IN_TEST",
+  READY_FOR_DEMO = "READY_FOR_DEMO",
   DONE = "DONE",
 }
 

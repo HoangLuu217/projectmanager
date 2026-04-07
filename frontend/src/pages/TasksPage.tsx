@@ -50,6 +50,9 @@ const STATUS_LABELS: Record<string, string> = {
   DONE: 'Done',
 };
 
+// Default task status
+const DEFAULT_TASK_STATUS = 'NOT_STARTED';
+
 const PRIORITY_COLORS: Record<string, string> = {
   LOW: '#10b981',
   MEDIUM: '#f59e0b',
@@ -108,10 +111,11 @@ const getDaysUntilDue = (dueDate?: string): number | null => {
 };
 
 export default function TaskPage() {
-  const { sprintId: sprintIdStr, projectId: projectIdStr } = useParams();
+  const { sprintId: sprintIdStr, projectId: projectIdStr, taskId: taskIdStr } = useParams();
   const navigate = useNavigate();
   const sprintId = Number(sprintIdStr);
   const projectId = Number(projectIdStr);
+  const taskId = taskIdStr ? Number(taskIdStr) : null;
 
   const [sprint, setSprint] = useState<any>(null);
   const [_projectIdFromSprint, setProjectIdFromSprint] = useState<number | null>(null);
@@ -247,6 +251,15 @@ export default function TaskPage() {
         const taskArray = Array.isArray(tasksRes) ? tasksRes : Array.isArray(tasksRes?.data) ? tasksRes.data : [];
         setTasks(taskArray);
 
+        // If taskId is in URL, auto-select that task
+        if (taskId) {
+          const taskToSelect = taskArray.find((t: Task) => t.id === taskId);
+          if (taskToSelect) {
+            setSelectedTask(taskToSelect);
+            setShowDetailModal(true);
+          }
+        }
+
         const commentsMap = new Map<number, Comment[]>();
         for (const task of taskArray) {
           try {
@@ -304,7 +317,7 @@ export default function TaskPage() {
     };
 
     if (sprintId) fetchData();
-  }, [sprintId]);
+  }, [sprintId, taskId]);
 
   const handleCreateTask = async () => {
     if (!permissionService.canCreateTask(permissions)) {
@@ -389,13 +402,36 @@ export default function TaskPage() {
   };
 
   const handleChangeTaskStatus = async (taskId: number, newStatus: string) => {
+    // Find the old task to restore if needed
+    const oldTask = tasks.find(t => t.id === taskId);
+    const oldStatus = oldTask?.status || DEFAULT_TASK_STATUS;
+
+    if (!oldTask) {
+      showToast('Task not found', 'error');
+      return;
+    }
+
     try {
+      // Optimistic update: Update UI first
+      const updatedTasks = tasks.map(t => 
+        t.id === taskId ? { ...t, status: newStatus } : t
+      );
+      setTasks(updatedTasks);
+
+      // Then call API
       await taskService.changeStatus(taskId, newStatus);
-      const res = await taskService.getBySprint(sprintId) as any;
-      const taskArray = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];
-      setTasks(taskArray);
       showToast('Status updated', 'success');
+      
+      // Update selected task if it's being viewed
+      if (selectedTask?.id === taskId) {
+        setSelectedTask({ ...selectedTask, status: newStatus });
+      }
     } catch (err) {
+      // Revert UI on error
+      const revertedTasks = tasks.map(t => 
+        t.id === taskId ? { ...t, status: oldStatus } : t
+      );
+      setTasks(revertedTasks);
       showToast('Failed to update status', 'error');
     }
   };
