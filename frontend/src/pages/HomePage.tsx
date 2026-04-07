@@ -115,16 +115,12 @@ export const HomePage = () => {
       <section className="hero-card">
         <div>
           <p className="eyebrow">Welcome back</p>
-          <h1>Ready to build with your team, {user?.full_name?.split(' ')[0] ?? 'there'}?</h1>
+          <h1>Ready to build with your team {user?.full_name?.trim() || 'User'}?</h1>
           <p className="muted">
             Track active workspaces and keep tabs on the latest updates from your team.
           </p>
         </div>
         <div className="stats-grid">
-          <div className="stat-card">
-            <span className="stat-label">Joined projects</span>
-            <strong>{myProjects.length}</strong>
-          </div>
           <div className="stat-card">
             <span className="stat-label">Unread notifications</span>
             <strong>{unreadNotificationCount}</strong>

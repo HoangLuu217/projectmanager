@@ -56,11 +56,9 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
       .join('');
   }, [user?.full_name]);
 
-  const firstName = useMemo(() => {
+  const displayName = useMemo(() => {
     const name = user?.full_name?.trim();
-    if (!name) return '';
-    const parts = name.split(' ').filter(Boolean);
-    return parts[parts.length - 1] ?? '';
+    return name || 'User';
   }, [user?.full_name]);
 
   const isGitlabConnected = useMemo(() => {
@@ -319,7 +317,7 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
     <header className="topbar">
       <div className="topbar-greeting">
         <span>Welcome back</span>
-        <strong>{firstName}</strong>
+        <strong>{displayName}</strong>
       </div>
       <div className="topbar-center">
         <SearchBox onResultSelect={handleSearchResultSelect} />

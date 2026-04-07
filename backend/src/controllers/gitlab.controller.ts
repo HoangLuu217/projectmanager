@@ -406,6 +406,88 @@ export class GitlabController {
     }
   }
 
+  // POST /api/gitlab/:projectId/merge-requests/:mrIid/notes
+  async addMergeRequestComment(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const mrIid = String(req.params.mrIid);
+      const { body } = req.body;
+      const userId = Number(req.user?.sub);
+
+      if (!body) {
+        return res.status(400).json({ message: 'Comment body rỗng' });
+      }
+      
+      if (!userId || isNaN(userId)) {
+        return res.status(401).json({ message: 'Unauthorized' });
+      }
+
+      const data = await gitlabService.addMergeRequestComment(projectId, mrIid, body, userId);
+      return res.status(200).json(data);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Lỗi gửi comment';
+      return res.status(500).json({ message });
+    }
+  }
+
+  // PUT /api/gitlab/:projectId/merge-requests/:mrIid/notes/:noteId
+  async updateMergeRequestComment(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const mrIid = String(req.params.mrIid);
+      const noteId = Number(req.params.noteId);
+      const { body } = req.body;
+      const userId = Number(req.user?.sub);
+
+      if (!body) {
+        return res.status(400).json({ message: 'Comment body rỗng' });
+      }
+
+      if (!userId || isNaN(userId)) {
+        return res.status(401).json({ message: 'Unauthorized' });
+      }
+
+      const data = await gitlabService.updateMergeRequestComment(projectId, mrIid, noteId, body, userId);
+      return res.status(200).json(data);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Lỗi cập nhật comment';
+      return res.status(500).json({ message });
+    }
+  }
+
+  // DELETE /api/gitlab/:projectId/merge-requests/:mrIid/notes/:noteId
+  async deleteMergeRequestComment(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const mrIid = String(req.params.mrIid);
+      const noteId = Number(req.params.noteId);
+      const userId = Number(req.user?.sub);
+
+      if (!userId || isNaN(userId)) {
+        return res.status(401).json({ message: 'Unauthorized' });
+      }
+
+      const data = await gitlabService.deleteMergeRequestComment(projectId, mrIid, noteId, userId);
+      return res.status(200).json(data);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Lỗi xóa comment';
+      return res.status(500).json({ message });
+    }
+  }
+
+  // GET /api/gitlab/:projectId/merge-requests/:mrIid/notes
+  async getMergeRequestComments(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const mrIid = String(req.params.mrIid);
+      const data = await gitlabService.getMergeRequestComments(projectId, mrIid);
+      return res.status(200).json(data);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Lỗi lấy comment';
+      return res.status(500).json({ message });
+    }
+  }
+
   // GET /api/gitlab/:projectId/merge-requests
   async getMergeRequests(req: Request, res: Response): Promise<Response> {
     try {
@@ -813,152 +895,18 @@ async syncVulnerabilities(req: Request, res: Response): Promise<Response> {
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Lỗi sync vulnerabilities';
-    return res.status(500).json({ message });
-  }
-}
+    const normalized = String(message).toLowerCase();
 
-// POST /api/gitlab/webhook-mock/:projectId - Mock webhook để test (dùng cho sinh viên)
-async handleWebhookMock(req: Request, res: Response): Promise<Response> {
-  try {
-    const projectId = Number(req.params.projectId);
-    
-    // Gọi mock sync vulnerabilities
-    const saved = await this.createMockVulnerabilities(projectId);
-    
-    return res.status(200).json({ 
-      message: 'Mock webhook processed successfully',
-      vulnerabilities_synced: saved,
-      note: 'Đây là mock data cho testing, không từ GitLab API thực'
-    });
-  } catch (error) {
-    console.error('Mock webhook error:', error);
-    const message = error instanceof Error ? error.message : 'Mock webhook processing failed';
-    return res.status(500).json({ message });
-  }
-}
-
-// POST /api/gitlab/sync-mock/:projectId - Manual mock sync để tạo sample vulnerabilities
-async syncVulnerabilitiesMock(req: Request, res: Response): Promise<Response> {
-  try {
-    const projectId = Number(req.params.projectId);
-    const saved = await this.createMockVulnerabilities(projectId);
-    return res.status(200).json({ 
-      message: `Created ${saved} mock vulnerabilities for testing`,
-      count: saved,
-      note: 'Sample data - for testing only'
-    });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Lỗi tạo mock vulnerabilities';
-    return res.status(500).json({ message });
-  }
-}
-
-// Helper: Tạo sample vulnerabilities cho testing
-private async createMockVulnerabilities(projectId: number): Promise<number> {
-  try {
-    // Lấy config Git Lab 
-    const configRepo = AppDataSource.getRepository(GitlabConfig);
-    const config = await configRepo.findOne({ where: { project_id: projectId } });
-    
-    if (!config) {
-      throw new Error(`Không tìm thấy GitLab config cho project ${projectId}`);
-    }
-
-    // Sample vulnerabilities data
-    const mockVulnerabilities = [
-      {
-        title: '[DEMO] SQL Injection in Login Form',
-        description: 'Potential SQL injection vulnerability detected in authentication module. Input validation is missing.',
-        severity: 'high',
-        scanner: 'semgrep',
-        cve: 'CVE-2024-1234'
-      },
-      {
-        title: '[DEMO] Cross-Site Scripting (XSS) in Comments',
-        description: 'XSS vulnerability found in user comment field. HTML/JavaScript injection possible.',
-        severity: 'medium',
-        scanner: 'eslint-plugin-security',
-        cve: null
-      },
-      {
-        title: '[DEMO] Hardcoded Credentials in Config',
-        description: 'Database credentials found hardcoded in configuration file.',
-        severity: 'critical',
-        scanner: 'gitguardian',
-        cve: 'CVE-2024-5678'
-      },
-      {
-        title: '[DEMO] Weak Password Policy',
-        description: 'Password policy allows weak passwords (less than 8 characters).',
-        severity: 'low',
-        scanner: 'custom-rule',
-        cve: null
-      },
-      {
-        title: '[DEMO] Missing CSRF Token',
-        description: 'Forms are missing CSRF token protection. Attackers can perform unauthorized actions.',
-        severity: 'high',
-        scanner: 'semgrep',
-        cve: 'CVE-2024-9012'
-      }
-    ];
-
-    const vulnRepo = AppDataSource.getRepository(Vulnerability);
-    let saved = 0;
-
-    // Helper: Map severity string to enum
-    const mapSeverity = (severity: string): VulnerabilitySeverity => {
-      const map: Record<string, VulnerabilitySeverity> = {
-        'critical': VulnerabilitySeverity.CRITICAL,
-        'high': VulnerabilitySeverity.HIGH,
-        'medium': VulnerabilitySeverity.MEDIUM,
-        'low': VulnerabilitySeverity.LOW,
-      };
-      return map[severity.toLowerCase()] || VulnerabilitySeverity.MEDIUM;
-    };
-
-    // Helper: Map scanner name to enum
-    const mapScanner = (scannerName: string): VulnerabilityScanner | null => {
-      const map: Record<string, VulnerabilityScanner> = {
-        'semgrep': VulnerabilityScanner.SAST,
-        'eslint-plugin-security': VulnerabilityScanner.SAST,
-        'gitguardian': VulnerabilityScanner.SECRET,
-      };
-      return map[scannerName.toLowerCase()] || null;
-    };
-
-    for (const item of mockVulnerabilities) {
-      const fingerprint = `mock_${projectId}_${item.title}`;
-      
-      // Check xem đã có chưa để tránh trùng
-      const exists = await vulnRepo.findOne({
-        where: { 
-          gitlab_config_id: config.id, 
-          fingerprint: fingerprint 
-        },
+    if (normalized.includes('api error (403)')) {
+      return res.status(200).json({
+        count: 0,
+        warning: true,
+        message:
+          'Không có quyền đọc vulnerabilities từ GitLab API cho project này. Hệ thống bỏ qua đồng bộ vulnerabilities và giữ nguyên dữ liệu hiện có.',
       });
-
-      if (!exists) {
-        const newVuln = vulnRepo.create({
-          gitlab_config_id: config.id,
-          fingerprint: fingerprint,
-          external_finding_id: `mock-${Date.now()}-${saved}`,
-          title: item.title,
-          description: item.description,
-          severity: mapSeverity(item.severity),
-          scanner: mapScanner(item.scanner),
-          cve: item.cve,
-          status: VulnerabilityStatus.OPEN,
-        } as any);
-        await vulnRepo.save(newVuln);
-        saved++;
-      }
     }
 
-    return saved;
-  } catch (error) {
-    console.error('Error creating mock vulnerabilities:', error);
-    throw error;
+    return res.status(500).json({ message });
   }
 }
 
@@ -1132,158 +1080,128 @@ async deleteIssue(req: Request, res: Response): Promise<Response> {
   }
 }
 
-// POST /api/gitlab/sync-issues-mock/:projectId - Tạo sample issues cho testing
-async syncIssuesMock(req: Request, res: Response): Promise<Response> {
-  try {
-    const projectId = Number(req.params.projectId);
-    const saved = await this.createMockIssues(projectId);
-    return res.status(200).json({
-      message: `Created ${saved} mock issues for testing`,
-      count: saved,
-      note: 'Sample data - for testing only',
-    });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Lỗi tạo mock issues';
-    return res.status(500).json({ message });
+  async getMergeRequestSummary(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const mrIid = String(req.params.mrIid);
+      if (!Number.isFinite(projectId) || !mrIid) {
+        return res.status(400).json({ message: 'Invalid projectId or mrIid' });
+      }
+      const summary = await gitlabService.getMergeRequestSummary(projectId, mrIid);
+      return res.status(200).json(summary);
+    } catch (error) {
+      console.error('Error fetching MR summary:', error);
+      return res.status(500).json({ message: 'Internal server error' });
+    }
+  }
+
+  async getMergeRequestCommits(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const mrIid = String(req.params.mrIid);
+      if (!Number.isFinite(projectId) || !mrIid) {
+        return res.status(400).json({ message: 'Invalid projectId or mrIid' });
+      }
+      const commits = await gitlabService.getMergeRequestCommits(projectId, mrIid);
+      return res.status(200).json(commits);
+    } catch (error) {
+      console.error('Error fetching MR commits:', error);
+      return res.status(500).json({ message: 'Internal server error' });
+    }
+  }
+
+  async getMergeRequestPipelines(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const mrIid = String(req.params.mrIid);
+      if (!Number.isFinite(projectId) || !mrIid) {
+        return res.status(400).json({ message: 'Invalid projectId or mrIid' });
+      }
+      const pipelines = await gitlabService.getMergeRequestPipelines(projectId, mrIid);
+      return res.status(200).json(pipelines);
+    } catch (error) {
+      console.error('Error fetching MR pipelines:', error);
+      return res.status(500).json({ message: 'Internal server error' });
+    }
+  }
+
+  async updateMergeRequest(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const mrIid = String(req.params.mrIid);
+      const userId = Number(req.user?.sub);
+      const payload = req.body;
+      if (!Number.isFinite(projectId) || !mrIid) {
+        return res.status(400).json({ message: 'Invalid params' });
+      }
+      const result = await gitlabService.updateMergeRequest(projectId, mrIid, payload, userId);
+      return res.status(200).json(result);
+    } catch (error) {
+      console.error('Error updating MR:', error);
+      return res.status(500).json({ message: 'Error updating merge request' });
+    }
+  }
+
+  async closeMergeRequest(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const mrIid = String(req.params.mrIid);
+      const userId = Number(req.user?.sub);
+      if (!Number.isFinite(projectId) || !mrIid) {
+        return res.status(400).json({ message: 'Invalid projectId or mrIid' });
+      }
+      if (!userId || Number.isNaN(userId)) {
+        return res.status(401).json({ message: 'Unauthorized' });
+      }
+      const updatedMr = await gitlabService.closeMergeRequest(projectId, mrIid, userId);
+        const summary = await gitlabService.getMergeRequestSummary(projectId, mrIid);
+        if (updatedMr && updatedMr.state) summary.state = String(updatedMr.state).toUpperCase();
+      return res.status(200).json(summary);
+    } catch (error) {
+      console.error('Error closing MR:', error);
+      return res.status(500).json({ message: 'Error closing merge request' });
+    }
+  }
+
+  async reopenMergeRequest(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const mrIid = String(req.params.mrIid);
+      const userId = Number(req.user?.sub);
+      if (!Number.isFinite(projectId) || !mrIid) {
+        return res.status(400).json({ message: 'projectId or mrIid invalid' });
+      }
+      if (!userId || Number.isNaN(userId)) {
+        return res.status(401).json({ message: 'Unauthorized' });
+      }
+
+      const updatedMr = await gitlabService.reopenMergeRequest(projectId, mrIid, userId);
+        const summary = await gitlabService.getMergeRequestSummary(projectId, mrIid);
+        if (updatedMr && updatedMr.state) summary.state = String(updatedMr.state).toUpperCase();
+      return res.status(200).json(summary);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Error reopening merge request';
+      return res.status(500).json({ message });
+    }
+  }
+  // PUT /api/gitlab/:projectId/merge-requests/:mrIid/merge
+  async mergeMergeRequest(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const mrIid = req.params.mrIid as string;
+      const userId = (req as any).user.id;
+      if (!Number.isFinite(projectId) || !mrIid) {
+        return res.status(400).json({ message: 'projectId or mrIid invalid' });
+      }
+
+      const payload = req.body;
+      const result = await gitlabService.mergeMergeRequest(projectId, mrIid, payload, userId);
+      return res.status(200).json(result);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Error merging MR';
+      return res.status(500).json({ message });
+    }
   }
 }
 
-// Helper: Tạo sample issues cho testing
-private async createMockIssues(projectId: number): Promise<number> {
-  try {
-    // Kiểm tra project tồn tại
-    const projectRepo = AppDataSource.getRepository(Project);
-    const project = await projectRepo.findOneBy({ id: projectId });
-    if (!project) {
-      console.warn(`Project ${projectId} không tồn tại, skip tạo mock issues`);
-      return 0;
-    }
-
-    const configRepo = AppDataSource.getRepository(GitlabConfig);
-    let config = await configRepo.findOne({ where: { project_id: projectId } });
-
-    // Nếu không có config, tạo tạm thời cho testing
-    if (!config) {
-      // Lấy config đầu tiên (hoặc config ID=1 nếu có)
-      config = await configRepo.findOne({ where: { id: 1 } });
-      
-      // Nếu không có config nào, tạo một config tạm thời
-      if (!config) {
-        config = configRepo.create({
-          project_id: projectId,
-          gitlab_repo_url: 'https://gitlab.com/demo',
-          access_token: 'demo_token',
-          repo_id: '1',
-        });
-        config = await configRepo.save(config);
-      }
-    }
-
-    const mockIssuesData = [
-      {
-        title: '[DEMO] Fix login form validation',
-        description: 'Email validation is too strict. Allow+ symbols in emails.',
-        status: 'OPENED' as const,
-        priority: 'HIGH' as const,
-        labels: ['bug', 'high', 'authentication'],
-      },
-      {
-        title: '[DEMO] Add dark mode support',
-        description: 'Implement dark theme toggle in settings. Should persist in localStorage.',
-        status: 'OPENED' as const,
-        priority: 'MEDIUM' as const,
-        labels: ['feature', 'ui', 'enhancement'],
-      },
-      {
-        title: '[DEMO] Performance: Optimize dashboard query',
-        description: 'Dashboard takes 5s to load. Need to add indexes on user_id and project_id.',
-        status: 'OPENED' as const,
-        priority: 'CRITICAL' as const,
-        labels: ['performance', 'database', 'urgent'],
-      },
-      {
-        title: '[DEMO] Update dependencies',
-        description: 'Update React to 19.0, Vue to 4.0. Fix security vulnerabilities.',
-        status: 'CLOSED' as const,
-        priority: 'MEDIUM' as const,
-        labels: ['maintenance', 'dependencies'],
-      },
-      {
-        title: '[DEMO] Add export to CSV feature',
-        description: 'Export tasks list to CSV format for reporting.',
-        status: 'OPENED' as const,
-        priority: 'LOW' as const,
-        labels: ['feature', 'export'],
-      },
-      {
-        title: '[DEMO] Fix mobile responsive layout',
-        description: 'Sidebar breaks on screens < 768px. Need media query fixes.',
-        status: 'OPENED' as const,
-        priority: 'HIGH' as const,
-        labels: ['bug', 'mobile', 'ui'],
-      },
-      {
-        title: '[DEMO] Document API endpoints',
-        description: 'Create OpenAPI/Swagger documentation for all REST endpoints.',
-        status: 'REOPENED' as const,
-        priority: 'LOW' as const,
-        labels: ['documentation', 'api'],
-      },
-      {
-        title: '[DEMO] Implement rate limiting',
-        description: 'Add API rate limiting to prevent abuse. 100 req/min per user.',
-        status: 'CLOSED' as const,
-        priority: 'HIGH' as const,
-        labels: ['security', 'backend'],
-      },
-    ];
-
-    const issueRepo = AppDataSource.getRepository(GitlabIssue);
-    let saved = 0;
-
-    const statusMap: Record<string, any> = {
-      OPENED: 'OPENED',
-      CLOSED: 'CLOSED',
-      REOPENED: 'REOPENED',
-    };
-
-    const priorityMap: Record<string, any> = {
-      CRITICAL: 'CRITICAL',
-      HIGH: 'HIGH',
-      MEDIUM: 'MEDIUM',
-      LOW: 'LOW',
-    };
-
-    for (let i = 0; i < mockIssuesData.length; i++) {
-      const item = mockIssuesData[i];
-      const fingerprint = `mock_issue_${projectId}_${item.title}`;
-
-      const exists = await issueRepo.findOne({
-        where: { gitlab_config_id: config.id, title: item.title },
-      });
-
-      if (!exists) {
-        const newIssue = issueRepo.create({
-          gitlab_config_id: config.id,
-          gitlab_issue_id: 100 + i, // Mock IID
-          title: item.title,
-          description: item.description,
-          status: statusMap[item.status] || 'OPENED',
-          priority: priorityMap[item.priority] || 'MEDIUM',
-          labels: item.labels,
-          gitlab_web_url: `https://gitlab.com/demo/issues/${100 + i}`,
-          closed_at: item.status === 'CLOSED' ? new Date() : null,
-        } as any);
-
-        await issueRepo.save(newIssue);
-        saved++;
-      }
-    }
-
-    return saved;
-  } catch (error) {
-    console.error('Error creating mock issues:', error);
-    throw error;
-  }
-}}
 
