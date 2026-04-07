@@ -202,7 +202,7 @@
 	font-weight: 600;
 	color: #20332f;
 	white-space: nowrap;
-	overflow-y: auto; overflow-x: hidden;
+	overflow: hidden;
 	text-overflow: ellipsis;
 }
 
@@ -235,7 +235,7 @@
 	width: 28px;
 	height: 28px;
 	border-radius: 999px;
-	overflow-y: auto; overflow-x: hidden;
+	overflow: hidden;
 	background: linear-gradient(135deg, #4f7b70 0%, #6f9b87 100%);
 	color: #fff;
 	display: grid;
