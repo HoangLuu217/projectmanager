@@ -5,7 +5,7 @@
     min-height: 0;
 	margin: 0;
 	height: 100%;
-	overflow: hidden;
+	overflow-y: auto; overflow-x: hidden;
 	background: linear-gradient(135deg, #e8f0ef 0%, #e7eef5 30%, #f4eee6 72%, #fff7d8 100%);
 }
 
@@ -101,6 +101,17 @@
 	font-weight: 600;
 }
 
+.gl-commits-count {
+	font-size: 12px;
+	font-weight: 700;
+	color: #0f766e;
+	background: rgba(16, 185, 129, 0.12);
+	border: 1px solid rgba(16, 185, 129, 0.3);
+	border-radius: 999px;
+	padding: 4px 10px;
+	white-space: nowrap;
+}
+
 .gl-commits-search {
 	display: flex;
 	align-items: center;
@@ -156,7 +167,7 @@
     min-height: 0;
 	border: 1px solid #dbe7f5;
 	border-radius: 8px;
-	overflow: hidden;
+	overflow-y: auto; overflow-x: hidden;
 	background: #ffffff;
 }
 
@@ -296,8 +307,6 @@
 .gl-commit-modal-meta-list {
 	display: flex;
 	flex-direction: column;
-    flex: 1;
-    min-height: 0;
 	gap: 12px;
 	font-size: 13px;
 	color: #475569;
@@ -305,13 +314,16 @@
 
 .gl-commit-modal-meta-item {
 	display: flex;
-	align-items: center;
+	align-items: flex-start;
+	flex-wrap: wrap;
+	gap: 6px;
 }
 
 .gl-commit-author-wrapper {
 	display: flex;
 	align-items: center;
 	gap: 6px;
+	flex-wrap: wrap;
 }
 
 .gl-commit-avatar-small {
@@ -361,8 +373,6 @@
 .gl-commit-modal-section {
 	display: flex;
 	flex-direction: column;
-    flex: 1;
-    min-height: 0;
 	gap: 12px;
 }
 
@@ -384,8 +394,6 @@
 .gl-commit-list-group {
 	display: flex;
 	flex-direction: column;
-    flex: 1;
-    min-height: 0;
 	gap: 8px;
 }
 

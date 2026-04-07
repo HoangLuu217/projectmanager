@@ -48,6 +48,11 @@ export default function GitlabCommits() {
     return Object.entries(groups).sort((a, b) => new Date(b[0]).getTime() - new Date(a[0]).getTime());
   }, [commits, searchQuery]);
 
+  const visibleCommitCount = useMemo(
+    () => groupedCommits.reduce((sum, [, items]) => sum + items.length, 0),
+    [groupedCommits],
+  );
+
   if (configMissing) return null;
 
   const openCommitDetails = async (commitHash: string) => {
@@ -81,6 +86,7 @@ export default function GitlabCommits() {
             <i className="bi bi-chevron-down" style={{ fontSize: '10px', marginLeft: '4px' }} />
           </button>
           <span className="gl-commits-path">Project Repository</span>
+          <span className="gl-commits-count">Showing {visibleCommitCount} / {commits.length} commits</span>
         </div>
         <div className="gl-toolbar-right">
           <div className="gl-commits-search">
