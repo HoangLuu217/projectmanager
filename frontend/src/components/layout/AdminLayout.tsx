@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Outlet } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Outlet, useLocation } from 'react-router-dom';
 import { AdminHeader } from './AdminHeader';
 import { AdminSidebar } from './AdminSidebar';
 
@@ -8,6 +8,13 @@ const isWideViewport = () =>
 
 export const AdminLayout = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(isWideViewport);
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    if (!isWideViewport()) {
+      setIsSidebarOpen(false);
+    }
+  }, [pathname]);
 
   return (
     <div
@@ -17,7 +24,11 @@ export const AdminLayout = () => {
         <AdminSidebar
           isOpen={isSidebarOpen}
           onToggle={() => setIsSidebarOpen((prev) => !prev)}
-          onAfterNavigate={() => setIsSidebarOpen(false)}
+          onAfterNavigate={() => {
+            if (!isWideViewport()) {
+              setIsSidebarOpen(false);
+            }
+          }}
         />
 
         <div className="admin-shell__main">

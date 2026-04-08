@@ -347,6 +347,8 @@ body::before {
   gap: 16px;
   min-height: 64px;
   padding: 12px 24px;
+  position: sticky;
+  top: 0;
   background: rgba(255, 255, 255, 0.94);
   border-bottom: 1px solid var(--admin-shell-line);
   backdrop-filter: blur(12px);
@@ -504,6 +506,10 @@ body::before {
 .admin-shell__sidebar {
   width: 260px;
   flex-shrink: 0;
+  position: sticky;
+  top: 0;
+  align-self: flex-start;
+  height: 100vh;
   background: var(--admin-shell-panel);
   border-right: 1px solid var(--admin-shell-line);
   padding: 20px 16px;
