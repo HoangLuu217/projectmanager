@@ -184,6 +184,29 @@ class UserController {
 			return res.status(500).json({ message: 'Failed to search users' });
 		}
 	}
+
+	async getAllUsers(req: AuthenticatedRequest, res: Response): Promise<Response> {
+		try {
+			const userRepo = AppDataSource.getRepository(User);
+			const users = await userRepo.find({
+				where: { is_active: true },
+				order: { full_name: 'ASC' },
+			});
+
+			return res.status(200).json({
+				success: true,
+				data: users.map((user) => ({
+					id: user.id,
+					email: user.email,
+					full_name: user.full_name,
+					avatar_url: this.buildAvatarUrl(req, user.avatar_url),
+				})),
+			});
+		} catch (error) {
+			console.error('Get all users error:', error);
+			return res.status(500).json({ message: 'Failed to get all users' });
+		}
+	}
 }
 
 export const userController = new UserController();

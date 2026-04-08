@@ -5462,6 +5462,8 @@ textarea {
   flex-wrap: wrap;
   margin-bottom: 0;
   border-bottom: 1px solid #e5e7eb;
+  border-radius: 8px 8px 0 0;
+  background-color: #f9fafb;
 }
 
 @media (max-width: 768px) {
@@ -5478,7 +5480,7 @@ textarea {
   color: #1f2937;
   cursor: pointer;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 400;
   padding: 0;
   border-radius: 0;
   transition: color 0.2s ease;
@@ -6529,6 +6531,7 @@ textarea {
   overflow-y: auto;
   min-height: 0;
   width: 100%;
+  border-radius: 8px;
 }
 
 .activity-source-tabs .nav-link {

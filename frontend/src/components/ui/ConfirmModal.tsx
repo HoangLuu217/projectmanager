@@ -7,7 +7,7 @@ export interface ConfirmModalProps {
   confirmText?: string;
   cancelText?: string;
   isDangerous?: boolean;
-  onConfirm: () => void;
+  onConfirm: () => void | Promise<void>;
   onCancel: () => void;
   loading?: boolean;
 }
@@ -23,6 +23,15 @@ const ConfirmModal: React.FC<ConfirmModalProps> = ({
   onCancel,
   loading = false,
 }) => {
+  // Handle both sync and async onConfirm callbacks
+  const handleConfirm = async () => {
+    try {
+      await Promise.resolve(onConfirm());
+    } catch (error) {
+      console.error('Error in onConfirm callback:', error);
+    }
+  };
+
   if (!isOpen) return null;
 
   return (
@@ -109,7 +118,7 @@ const ConfirmModal: React.FC<ConfirmModalProps> = ({
             {cancelText}
           </button>
           <button
-            onClick={onConfirm}
+            onClick={handleConfirm}
             disabled={loading}
             style={{
               padding: '10px 20px',

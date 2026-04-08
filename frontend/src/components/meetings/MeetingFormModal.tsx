@@ -264,7 +264,7 @@ const MeetingFormModal: React.FC<MeetingFormModalProps> = ({
               Mật Khẩu (Tùy Chọn)
             </label>
             <input
-              type="text"
+              type="password"
               name="passcode"
               value={formData.passcode}
               onChange={handleChange}

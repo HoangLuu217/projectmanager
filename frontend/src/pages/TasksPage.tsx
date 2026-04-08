@@ -531,13 +531,13 @@ export default function TaskPage() {
     <section className="dashboard-section projects-hub" style={{ backgroundColor: '#f6f7f9', display: 'flex', flexDirection: 'column', height: '100%', minHeight: '100vh' }}>
       <div className="tasks-container" style={{ display: 'flex', flexDirection: 'column', gap: '0', width: '100%', flex: 1, minHeight: 0 }}>
         {/* BREADCRUMB */}
-        <div style={{ padding: '16px 20px', borderBottom: '1px solid rgba(0,0,0,0.06)' }}>
+        <div style={{ padding: '16px 20px', borderBottom: '1px solid rgba(0,0,0,0.06)', borderRadius: '8px 8px 0 0', backgroundColor: '#f9fafb' }}>
           <p className="small text-muted mb-2" style={{ margin: 0 }}>
-            <span onClick={() => navigate('/home')} style={{ cursor: 'pointer', color: '#1f2937', textDecoration: 'none', fontWeight: 500 }}>Project Hub</span>
+            <span onClick={() => navigate('/home')} style={{ cursor: 'pointer', color: '#1f2937', textDecoration: 'none', fontWeight: 400 }}>Project Hub</span>
             {' / '}
-            <span onClick={() => navigate(`/projects/${projectId}`)} style={{ cursor: 'pointer', color: '#1f2937', textDecoration: 'none', fontWeight: 500 }}>Projects</span>
+            <span onClick={() => navigate(`/projects/${projectId}`)} style={{ cursor: 'pointer', color: '#1f2937', textDecoration: 'none', fontWeight: 400 }}>Projects</span>
             {' / '}
-            <span onClick={() => navigate(`/projects/${projectId}/sprint`)} style={{ cursor: 'pointer', color: '#1f2937', textDecoration: 'none', fontWeight: 500 }}>{sprint?.name || 'Tasks'}</span>
+            <span onClick={() => navigate(`/projects/${projectId}/sprint`)} style={{ cursor: 'pointer', color: '#1f2937', textDecoration: 'none', fontWeight: 400 }}>{sprint?.name || 'Tasks'}</span>
             {' / '}
             <strong className="text-body">Tasks</strong>
           </p>
@@ -695,6 +695,7 @@ export default function TaskPage() {
                                   setShowDetailModal(true); 
                                 }}
                                 style={{
+                                  position: 'relative',
                                   backgroundColor: draggedTaskId === task.id ? columnColor + '22' : columnColor + '10',
                                   border: `2px solid ${columnColor}`,
                                   borderRadius: '8px',
@@ -720,6 +721,15 @@ export default function TaskPage() {
                                   }
                                 }}
                               >
+                                {/* ISSUES COUNT - TOP RIGHT */}
+                                {getIssueCountForTask(task.id) > 0 && (
+                                  <div style={{ position: 'absolute', top: '8px', right: '8px' }}>
+                                    <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: '24px', height: '24px', borderRadius: '12px', backgroundColor: '#fecaca', fontSize: '12px', fontWeight: '600', color: '#991b1b' }}>
+                                      {getIssueCountForTask(task.id)}
+                                    </span>
+                                  </div>
+                                )}
+
                                 {/* TITLE */}
                                 <h4 style={{ margin: '0 0 12px 0', fontSize: '14px', fontWeight: '600', color: '#1f2937', lineHeight: '1.4', wordBreak: 'break-word' }}>
                                   {task.title}

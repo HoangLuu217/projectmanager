@@ -5,6 +5,7 @@ import MeetingFormModal, { MeetingFormData } from '../components/meetings/Meetin
 import AddParticipantModal, { User } from '../components/meetings/AddParticipantModal';
 import ConfirmModal from '../components/ui/ConfirmModal';
 import api from '../api/axiosInstance';
+import { userService } from '../services/user.service';
 import '../styles/meetings.css';
 
 // ============================================================================
@@ -23,6 +24,11 @@ const MeetingsPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [showAddParticipantModal, setShowAddParticipantModal] = useState(false);
   const [selectedMeetingForParticipants, setSelectedMeetingForParticipants] = useState<Meeting | null>(null);
+  const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const [passwordInput, setPasswordInput] = useState('');
+  const [pendingMeetingJoin, setPendingMeetingJoin] = useState<Meeting | null>(null);
+  const [currentUserId, setCurrentUserId] = useState<number | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
   const [confirmModal, setConfirmModal] = useState<{
     isOpen: boolean;
     title: string;
@@ -44,9 +50,29 @@ const MeetingsPage: React.FC = () => {
   useEffect(() => {
     loadMeetings();
     loadProjectMembers();
-    const interval = setInterval(loadMeetings, 30000);
-    return () => clearInterval(interval);
-  }, [projectId, sprintId, filter]);
+    getCurrentUser();
+    // Only reload on filter change, not auto-reload
+  }, [projectId, sprintId]);
+
+  useEffect(() => {
+    loadMeetings();
+  }, [filter]);
+
+  // Reload meetings when currentUserId is first obtained
+  useEffect(() => {
+    if (currentUserId) {
+      console.log('Current user ID loaded:', currentUserId);
+      loadMeetings();
+    }
+  }, [currentUserId]);
+
+  useEffect(() => {
+    // Reload project members when modal opens
+    if (showAddParticipantModal && projectMembers.length === 0) {
+      console.log('Reloading project members...');
+      loadProjectMembers();
+    }
+  }, [showAddParticipantModal]);
 
   const loadMeetings = async () => {
     try {
@@ -73,20 +99,47 @@ const MeetingsPage: React.FC = () => {
     }
   };
 
+  const getCurrentUser = async () => {
+    try {
+      const user = await userService.getCurrentUser();
+      if (user?.id) {
+        setCurrentUserId(user.id);
+      }
+    } catch (err) {
+      console.error('Failed to get current user:', err);
+    }
+  };
+
   const loadProjectMembers = async () => {
     try {
-      const response = await api.get<{ success: boolean; data: any[] }>(`/projects/${projectId}/members`);
-      if (response.data.data) {
+      // Load only project members
+      const projectIdNum = parseInt(projectId, 10);
+      const response = await api.get<{ success: boolean; data: any[] }>(
+        `/projects/${projectIdNum}/members`
+      );
+      console.log('Project members API response:', response.data);
+      if (response.data && Array.isArray(response.data)) {
+        const members: User[] = response.data.map((member: any) => ({
+          id: member.userId || member.user?.id,
+          username: member.user?.username || member.username || member.email?.split('@')[0],
+          full_name: member.user?.full_name || member.full_name,
+          email: member.user?.email || member.email,
+        }));
+        console.log('Loaded project members:', members.length, members);
+        setProjectMembers(members);
+      } else if (response.data?.data && Array.isArray(response.data.data)) {
+        // Fallback if response format is different
         const members: User[] = response.data.data.map((member: any) => ({
-          id: member.user_id,
-          username: member.username,
-          full_name: member.full_name,
-          email: member.email,
+          id: member.userId || member.user?.id,
+          username: member.user?.username || member.username || member.email?.split('@')[0],
+          full_name: member.user?.full_name || member.full_name,
+          email: member.user?.email || member.email,
         }));
         setProjectMembers(members);
       }
     } catch (err) {
       console.error('Error loading project members:', err);
+      setProjectMembers([]);
     }
   };
 
@@ -94,6 +147,20 @@ const MeetingsPage: React.FC = () => {
     try {
       setFormLoading(true);
       setError(null);
+
+      // Ensure we have current user ID
+      let userId = currentUserId;
+      if (!userId) {
+        try {
+          const user = await userService.getCurrentUser();
+          userId = user?.id;
+          if (userId) {
+            setCurrentUserId(userId);
+          }
+        } catch (err) {
+          console.error('Failed to get current user:', err);
+        }
+      }
 
       const data: any = {
         project_id: parseInt(projectId, 10),
@@ -113,14 +180,22 @@ const MeetingsPage: React.FC = () => {
           await meetingAPI.updateMeeting(editingMeeting.id, { recording_link: formData.recording_link });
         }
       } else {
-        await meetingAPI.createMeeting(data);
+        const response = await meetingAPI.createMeeting(data);
+        // Add current user as organizer/participant after creating meeting
+        if (response?.data?.data?.id && userId) {
+          try {
+            await meetingAPI.addParticipant(response.data.data.id, userId, 'ORGANIZER');
+          } catch (err) {
+            console.error('Failed to add organizer to meeting:', err);
+          }
+        }
       }
 
       setShowFormModal(false);
       setEditingMeeting(null);
       await loadMeetings();
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Lỗi tạo/cập nhật cuộc họp';
+      const message = err instanceof Error ? err.message : 'Failed to create/update meeting';
       setError(message);
       throw err;
     } finally {
@@ -133,29 +208,74 @@ const MeetingsPage: React.FC = () => {
     setShowFormModal(true);
   };
 
-  const handleJoin = (meeting: Meeting) => {
-    if (meeting.jitsi_room_url) {
-      window.open(meeting.jitsi_room_url, '_blank');
+  const handlePasswordSubmit = () => {
+    if (!pendingMeetingJoin) return;
+
+    if (passwordInput !== pendingMeetingJoin.passcode) {
+      setPasswordError('Incorrect password');
+      return;
+    }
+
+    // Password correct, join meeting
+    if (pendingMeetingJoin.jitsi_room_url) {
+      window.open(pendingMeetingJoin.jitsi_room_url, '_blank');
+      setShowPasswordModal(false);
+      setPasswordInput('');
+      setPendingMeetingJoin(null);
     } else {
-      setError('Phòng họp không khả dụng');
+      setPasswordError('Meeting room unavailable');
+    }
+  };
+
+  const handleJoin = async (meeting: Meeting) => {
+    // Check if current user is in participant list
+    const isParticipant = isUserParticipant(meeting);
+    console.log('Join clicked:', {
+      meetingId: meeting.id,
+      currentUserId,
+      isParticipant,
+      participantList: meeting.participant_list,
+    });
+
+    if (!isParticipant) {
+      setError('You have not been added to this meeting');
+      return;
+    }
+
+    // If meeting has passcode, show password modal
+    if (meeting.passcode) {
+      setPendingMeetingJoin(meeting);
+      setShowPasswordModal(true);
+      setPasswordInput('');
+      setPasswordError(null);
+    } else {
+      // No passcode, join directly
+      if (meeting.jitsi_room_url) {
+        window.open(meeting.jitsi_room_url, '_blank');
+      } else {
+        setError('Meeting room unavailable');
+      }
     }
   };
 
   const handleDelete = async (id: number) => {
+    console.log('Delete button clicked for meeting:', id);
     setConfirmModal({
       isOpen: true,
-      title: 'Xóa Cuộc Họp',
-      message: 'Bạn chắc chắn muốn xóa cuộc họp này? Hành động này không thể hoàn tác.',
+      title: 'Delete Meeting',
+      message: 'Are you sure you want to delete this meeting? This action cannot be undone.',
       isDangerous: true,
       loading: false,
       onConfirm: async () => {
         try {
           setConfirmModal((prev) => ({ ...prev, loading: true }));
+          console.log('Confirming delete for meeting:', id);
           await meetingAPI.deleteMeeting(id);
           setConfirmModal({ isOpen: false, title: '', message: '', onConfirm: () => {} });
           await loadMeetings();
         } catch (err) {
-          const message = err instanceof Error ? err.message : 'Lỗi xóa cuộc họp';
+          const message = err instanceof Error ? err.message : 'Failed to delete meeting';
+          console.error('Delete error:', err);
           setError(message);
           setConfirmModal({ isOpen: false, title: '', message: '', onConfirm: () => {} });
         }
@@ -166,8 +286,8 @@ const MeetingsPage: React.FC = () => {
   const handleEndMeeting = async (id: number) => {
     setConfirmModal({
       isOpen: true,
-      title: 'Kết Thúc Cuộc Họp',
-      message: 'Bạn chắc chắn muốn kết thúc cuộc họp này?',
+      title: 'End Meeting',
+      message: 'Are you sure you want to end this meeting?',
       isDangerous: true,
       loading: false,
       onConfirm: async () => {
@@ -178,7 +298,7 @@ const MeetingsPage: React.FC = () => {
           setError(null);
           await loadMeetings();
         } catch (err) {
-          const message = err instanceof Error ? err.message : 'Lỗi kết thúc cuộc họp';
+          const message = err instanceof Error ? err.message : 'Failed to end meeting';
           setError(message);
           setConfirmModal({ isOpen: false, title: '', message: '', onConfirm: () => {} });
         }
@@ -194,10 +314,10 @@ const MeetingsPage: React.FC = () => {
 
   const getStatusText = (status: string) => {
     const texts: Record<string, string> = {
-      SCHEDULED: 'Lên Lịch',
-      ONGOING: 'Đang Họp',
-      COMPLETED: 'Đã Kết Thúc',
-      CANCELLED: 'Hủy',
+      SCHEDULED: 'Scheduled',
+      ONGOING: 'Ongoing',
+      COMPLETED: 'Completed',
+      CANCELLED: 'Cancelled',
     };
     return texts[status] || status;
   };
@@ -207,21 +327,35 @@ const MeetingsPage: React.FC = () => {
     return date.toLocaleString('vi-VN');
   };
 
+  const isUserParticipant = (meeting: Meeting): boolean => {
+    if (!meeting.participant_list || !currentUserId) {
+      return false;
+    }
+    return meeting.participant_list.some((p: any) => {
+      const participantId = p.user_id || p.userId || p.user?.id;
+      const matches = participantId === currentUserId;
+      if (!matches) {
+        console.log(`Comparing: participantId=${participantId} (${typeof participantId}) vs currentUserId=${currentUserId} (${typeof currentUserId})`);
+      }
+      return matches;
+    });
+  };
+
   return (
     <div className="meetings-page">
       {/* BREADCRUMB NAVIGATION */}
-      <div style={{ padding: '16px 24px' }}>
+      <div style={{ padding: '16px 24px', borderRadius: '8px 8px 0 0', backgroundColor: '#f9fafb' }}>
         <p className="small text-muted" style={{ margin: 0, fontSize: '13px', color: '#9ca3af' }}>
           <span 
             onClick={() => navigate('/home')} 
-            style={{ cursor: 'pointer', color: '#1f2937', textDecoration: 'none', fontWeight: 500 }}
+            style={{ cursor: 'pointer', color: '#1f2937', textDecoration: 'none', fontWeight: 400 }}
           >
             Project Hub
           </span>
           {' / '}
           <span 
             onClick={() => navigate(`/projects/${projectId}`)} 
-            style={{ cursor: 'pointer', color: '#1f2937', textDecoration: 'none', fontWeight: 500 }}
+            style={{ cursor: 'pointer', color: '#1f2937', textDecoration: 'none', fontWeight: 400 }}
           >
             Projects
           </span>
@@ -230,7 +364,7 @@ const MeetingsPage: React.FC = () => {
               {' / '}
               <span 
                 onClick={() => navigate(`/projects/${projectId}/sprints`)} 
-                style={{ cursor: 'pointer', color: '#1f2937', textDecoration: 'none', fontWeight: 500 }}
+                style={{ cursor: 'pointer', color: '#1f2937', textDecoration: 'none', fontWeight: 400 }}
               >
                 Sprints
               </span>
@@ -244,7 +378,7 @@ const MeetingsPage: React.FC = () => {
       {/* HEADER */}
       <div className="meetings-header">
         <div>
-          <h2>Cuộc Họp</h2>
+          <h2>Meetings</h2>
           {sprintId && <p style={{ fontSize: '14px', color: '#666' }}>Sprint #{sprintId}</p>}
         </div>
         <button
@@ -254,7 +388,7 @@ const MeetingsPage: React.FC = () => {
             setShowFormModal(true);
           }}
         >
-          Tạo Cuộc Họp
+          Create Meeting
         </button>
       </div>
 
@@ -269,7 +403,7 @@ const MeetingsPage: React.FC = () => {
             onClick={() => setFilter(f)}
             className={`filter-btn ${filter === f ? 'active' : ''}`}
           >
-            {f === 'ALL' ? 'Tất Cả' : f === 'SCHEDULED' ? 'Lên Lịch' : f === 'ONGOING' ? 'Đang Họp' : 'Đã Kết Thúc'}
+            {f === 'ALL' ? 'All' : f === 'SCHEDULED' ? 'Scheduled' : f === 'ONGOING' ? 'Ongoing' : 'Completed'}
           </button>
         ))}
       </div>
@@ -277,12 +411,12 @@ const MeetingsPage: React.FC = () => {
       {/* CONTENT */}
       {loading ? (
         <div className="empty-state">
-          <p>Đang tải...</p>
+          <p>Loading...</p>
         </div>
       ) : meetings.length === 0 ? (
         <div className="empty-state">
-          <h3>Chưa có cuộc họp nào</h3>
-          <p>Hãy tạo cuộc họp mới để bắt đầu</p>
+          <h3>No meetings yet</h3>
+          <p>Create a new meeting to get started</p>
         </div>
       ) : (
         <div className="meetings-list">
@@ -300,12 +434,12 @@ const MeetingsPage: React.FC = () => {
                   </div>
                   {meeting.max_participants && (
                     <div className="meeting-row-detail-item">
-                      Người: {meeting.participant_count || 0}/{meeting.max_participants}
+                      Participants: {meeting.participant_count || 0}/{meeting.max_participants}
                     </div>
                   )}
                   {meeting.passcode && (
                     <div className="meeting-row-detail-item" title="Passcode protected">
-                      🔐 Bảo mật
+                      Passcode Protected
                     </div>
                   )}
                 </div>
@@ -325,15 +459,20 @@ const MeetingsPage: React.FC = () => {
 
               {/* Actions */}
               <div className="meeting-row-actions">
-                {(meeting.status === 'SCHEDULED' || meeting.status === 'ONGOING') && (
-                  <button
-                    onClick={() => handleJoin(meeting)}
-                    className="btn-action btn-join"
-                    title="Tham gia cuộc họp"
-                  >
-                    {meeting.status === 'SCHEDULED' ? 'Vào' : 'Tiếp Tục'}
-                  </button>
-                )}
+              {(meeting.status === 'SCHEDULED' || meeting.status === 'ONGOING') && (
+                <button
+                  onClick={() => handleJoin(meeting)}
+                  className="btn-action btn-join"
+                  title="Join meeting"
+                  disabled={!isUserParticipant(meeting)}
+                  style={{
+                    opacity: isUserParticipant(meeting) ? 1 : 0.5,
+                    cursor: isUserParticipant(meeting) ? 'pointer' : 'not-allowed',
+                  }}
+                >
+                  Join
+                </button>
+              )}
                 {meeting.recording_link && (
                   <button
                     onClick={() => handleRecordingLinkClick(meeting.recording_link)}
@@ -349,32 +488,32 @@ const MeetingsPage: React.FC = () => {
                     setShowAddParticipantModal(true);
                   }}
                   className="btn-action"
-                  title="Thêm người tham gia"
+                  title="Add participant"
                 >
-                  +Người ({meeting.participant_list?.length || 0})
+                  + Participants ({meeting.participant_list?.length || 0})
                 </button>
                 {(meeting.status === 'SCHEDULED' || meeting.status === 'ONGOING') && (
                   <button
                     onClick={() => handleEndMeeting(meeting.id)}
                     className="btn-action"
-                    title="Kết thúc cuộc họp"
+                    title="End meeting"
                   >
-                    Kết Thúc
+                    End
                   </button>
                 )}
                 <button
                   onClick={() => handleEdit(meeting)}
                   className="btn-action btn-edit"
-                  title="Sửa cuộc họp"
+                  title="Edit meeting"
                 >
-                  Sửa
+                  Edit
                 </button>
                 <button
                   onClick={() => handleDelete(meeting.id)}
                   className="btn-action btn-delete"
-                  title="Xóa cuộc họp"
+                  title="Delete meeting"
                 >
-                  Xóa
+                  Delete
                 </button>
               </div>
             </div>
@@ -382,7 +521,97 @@ const MeetingsPage: React.FC = () => {
         </div>
       )}
 
-      {/* FORM MODAL */}
+      {/* PASSWORD MODAL */}
+      {showPasswordModal && (
+        <div
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(0, 0, 0, 0.5)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 3000,
+          }}
+          onClick={() => setShowPasswordModal(false)}
+        >
+          <div
+            style={{
+              backgroundColor: 'white',
+              borderRadius: '8px',
+              padding: '32px',
+              maxWidth: '400px',
+              width: '90%',
+              boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1)',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 style={{ margin: '0 0 16px', fontSize: '18px', fontWeight: 600, color: '#1f2937' }}>
+              Enter Passcode
+            </h2>
+            {passwordError && (
+              <div style={{ padding: '8px 12px', marginBottom: '16px', borderRadius: '6px', background: '#fee2e2', color: '#dc2626', fontSize: '13px' }}>
+                {passwordError}
+              </div>
+            )}
+            <input
+              type="password"
+              value={passwordInput}
+              onChange={(e) => setPasswordInput(e.target.value)}
+              placeholder="Enter passcode"
+              onKeyPress={(e) => {
+                if (e.key === 'Enter') {
+                  handlePasswordSubmit();
+                }
+              }}
+              style={{
+                width: '100%',
+                padding: '8px 12px',
+                borderRadius: '6px',
+                border: '1px solid #d1d5db',
+                fontSize: '14px',
+                marginBottom: '16px',
+                boxSizing: 'border-box',
+              }}
+            />
+            <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+              <button
+                onClick={() => setShowPasswordModal(false)}
+                style={{
+                  padding: '8px 16px',
+                  borderRadius: '6px',
+                  border: '1px solid #d1d5db',
+                  background: '#f3f4f6',
+                  color: '#1f2937',
+                  fontSize: '13px',
+                  cursor: 'pointer',
+                  fontWeight: 600,
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handlePasswordSubmit}
+                style={{
+                  padding: '8px 16px',
+                  borderRadius: '6px',
+                  border: 'none',
+                  background: '#3b82f6',
+                  color: '#fff',
+                  fontSize: '13px',
+                  cursor: 'pointer',
+                  fontWeight: 600,
+                }}
+              >
+                Join
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       <MeetingFormModal
         isOpen={showFormModal}
         isEditing={editingMeeting !== null}

@@ -7,6 +7,7 @@
 .meetings-page {
   background: #ffffff;
   min-height: 100vh;
+  border-radius: 8px;
 }
 
 /* HEADER with title and create button */
@@ -140,7 +141,7 @@
   margin-top: 8px;
 }
 
-.btn {
+.meetings-page .btn {
   padding: 8px 16px;
   border: none;
   border-radius: 4px;
@@ -150,21 +151,21 @@
   transition: all 0.2s;
 }
 
-.btn-submit {
+.meetings-page .btn-submit {
   background-color: #3b82f6;
   color: white;
 }
 
-.btn-submit:hover {
+.meetings-page .btn-submit:hover {
   background-color: #2563eb;
 }
 
-.btn-cancel {
+.meetings-page .btn-cancel {
   background-color: #e5e7eb;
   color: #374151;
 }
 
-.btn-cancel:hover {
+.meetings-page .btn-cancel:hover {
   background-color: #d1d5db;
 }
 

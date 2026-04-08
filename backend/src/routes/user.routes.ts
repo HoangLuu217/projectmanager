@@ -5,6 +5,9 @@ import { uploadAvatar } from '../middlewares/upload.middleware';
 
 const userRoutes = Router();
 
+// Get all active users
+userRoutes.get('/all', authenticateAccessToken, (req, res) => userController.getAllUsers(req as any, res));
+
 // Search users by name/email
 userRoutes.get('/search', authenticateAccessToken, (req, res) => userController.searchUsers(req as any, res));
 
