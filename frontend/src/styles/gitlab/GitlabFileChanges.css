@@ -6,11 +6,12 @@
   display: flex;
   flex-direction: column;
   margin: -28px;
-  min-height: calc(100vh - 61px);
+  height: calc(100vh - 61px);
   background: #ffffff;
   padding: 14px 18px 18px;
   position: relative;
   overflow: hidden;
+  font-family: 'GitLab Sans', 'Inter', 'Segoe UI', sans-serif;
 }
 
 .gl-changes-container::before {
@@ -36,7 +37,7 @@
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.7);
   border: 1px solid rgba(255, 255, 255, 0.7);
-  font-family: 'Inter', 'Segoe UI', sans-serif;
+  font-family: 'GitLab Sans', 'Inter', 'Segoe UI', sans-serif;
   color: #6b7280;
   font-size: 13px;
   font-weight: 400;
@@ -288,8 +289,8 @@
 .gl-changes-content {
   display: grid;
   grid-template-columns: 350px minmax(0, 1fr);
-  height: calc(100vh - 220px);
-  min-height: 520px;
+  flex: 1;
+  min-height: 0;
   margin: 14px 2px 0;
   border: 1px solid rgba(148, 163, 184, 0.35);
   border-radius: 16px;
@@ -821,6 +822,12 @@
   background: #ffffff;
 }
 
+.gl-diff-panel > .gl-diff-code {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overflow-x: auto;
+}
+
 .gl-diff-line {
   white-space: pre;
   padding: 1px 10px;
@@ -910,7 +917,8 @@
 
   .gl-changes-content {
     grid-template-columns: 300px minmax(0, 1fr);
-    height: calc(100vh - 230px);
+    flex: 1;
+      min-height: 0;
   }
 
   .gl-diff-counter {
@@ -1067,3 +1075,5 @@
   padding-left: 12px;
   border-left: 2px solid #e5e7eb;
 }
+
+

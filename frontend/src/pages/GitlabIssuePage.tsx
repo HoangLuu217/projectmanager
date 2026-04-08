@@ -1,6 +1,6 @@
 
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import { projectService, type Project } from '../services/project.service';
 import { gitlabService, type GitlabIssue } from '../services/gitlab.service';
 import { taskService } from '../services/task.service';
@@ -8,6 +8,7 @@ import '../styles/index.css';
 
 export default function GitlabIssuePage() {
   const { projectId: projectIdParam } = useParams();
+  const navigate = useNavigate();
   const projectId = Number(projectIdParam);
 
   const [project, setProject] = useState<Project | null>(null);
@@ -26,6 +27,7 @@ export default function GitlabIssuePage() {
 
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'OPENED' | 'CLOSED' | 'REOPENED'>('ALL');
   const [priorityFilter, setPriorityFilter] = useState<'ALL' | 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW'>('ALL');
+  const [assigneeFilter, setAssigneeFilter] = useState<'ALL' | number>('ALL');
 
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [showEditForm, setShowEditForm] = useState(false);
@@ -137,12 +139,16 @@ export default function GitlabIssuePage() {
       filtered = filtered.filter((i) => i.priority === priorityFilter);
     }
 
+    if (assigneeFilter !== 'ALL') {
+      filtered = filtered.filter((i) => i.assignee_id === assigneeFilter);
+    }
+
     setFilteredIssues(filtered);
   };
 
   useEffect(() => {
     applyFilters(issues);
-  }, [statusFilter, priorityFilter, issues]);
+  }, [statusFilter, priorityFilter, assigneeFilter, issues]);
 
   const handleSyncIssues = async () => {
     try {
@@ -342,16 +348,31 @@ export default function GitlabIssuePage() {
     }
   };
 
-  if (checkingAccess) {
-    return <div className="gitlab-issues-loading">Checking access permissions...</div>;
-  }
-
   if (accessDeniedMessage) {
     return <div className="gitlab-issues-error">{accessDeniedMessage}</div>;
   }
 
   return (
     <div className="gitlab-issues-container">
+      {/* Breadcrumb Navigation */}
+      <div className="gitlab-issues-breadcrumb">
+        <button 
+          className="breadcrumb-link" 
+          onClick={() => navigate('/home')}
+        >
+          Project Hub
+        </button>
+        <span className="breadcrumb-separator">/</span>
+        <button 
+          className="breadcrumb-link" 
+          onClick={() => navigate(`/projects/${projectId}`)}
+        >
+          Projects
+        </button>
+        <span className="breadcrumb-separator">/</span>
+        <span className="breadcrumb-current">Issues</span>
+      </div>
+
       <div className="gitlab-issues-header">
         <h1>GitLab Issues</h1>
         {project && <p className="gitlab-issues-project-name">{project.name}</p>}
@@ -488,6 +509,18 @@ export default function GitlabIssuePage() {
             <option value="HIGH">High</option>
             <option value="MEDIUM">Medium</option>
             <option value="LOW">Low</option>
+          </select>
+        </div>
+
+        <div className="gitlab-issues-filter-group">
+          <label>Assigned To:</label>
+          <select value={assigneeFilter === 'ALL' ? 'ALL' : assigneeFilter} onChange={(e) => setAssigneeFilter(e.target.value === 'ALL' ? 'ALL' : Number(e.target.value))}>
+            <option value="ALL">All</option>
+            {projectMembers.map((member) => (
+              <option key={member.id} value={member.id}>
+                {member.full_name}
+              </option>
+            ))}
           </select>
         </div>
 

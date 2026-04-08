@@ -5,6 +5,9 @@ import { Task } from "../models/task.model";
 import { ProjectMember } from "../models/project-member.model";
 import { TeamMember, TeamMemberStatus } from "../models/team-member.model";
 import { Sprint } from "../models/sprint.model";
+import { User } from "../models/user.model";
+import { notificationService } from "./notification.service";
+import { NotificationType, NotificationRefTable } from "../models/notification.model";
 
 export class TaskCommentService {
 
@@ -13,6 +16,7 @@ export class TaskCommentService {
   private memberRepo = AppDataSource.getRepository(ProjectMember);
   private teamMemberRepo = AppDataSource.getRepository(TeamMember);
   private sprintRepo = AppDataSource.getRepository(Sprint);
+  private userRepo = AppDataSource.getRepository(User);
 
   async checkProjectMember(projectId: number, userId: number) {
 
@@ -64,7 +68,55 @@ export class TaskCommentService {
       user_id: userId,
     });
 
-    return await this.repo.save(comment);
+    const savedComment = await this.repo.save(comment);
+
+    // If this is a reply, send notification to the parent comment's author
+    if (data.reply_to) {
+      console.log(`[TaskComment] Creating reply to comment ${data.reply_to} by user ${userId}`);
+      try {
+        const parentComment = await this.repo.findOne({
+          where: { id: data.reply_to },
+          relations: ["user"]
+        });
+
+        console.log(`[TaskComment] Parent comment found:`, parentComment ? `ID ${parentComment.id}, Author ID ${parentComment.user_id}` : 'NOT FOUND');
+
+        // Send notification to parent comment author (even if same user for testing)
+        if (parentComment) {
+          const currentUser = await this.userRepo.findOneBy({ id: userId });
+          const taskTitle = task.title || `Task #${task.id}`;
+          const authorName = currentUser?.full_name || currentUser?.email || `User #${userId}`;
+
+          console.log(`[TaskComment] Sending notification to user ${parentComment.user_id} from ${authorName}`);
+
+          // Build action URL
+          const appUrl = process.env.APP_URL || 'http://localhost:5173';
+          const actionUrl = task.sprint_id
+            ? `${appUrl}/projects/${task.project_id}/sprint/${task.sprint_id}/tasks/${task.id}`
+            : `${appUrl}/projects/${task.project_id}/tasks/${task.id}`;
+
+          // Send notification and email to the person being replied to
+          await notificationService.sendAndSaveByUserId({
+            userId: parentComment.user_id,
+            type: NotificationType.TASK_COMMENTED,
+            title: `${authorName} replied to your comment`,
+            content: `${authorName} replied to your comment on task: "${taskTitle}"\n\nReply: "${data.content.substring(0, 100)}${data.content.length > 100 ? '...' : ''}"\n\nPlease click the link below to view the comment.`,
+            refId: String(task.id),
+            refTable: NotificationRefTable.TASK,
+            actionUrl
+          });
+
+          console.log(`[TaskComment] Notification sent successfully`);
+        } else {
+          console.log(`[TaskComment] No notification sent: parent comment not found`);
+        }
+      } catch (error) {
+        console.error("Error sending reply notification:", error);
+        // Continue even if notification fails
+      }
+    }
+
+    return savedComment;
   }
 
   async getTaskComments(taskId: number, userId?: number) {
@@ -87,7 +139,7 @@ export class TaskCommentService {
 
     return await this.repo.find({
       where: { task_id: taskId },
-      relations: ["user"],
+      relations: ["user", "parentComment", "parentComment.user", "replies"],
       order: { created_at: "ASC" },
     });
   }

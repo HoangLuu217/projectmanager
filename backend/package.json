@@ -17,6 +17,7 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "aws-sdk": "^2.1605.0",
     "axios": "^1.13.5",
     "bcryptjs": "^3.0.3",
     "class-transformer": "^0.5.1",
