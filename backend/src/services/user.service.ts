@@ -1,8 +1,152 @@
 import { AppDataSource } from '../config/database';
 import { TaskHistory } from '../models/task-history.model';
 import { ProjectActivity } from '../models/project-activity.model';
+import { User, UserRole } from '../models/user.model';
+import { UserProvider } from '../models/user-provider.model';
+import { ILike } from 'typeorm';
+import { ProjectRole } from '../models/project-member.model';
 
 class UserService {
+  async getUsersForAdmin(options?: { query?: string; limit?: number }) {
+    const userRepo = AppDataSource.getRepository(User);
+    const query = options?.query?.trim() ?? '';
+    const rawLimit = options?.limit ?? 100;
+    const limit = Math.min(Math.max(rawLimit, 1), 200);
+
+    const where = query
+      ? [
+          { full_name: ILike(`%${query}%`) },
+          { email: ILike(`%${query}%`) },
+        ]
+      : undefined;
+
+    const users = await userRepo.find({
+      where,
+      order: { created_at: 'DESC' },
+      take: limit,
+      relations: ['projectMemberships', 'projectMemberships.project', 'providers'],
+    });
+
+    const roleOrder: ProjectRole[] = [
+      ProjectRole.OWNER,
+      ProjectRole.MENTOR,
+      ProjectRole.DEVELOPER,
+      ProjectRole.VIEWER,
+    ];
+
+    return users.map((user) => {
+      const providerLoginDates = (user.providers || [])
+        .filter((provider) => Boolean(
+          provider.refresh_token
+          || provider.access_token
+          || provider.token_expires_at
+          || provider.access_token_expires_at,
+        ))
+        .map((provider) => provider.updated_at)
+        .filter((value): value is Date => value instanceof Date && !Number.isNaN(value.getTime()));
+
+      const lastLoginAt = providerLoginDates.length > 0
+        ? new Date(Math.max(...providerLoginDates.map((value) => value.getTime())))
+        : null;
+
+      const projectMemberships = (user.projectMemberships || [])
+        .map((membership) => ({
+          project_id: membership.projectId,
+          project_name: membership.project?.name || `Project #${membership.projectId}`,
+          role: membership.role,
+        }))
+        .sort((a, b) => a.project_name.localeCompare(b.project_name, 'en', { sensitivity: 'base' }));
+
+      const projectRoles = Array.from(
+        new Set(projectMemberships.map((membership) => membership.role)),
+      ).sort((a, b) => roleOrder.indexOf(a as ProjectRole) - roleOrder.indexOf(b as ProjectRole));
+
+      return {
+        id: user.id,
+        email: user.email,
+        full_name: user.full_name,
+        avatar_url: user.avatar_url,
+        role: user.role,
+        is_active: user.is_active,
+        created_at: user.created_at,
+        updated_at: user.updated_at,
+        last_login_at: lastLoginAt,
+        project_memberships: projectMemberships,
+        project_roles: projectRoles,
+        project_count: projectMemberships.length,
+      };
+    });
+  }
+
+  async updateUserRoleForAdmin(userId: number, role: UserRole, actorUserId: number) {
+    const userRepo = AppDataSource.getRepository(User);
+    const user = await userRepo.findOne({ where: { id: userId } });
+
+    if (!user) {
+      throw new Error('USER_NOT_FOUND');
+    }
+
+    if (user.role === role) {
+      return user;
+    }
+
+    // Prevent lockout by ensuring there is always at least one admin.
+    if (user.role === UserRole.ADMIN && role !== UserRole.ADMIN) {
+      const adminCount = await userRepo.count({ where: { role: UserRole.ADMIN } });
+      if (adminCount <= 1) {
+        throw new Error('LAST_ADMIN_ROLE_CHANGE_FORBIDDEN');
+      }
+      if (user.id === actorUserId) {
+        throw new Error('SELF_ADMIN_ROLE_CHANGE_FORBIDDEN');
+      }
+    }
+
+    user.role = role;
+    return await userRepo.save(user);
+  }
+
+  async updateUserStatusForAdmin(userId: number, isActive: boolean, actorUserId: number) {
+    const userRepo = AppDataSource.getRepository(User);
+    const providerRepo = AppDataSource.getRepository(UserProvider);
+    const user = await userRepo.findOne({ where: { id: userId } });
+
+    if (!user) {
+      throw new Error('USER_NOT_FOUND');
+    }
+
+    if (user.is_active === isActive) {
+      return user;
+    }
+
+    // Prevent lockout by ensuring at least one active admin remains.
+    if (user.role === UserRole.ADMIN && !isActive) {
+      const activeAdminCount = await userRepo.count({ where: { role: UserRole.ADMIN, is_active: true } });
+      if (activeAdminCount <= 1) {
+        throw new Error('LAST_ACTIVE_ADMIN_STATUS_CHANGE_FORBIDDEN');
+      }
+      if (user.id === actorUserId) {
+        throw new Error('SELF_DEACTIVATION_FORBIDDEN');
+      }
+    }
+
+    user.is_active = isActive;
+    const savedUser = await userRepo.save(user);
+
+    if (!isActive) {
+      await providerRepo.update(
+        { user_id: userId },
+        {
+          refresh_token: null,
+          token_expires_at: null,
+          access_token: () => 'NULL',
+          access_token_expires_at: () => 'NULL',
+        },
+      );
+    }
+
+    return savedUser;
+  }
+
   async getUserActivities(userId: number, limit: number = 50) {
     const taskHistoryRepo = AppDataSource.getRepository(TaskHistory);
     const projectActivityRepo = AppDataSource.getRepository(ProjectActivity);
