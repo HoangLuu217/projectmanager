@@ -46,6 +46,8 @@ body::before {
   gap: 22px;
   color: var(--admin-ink);
   position: relative;
+  width: 100%;
+  min-width: 0;
 }
 
 .admin-dashboard::before {
@@ -680,7 +682,8 @@ body::before {
 }
 
 .admin-shell__outlet {
-  max-width: 1200px;
+  width: 100%;
+  min-width: 0;
 }
 
 .admin-shell__backdrop {
