@@ -55,3 +55,20 @@ export const authenticateAccessToken = (
 		return res.status(401).json({ message: 'Unauthorized' });
 	}
 };
+
+export const requireAdmin = (
+	req: Request,
+	res: Response,
+	next: NextFunction,
+): Response | void => {
+	const user = (req as AuthenticatedRequest).user;
+	if (!user) {
+		return res.status(401).json({ message: 'Unauthorized' });
+	}
+
+	if (String(user.role || '').toLowerCase() !== 'admin') {
+		return res.status(403).json({ message: 'Forbidden' });
+	}
+
+	return next();
+};
