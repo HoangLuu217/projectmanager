@@ -93,8 +93,9 @@ export const ProfilePage = () => {
       });
     }
 
-    navigate('/profile', { replace: true });
-  }, [location.search, navigate]);
+    const profileBase = location.pathname.startsWith('/admin') ? '/admin/profile' : '/profile';
+    navigate(profileBase, { replace: true });
+  }, [location.pathname, location.search, navigate]);
 
   const loadProfile = async (background = false) => {
     try {

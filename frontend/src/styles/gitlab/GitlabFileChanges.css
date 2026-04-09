@@ -11,6 +11,7 @@
   padding: 14px 18px 18px;
   position: relative;
   overflow: hidden;
+  font-family: 'GitLab Sans', 'Inter', 'Segoe UI', sans-serif;
 }
 
 .gl-changes-container::before {
@@ -36,7 +37,7 @@
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.7);
   border: 1px solid rgba(255, 255, 255, 0.7);
-  font-family: 'Inter', 'Segoe UI', sans-serif;
+  font-family: 'GitLab Sans', 'Inter', 'Segoe UI', sans-serif;
   color: #6b7280;
   font-size: 13px;
   font-weight: 400;

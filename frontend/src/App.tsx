@@ -1,7 +1,13 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AuthCallback } from './pages/AuthCallback';
 import { HomePage } from './pages/HomePage';
+import { AdminLayout } from './components/layout/AdminLayout';
 import { Dashboard } from './pages/Dashboard';
+import { AdminUsersPage } from './pages/admin/AdminUsersPage';
+import { AdminProjectsPage } from './pages/admin/AdminProjectsPage';
+import { AdminSecurityPage } from './pages/admin/AdminSecurityPage';
+import { AdminAuditPage } from './pages/admin/AdminAuditPage';
+import { AdminSettingsPage } from './pages/admin/AdminSettingsPage';
 import { MyProjectsPage } from './pages/MyProjectsPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { ActivityPage } from './pages/ActivityPage';
@@ -122,10 +128,18 @@ function App() {
         path="/admin"
         element={
           <ProtectedRoute>
-            <Dashboard />
+            <AdminLayout />
           </ProtectedRoute>
         }
-      />
+      >
+        <Route index element={<Dashboard />} />
+        <Route path="users" element={<AdminUsersPage />} />
+        <Route path="projects" element={<AdminProjectsPage />} />
+        <Route path="security" element={<AdminSecurityPage />} />
+        <Route path="audit" element={<AdminAuditPage />} />
+        <Route path="settings" element={<AdminSettingsPage />} />
+        <Route path="profile" element={<ProfilePage />} />
+      </Route>
       <Route path="*" element={<Navigate to="/home" replace />} />
     </Routes>
   );
