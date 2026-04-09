@@ -265,6 +265,39 @@ export class ProjectService {
     }));
   }
 
+  async getAdminProjects() {
+    const projects = await this.projectRepo.find({
+      relations: ['members', 'creator'],
+      order: { updatedAt: 'DESC' },
+    });
+
+    return projects.map((project) => {
+      const members = project.members || [];
+      const ownerCount = members.filter((member) => member.role === ProjectRole.OWNER).length;
+
+      return {
+        id: project.id,
+        name: project.name,
+        description: project.description ?? null,
+        status: project.status,
+        created_by: project.created_by,
+        createdAt: project.createdAt,
+        updatedAt: project.updatedAt,
+        gitlabProjectId: project.gitlabProjectId ?? null,
+        gitlabProjectUrl: project.gitlabProjectUrl ?? null,
+        memberCount: members.length,
+        ownerCount,
+        creator: project.creator
+          ? {
+              id: project.creator.id,
+              email: project.creator.email,
+              full_name: project.creator.full_name,
+            }
+          : null,
+      };
+    });
+  }
+
   async getFavoriteProjects(userId: number) {
     const favorites = await this.projectFavoriteRepo.find({
       where: { user_id: userId },
