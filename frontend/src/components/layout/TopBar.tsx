@@ -21,9 +21,10 @@ import type { SearchResult } from '../../services/search.service';
 type TopBarProps = {
   user?: UserInfo | null;
   notificationsCount?: number;
+  onToggleSidebar?: () => void;
 };
 
-export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
+export const TopBar = ({ user, notificationsCount, onToggleSidebar }: TopBarProps) => {
   const navigate = useNavigate();
   const { logout, accessToken } = useAuth();
   const [isAvatarMenuOpen, setIsAvatarMenuOpen] = useState(false);
@@ -315,6 +316,16 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
 
   return (
     <header className="topbar">
+      {onToggleSidebar ? (
+        <button
+          type="button"
+          className="mobile-sidebar-toggle"
+          onClick={onToggleSidebar}
+          aria-label="Toggle navigation menu"
+        >
+          <i className="bi bi-list" aria-hidden="true" />
+        </button>
+      ) : null}
       <div className="topbar-greeting">
         <span>Welcome back</span>
         <strong>{displayName}</strong>
