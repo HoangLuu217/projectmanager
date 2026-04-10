@@ -1,11 +1,29 @@
 import { Router } from 'express';
 import { TeamController } from '../controllers/team.controller';
-import { authenticateAccessToken } from '../middlewares/auth.middleware';
+import { authenticateAccessToken, requireAdmin } from '../middlewares/auth.middleware';
 
 const router = Router();
 const teamController = new TeamController();
 
 router.use(authenticateAccessToken);
+
+// ==================== ADMIN TEAM MANAGEMENT ====================
+
+router.get('/admin/projects/:projectId/members', requireAdmin, (req, res) => teamController.getAdminProjectMembers(req, res));
+
+router.get('/admin/projects/:projectId/teams', requireAdmin, (req, res) => teamController.getAdminTeamsByProject(req, res));
+
+router.post('/admin/projects/:projectId/teams', requireAdmin, (req, res) => teamController.createAdminTeam(req, res));
+
+router.put('/admin/projects/:projectId/teams/:teamId', requireAdmin, (req, res) => teamController.updateAdminTeam(req, res));
+
+router.delete('/admin/projects/:projectId/teams/:teamId', requireAdmin, (req, res) => teamController.deleteAdminTeam(req, res));
+
+router.get('/admin/projects/:projectId/teams/:teamId/members', requireAdmin, (req, res) => teamController.getAdminTeamMembers(req, res));
+
+router.post('/admin/projects/:projectId/teams/:teamId/members', requireAdmin, (req, res) => teamController.addAdminTeamMember(req, res));
+
+router.delete('/admin/projects/:projectId/teams/:teamId/members/:userId', requireAdmin, (req, res) => teamController.removeAdminTeamMember(req, res));
 
 // ==================== TEAMS ====================
 

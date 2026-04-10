@@ -23,6 +23,20 @@ export type TeamMember = {
   };
 };
 
+export type AdminProjectMember = {
+  id: number;
+  projectId: number;
+  userId: number;
+  role: string;
+  joinedAt: string;
+  user?: {
+    id: number;
+    full_name: string;
+    email: string;
+    avatar_url?: string;
+  };
+};
+
 export type ProjectMemberPermissionView = {
   project_member_id: number;
   user_id: number;
@@ -122,6 +136,46 @@ export type InternTrackingQuery = {
 };
 
 class TeamService {
+  async getAdminProjectMembers(projectId: number): Promise<AdminProjectMember[]> {
+    const response = await api.get<AdminProjectMember[]>(`/admin/projects/${projectId}/members`);
+    return response.data;
+  }
+
+  async getAdminTeamsByProject(projectId: number): Promise<Team[]> {
+    const response = await api.get<Team[]>(`/admin/projects/${projectId}/teams`);
+    return response.data;
+  }
+
+  async createAdminTeam(projectId: number, name: string): Promise<Team> {
+    const response = await api.post<Team>(`/admin/projects/${projectId}/teams`, { name });
+    return response.data;
+  }
+
+  async updateAdminTeam(projectId: number, teamId: number, name: string): Promise<Team> {
+    const response = await api.put<Team>(`/admin/projects/${projectId}/teams/${teamId}`, { name });
+    return response.data;
+  }
+
+  async deleteAdminTeam(projectId: number, teamId: number): Promise<void> {
+    await api.delete(`/admin/projects/${projectId}/teams/${teamId}`);
+  }
+
+  async getAdminTeamMembers(projectId: number, teamId: number): Promise<TeamMember[]> {
+    const response = await api.get<TeamMember[]>(`/admin/projects/${projectId}/teams/${teamId}/members`);
+    return response.data;
+  }
+
+  async addAdminTeamMember(projectId: number, teamId: number, userId: number): Promise<TeamMember> {
+    const response = await api.post<TeamMember>(`/admin/projects/${projectId}/teams/${teamId}/members`, {
+      user_id: userId,
+    });
+    return response.data;
+  }
+
+  async removeAdminTeamMember(projectId: number, teamId: number, userId: number): Promise<void> {
+    await api.delete(`/admin/projects/${projectId}/teams/${teamId}/members/${userId}`);
+  }
+
   async createTeam(projectId: number, name: string): Promise<Team> {
     const response = await api.post<Team>(`/projects/${projectId}/teams`, { name });
     return response.data;
