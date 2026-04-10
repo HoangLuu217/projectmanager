@@ -621,6 +621,20 @@ body::before {
   overflow-y: auto;
 }
 
+.admin-shell__nav-title {
+  margin: 8px 4px 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #0f766e;
+}
+
+.admin-shell__nav-title--muted {
+  margin-top: 12px;
+  color: #64748b;
+}
+
 .admin-shell__link {
   display: flex;
   align-items: center;
