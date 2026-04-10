@@ -8,26 +8,12 @@ export default function GitlabPipelines() {
   const { pipelines, commits, configMissing } = useGitlabContext();
   const { projectId } = useParams();
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState<'ALL' | 'FINISHED'>('ALL');
+  const [activeTab, setActiveTab] = useState<'ALL' | 'FINISHED' | 'RUNNING'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedPipelineId, setExpandedPipelineId] = useState<number | null>(null);
   const [jobsByPipelineId, setJobsByPipelineId] = useState<Record<number, GitlabPipelineJob[]>>({});
   const [loadingJobsByPipelineId, setLoadingJobsByPipelineId] = useState<Record<number, boolean>>({});
 
-  const filtered = useMemo(() => {
-    let source = pipelines;
-    if (activeTab === 'FINISHED') {
-      source = source.filter((p) => p.status === 'SUCCESS' || p.status === 'FAILED');
-    }
-
-    if (!searchQuery.trim()) return source;
-
-    const query = searchQuery.trim().toLowerCase();
-    return source.filter((p) => String(p.id).includes(query));
-  }, [pipelines, activeTab, searchQuery]);
-
-  const runningCount = pipelines.filter((item) => item.status === 'RUNNING').length;
-  const finishedCount = pipelines.filter((item) => item.status !== 'RUNNING').length;
   const commitsByHash = useMemo(() => {
     const map = new Map<string, (typeof commits)[number]>();
     commits.forEach((commit) => {
@@ -35,6 +21,38 @@ export default function GitlabPipelines() {
     });
     return map;
   }, [commits]);
+
+  const filtered = useMemo(() => {
+    let source = pipelines;
+    if (activeTab === 'FINISHED') {
+      source = source.filter((p) => p.status === 'SUCCESS' || p.status === 'FAILED');
+    } else if (activeTab === 'RUNNING') {
+      source = source.filter((p) => p.status === 'RUNNING');
+    }
+
+    if (!searchQuery.trim()) return source;
+
+    const query = searchQuery.trim().toLowerCase();
+    return source.filter((p, index) => {
+      const commit = p.sha ? commitsByHash.get(p.sha) : commits[index % Math.max(commits.length, 1)];
+      const candidate = [
+        String(p.id),
+        String(p.gitlab_pipeline_id ?? ''),
+        String(p.status ?? ''),
+        String(p.ref ?? ''),
+        String(p.sha ?? ''),
+        String(commit?.message ?? ''),
+        String(commit?.author?.full_name ?? commit?.author_name ?? ''),
+      ]
+        .join(' ')
+        .toLowerCase();
+
+      return candidate.includes(query);
+    });
+  }, [pipelines, activeTab, searchQuery, commitsByHash, commits]);
+
+  const runningCount = pipelines.filter((item) => item.status === 'RUNNING').length;
+  const finishedCount = pipelines.filter((item) => item.status !== 'RUNNING').length;
 
   const loadPipelineJobs = async (pipelineGitlabId: number) => {
     const numericProjectId = Number(projectId);
@@ -100,7 +118,13 @@ export default function GitlabPipelines() {
         >
           Finished <span>{finishedCount}</span>
         </button>
-        <button type="button" className="gl-pipeline-tab static">Running <span>{runningCount}</span></button>
+        <button
+          type="button"
+          className={`gl-pipeline-tab ${activeTab === 'RUNNING' ? 'active' : ''}`}
+          onClick={() => setActiveTab('RUNNING')}
+        >
+          Running <span>{runningCount}</span>
+        </button>
 
         <div className="gl-filter-actions-right" style={{ alignSelf: 'center' }}>
           <button type="button" className="gl-btn-light">View analytics</button>
@@ -115,7 +139,7 @@ export default function GitlabPipelines() {
           <input
             type="text"
             className="gl-filter-input"
-            placeholder="Filter pipelines"
+            placeholder="Filter by pipeline ID, status, ref, SHA, commit message, author"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />

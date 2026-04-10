@@ -3,7 +3,12 @@ import { Link, NavLink, useLocation } from 'react-router-dom';
 import { projectService, type Project } from '../../services/project.service';
 import { FAVORITE_PROJECTS_UPDATED_EVENT, type FavoriteProjectsUpdatedDetail } from '../../utils/project-events';
 
-export const Sidebar = () => {
+type SidebarProps = {
+  isOpen: boolean;
+  onClose: () => void;
+};
+
+export const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
   const location = useLocation();
   const projectMatch = location.pathname.match(/^\/projects\/(\d+)(?:\/|$)/);
   const projectId = projectMatch ? Number(projectMatch[1]) : null;
@@ -112,7 +117,7 @@ export const Sidebar = () => {
   );
 
   return (
-    <aside className="sidebar">
+    <aside className={`sidebar${isOpen ? ' is-open' : ''}`}>
       <div className="sidebar-brand">
         <div>
           <Link to="/home" className="brand-title sidebar-brand__title-link">
