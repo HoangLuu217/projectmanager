@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { ProjectController } from "../controllers/project.controller";
-import { authenticateAccessToken, requireAdmin } from "../middlewares/auth.middleware";
+import { authenticateAccessToken, requireAdminRole } from "../middlewares/auth.middleware";
 import { requireProjectPermission } from "../middlewares/permission.middleware";
 import { ProjectPermission } from "../models/project-member-permission.model";
 
@@ -70,7 +70,7 @@ router.get(
 router.get(
   "/admin/list",
   authenticateAccessToken,
-  requireAdmin,
+  requireAdminRole,
   controller.getAdminProjects.bind(controller)
 );
 

@@ -28,3 +28,21 @@ export const getPostLoginPath = (token: string | null | undefined): string => {
     return '/home';
   }
 };
+
+export const getTokenRole = (token: string | null | undefined): string | null => {
+  if (!token) {
+    return null;
+  }
+
+  const parts = token.split('.');
+  if (parts.length < 2) {
+    return null;
+  }
+
+  try {
+    const payload = JSON.parse(decodeBase64Url(parts[1])) as JwtPayload;
+    return typeof payload.role === 'string' ? payload.role : null;
+  } catch {
+    return null;
+  }
+};
