@@ -1,7 +1,7 @@
 import { type Response } from 'express';
 import { type AuthenticatedRequest } from '../middlewares/auth.middleware';
 import { AppDataSource } from '../config/database';
-import { User } from '../models/user.model';
+import { User, UserRole } from '../models/user.model';
 import { userService } from '../services/user.service';
 import { FileUploadService } from '../services/file-upload.service';
 import { ILike } from 'typeorm';
@@ -182,6 +182,113 @@ class UserController {
 		} catch (error) {
 			console.error('Search users error:', error);
 			return res.status(500).json({ message: 'Failed to search users' });
+		}
+	}
+
+	async getUsersForAdmin(req: AuthenticatedRequest, res: Response): Promise<Response> {
+		try {
+			const query = typeof req.query.query === 'string' ? req.query.query : undefined;
+			const parsedLimit = Number(req.query.limit ?? 100);
+			const limit = Number.isFinite(parsedLimit) ? parsedLimit : 100;
+
+			const users = await userService.getUsersForAdmin({ query, limit });
+			return res.status(200).json(users);
+		} catch (error) {
+			console.error('Get users for admin error:', error);
+			return res.status(500).json({ message: 'Failed to get users' });
+		}
+	}
+
+	async updateUserRoleForAdmin(req: AuthenticatedRequest, res: Response): Promise<Response> {
+		try {
+			const targetUserId = Number(req.params.id);
+			if (!Number.isInteger(targetUserId) || targetUserId <= 0) {
+				return res.status(400).json({ message: 'Invalid user id' });
+			}
+
+			const roleValue = typeof req.body?.role === 'string' ? req.body.role.trim().toLowerCase() : '';
+			if (!Object.values(UserRole).includes(roleValue as UserRole)) {
+				return res.status(400).json({ message: 'Invalid role value' });
+			}
+
+			const user = await userService.updateUserRoleForAdmin(
+				targetUserId,
+				roleValue as UserRole,
+				req.user.sub,
+			);
+
+			return res.status(200).json({
+				message: 'User role updated successfully',
+				user: {
+					id: user.id,
+					email: user.email,
+					full_name: user.full_name,
+					role: user.role,
+					is_active: user.is_active,
+					updated_at: user.updated_at,
+				},
+			});
+		} catch (error) {
+			if (error instanceof Error) {
+				if (error.message === 'USER_NOT_FOUND') {
+					return res.status(404).json({ message: 'User not found' });
+				}
+				if (error.message === 'LAST_ADMIN_ROLE_CHANGE_FORBIDDEN') {
+					return res.status(400).json({ message: 'Cannot remove the last admin role' });
+				}
+				if (error.message === 'SELF_ADMIN_ROLE_CHANGE_FORBIDDEN') {
+					return res.status(400).json({ message: 'Cannot change your own admin role' });
+				}
+			}
+
+			console.error('Update user role for admin error:', error);
+			return res.status(500).json({ message: 'Failed to update user role' });
+		}
+	}
+
+	async updateUserStatusForAdmin(req: AuthenticatedRequest, res: Response): Promise<Response> {
+		try {
+			const targetUserId = Number(req.params.id);
+			if (!Number.isInteger(targetUserId) || targetUserId <= 0) {
+				return res.status(400).json({ message: 'Invalid user id' });
+			}
+
+			if (typeof req.body?.is_active !== 'boolean') {
+				return res.status(400).json({ message: 'is_active must be a boolean' });
+			}
+
+			const user = await userService.updateUserStatusForAdmin(
+				targetUserId,
+				req.body.is_active,
+				req.user.sub,
+			);
+
+			return res.status(200).json({
+				message: 'User status updated successfully',
+				user: {
+					id: user.id,
+					email: user.email,
+					full_name: user.full_name,
+					role: user.role,
+					is_active: user.is_active,
+					updated_at: user.updated_at,
+				},
+			});
+		} catch (error) {
+			if (error instanceof Error) {
+				if (error.message === 'USER_NOT_FOUND') {
+					return res.status(404).json({ message: 'User not found' });
+				}
+				if (error.message === 'LAST_ACTIVE_ADMIN_STATUS_CHANGE_FORBIDDEN') {
+					return res.status(400).json({ message: 'Cannot deactivate the last active admin' });
+				}
+				if (error.message === 'SELF_DEACTIVATION_FORBIDDEN') {
+					return res.status(400).json({ message: 'Cannot deactivate your own account' });
+				}
+			}
+
+			console.error('Update user status for admin error:', error);
+			return res.status(500).json({ message: 'Failed to update user status' });
 		}
 	}
 }
