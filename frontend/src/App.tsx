@@ -10,6 +10,11 @@ import { AdminAuditPage } from './pages/admin/AdminAuditPage';
 import { AdminSettingsPage } from './pages/admin/AdminSettingsPage';
 import { AdminSprintAnalyticsPage } from './pages/admin/AdminSprintAnalyticsPage';
 import { AdminProjectWorkspacePage } from './pages/admin/AdminProjectWorkspacePage';
+import { AdminSprintManagementPage } from './pages/admin/AdminSprintManagementPage';
+import { AdminTaskManagementPage } from './pages/admin/AdminTaskManagementPage';
+import { AdminCommentManagementPage } from './pages/admin/AdminCommentManagementPage';
+import { AdminGitlabIssueManagementPage } from './pages/admin/AdminGitlabIssueManagementPage';
+import { AdminMeetingManagementPage } from './pages/admin/AdminMeetingManagementPage';
 import { MyProjectsPage } from './pages/MyProjectsPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { ActivityPage } from './pages/ActivityPage';
@@ -137,6 +142,11 @@ function App() {
         <Route index element={<Dashboard />} />
         <Route path="users" element={<AdminUsersPage />} />
         <Route path="projects" element={<AdminProjectsPage />} />
+        <Route path="sprints" element={<AdminSprintManagementPage />} />
+        <Route path="tasks" element={<AdminTaskManagementPage />} />
+        <Route path="comments" element={<AdminCommentManagementPage />} />
+        <Route path="gitlab-issues" element={<AdminGitlabIssueManagementPage />} />
+        <Route path="meetings" element={<AdminMeetingManagementPage />} />
         <Route path="analytics" element={<AdminSprintAnalyticsPage />} />
         <Route path="projects/:projectId" element={<AdminProjectWorkspacePage />} />
         <Route path="projects/:projectId/members" element={<ProjectMembersPage />} />

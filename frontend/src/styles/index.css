@@ -2498,6 +2498,645 @@ body::before {
   font-family: 'Space Grotesk', sans-serif;
 }
 
+/* ====================================== */
+/* ADMIN MANAGEMENT PAGES - SHARED STYLES */
+/* ====================================== */
+
+/* Sprints Management */
+.admin-sprints-page,
+.admin-tasks-page,
+.admin-comments-page,
+.admin-gitlab-issues-page,
+.admin-meetings-page {
+  gap: 20px;
+  height: calc(100vh - 120px);
+  grid-template-rows: auto 1fr;
+  overflow: hidden;
+}
+
+.admin-sprints-hero,
+.admin-tasks-hero,
+.admin-comments-hero,
+.admin-gitlab-issues-hero,
+.admin-meetings-hero {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(500px, 1.05fr);
+  align-items: stretch;
+  gap: 18px;
+  padding: 24px;
+  border-radius: 28px;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  background: radial-gradient(110% 130% at 100% 0%, rgba(2, 132, 199, 0.16) 0%, rgba(2, 132, 199, 0) 52%),
+    radial-gradient(90% 140% at 0% 0%, rgba(14, 165, 233, 0.12) 0%, rgba(14, 165, 233, 0) 48%),
+    linear-gradient(135deg, rgba(255, 255, 255, 0.96) 0%, rgba(248, 250, 252, 0.96) 100%);
+  box-shadow: 0 18px 60px rgba(15, 23, 42, 0.08);
+}
+
+.admin-sprints-hero__copy,
+.admin-tasks-hero__copy,
+.admin-comments-hero__copy,
+.admin-gitlab-issues-hero__copy,
+.admin-meetings-hero__copy {
+  display: grid;
+  gap: 12px;
+}
+
+.admin-sprints-hero h2,
+.admin-tasks-hero h2,
+.admin-comments-hero h2,
+.admin-gitlab-issues-hero h2,
+.admin-meetings-hero h2 {
+  margin: 0;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: clamp(1.7rem, 2vw, 2.5rem);
+  letter-spacing: -0.03em;
+  color: #081120;
+}
+
+.admin-sprints-hero__badges,
+.admin-tasks-hero__badges,
+.admin-comments-hero__badges,
+.admin-gitlab-issues-hero__badges,
+.admin-meetings-hero__badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.admin-sprints-hero__badge,
+.admin-tasks-hero__badge,
+.admin-comments-hero__badge,
+.admin-gitlab-issues-hero__badge,
+.admin-meetings-hero__badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #eff6ff;
+  background: linear-gradient(135deg, #0f766e 0%, #0ea5e9 100%);
+  box-shadow: 0 10px 20px rgba(14, 116, 144, 0.18);
+}
+
+.admin-sprints-hero__badge--soft,
+.admin-tasks-hero__badge--soft,
+.admin-comments-hero__badge--soft,
+.admin-gitlab-issues-hero__badge--soft,
+.admin-meetings-hero__badge--soft {
+  color: #0f172a;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  box-shadow: none;
+}
+
+.admin-sprints-kpis,
+.admin-tasks-kpis,
+.admin-comments-kpis,
+.admin-gitlab-issues-kpis,
+.admin-meetings-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.admin-sprint-kpi,
+.admin-task-kpi,
+.admin-comment-kpi,
+.admin-gitlab-issue-kpi,
+.admin-meeting-kpi {
+  position: relative;
+  overflow: hidden;
+  min-height: 96px;
+  border-radius: 18px;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  background: #ffffff;
+  padding: 10px 12px;
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  box-shadow: 0 16px 34px rgba(15, 23, 42, 0.08);
+  transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
+}
+
+.admin-sprint-kpi:hover,
+.admin-task-kpi:hover,
+.admin-comment-kpi:hover,
+.admin-gitlab-issue-kpi:hover,
+.admin-meeting-kpi:hover {
+  transform: translateY(-2px);
+  border-color: rgba(14, 165, 233, 0.18);
+  box-shadow: 0 22px 44px rgba(15, 23, 42, 0.1);
+}
+
+.admin-sprint-kpi span,
+.admin-task-kpi span,
+.admin-comment-kpi span,
+.admin-gitlab-issue-kpi span,
+.admin-meeting-kpi span {
+  z-index: 1;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-weight: 700;
+  color: #64748b;
+}
+
+.admin-sprint-kpi strong,
+.admin-task-kpi strong,
+.admin-comment-kpi strong,
+.admin-gitlab-issue-kpi strong,
+.admin-meeting-kpi strong {
+  z-index: 1;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: clamp(1.7rem, 2.2vw, 2.2rem);
+  line-height: 1;
+  color: #0f172a;
+  letter-spacing: -0.05em;
+}
+
+.admin-sprint-kpi small,
+.admin-task-kpi small,
+.admin-comment-kpi small,
+.admin-gitlab-issue-kpi small,
+.admin-meeting-kpi small {
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.04);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  font-size: 11px;
+  color: #475569;
+  line-height: 1;
+}
+
+.admin-sprints-workbench,
+.admin-tasks-workbench,
+.admin-comments-workbench,
+.admin-gitlab-issues-workbench,
+.admin-meetings-workbench {
+  border-radius: 28px;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow: 0 18px 44px rgba(15, 23, 42, 0.08);
+  padding: 18px;
+  display: grid;
+  gap: 14px;
+  grid-template-rows: auto 1fr;
+  min-height: 0;
+  backdrop-filter: blur(10px);
+}
+
+.admin-sprints-workbench__toolbar,
+.admin-tasks-workbench__toolbar,
+.admin-comments-workbench__toolbar,
+.admin-gitlab-issues-workbench__toolbar,
+.admin-meetings-workbench__toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.admin-sprints-workbench__filters,
+.admin-tasks-workbench__filters,
+.admin-comments-workbench__filters,
+.admin-gitlab-issues-workbench__filters,
+.admin-meetings-workbench__filters {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  align-items: center;
+  gap: 10px;
+}
+
+.admin-comments-workbench__filters {
+  grid-template-columns: 1fr;
+}
+
+.admin-sprints-select,
+.admin-tasks-select,
+.admin-comments-select,
+.admin-gitlab-issues-select,
+.admin-meetings-select {
+  min-width: 0;
+  height: 38px;
+  border-radius: 12px;
+  border-color: rgba(148, 163, 184, 0.38);
+  background-color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.admin-sprints-search,
+.admin-tasks-search,
+.admin-comments-search,
+.admin-gitlab-issues-search,
+.admin-meetings-search {
+  min-width: 0;
+  height: 38px;
+  border: 0;
+  background: transparent;
+  box-shadow: none !important;
+  padding-left: 64px;
+  padding-right: 72px;
+  font-size: 13px;
+  color: #0f172a;
+}
+
+.admin-sprints-search-wrap,
+.admin-tasks-search-wrap,
+.admin-comments-search-wrap,
+.admin-gitlab-issues-search-wrap,
+.admin-meetings-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 38px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.38);
+  background: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.admin-sprints-search-wrap:focus-within,
+.admin-tasks-search-wrap:focus-within,
+.admin-comments-search-wrap:focus-within,
+.admin-gitlab-issues-search-wrap:focus-within,
+.admin-meetings-search-wrap:focus-within {
+  border-color: rgba(15, 118, 110, 0.6);
+  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12);
+}
+
+.admin-sprints-search-wrap__icon,
+.admin-tasks-search-wrap__icon,
+.admin-comments-search-wrap__icon,
+.admin-gitlab-issues-search-wrap__icon,
+.admin-meetings-search-wrap__icon {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #0f766e;
+  background: rgba(15, 118, 110, 0.12);
+}
+
+.admin-sprints-search-wrap__clear,
+.admin-tasks-search-wrap__clear,
+.admin-comments-search-wrap__clear,
+.admin-gitlab-issues-search-wrap__clear,
+.admin-meetings-search-wrap__clear {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: 0;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #475569;
+  background: rgba(148, 163, 184, 0.2);
+}
+
+.admin-sprints-search-wrap__clear:hover,
+.admin-tasks-search-wrap__clear:hover,
+.admin-comments-search-wrap__clear:hover,
+.admin-gitlab-issues-search-wrap__clear:hover,
+.admin-meetings-search-wrap__clear:hover {
+  background: rgba(148, 163, 184, 0.3);
+}
+
+.admin-sprints-table-shell,
+.admin-tasks-table-shell,
+.admin-comments-table-shell,
+.admin-gitlab-issues-table-shell,
+.admin-meetings-table-shell {
+  display: grid;
+  gap: 12px;
+  grid-template-rows: auto 1fr;
+  min-height: 0;
+}
+
+.admin-sprints-table-meta,
+.admin-tasks-table-meta,
+.admin-comments-table-meta,
+.admin-gitlab-issues-table-meta,
+.admin-meetings-table-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.admin-sprints-table-meta strong,
+.admin-tasks-table-meta strong,
+.admin-comments-table-meta strong,
+.admin-gitlab-issues-table-meta strong,
+.admin-meetings-table-meta strong {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 1rem;
+  color: #0f172a;
+}
+
+.admin-sprints-table-shell .table-responsive,
+.admin-tasks-table-shell .table-responsive,
+.admin-comments-table-shell .table-responsive,
+.admin-gitlab-issues-table-shell .table-responsive,
+.admin-meetings-table-shell .table-responsive {
+  max-height: none;
+  height: 100%;
+  overflow: auto;
+  border-radius: 16px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  background: rgba(255, 255, 255, 0.84);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(15, 118, 110, 0.45) rgba(148, 163, 184, 0.16);
+}
+
+.admin-sprints-table,
+.admin-tasks-table,
+.admin-comments-table,
+.admin-gitlab-issues-table,
+.admin-meetings-table {
+  margin-bottom: 0;
+  background: transparent;
+}
+
+.admin-sprints-table thead th,
+.admin-tasks-table thead th,
+.admin-comments-table thead th,
+.admin-gitlab-issues-table thead th,
+.admin-meetings-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #f8fafc;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 14px 14px;
+  white-space: nowrap;
+}
+
+.admin-sprints-table tbody tr,
+.admin-tasks-table tbody tr,
+.admin-comments-table tbody tr,
+.admin-gitlab-issues-table tbody tr,
+.admin-meetings-table tbody tr {
+  transition: background-color 160ms ease, transform 160ms ease;
+}
+
+.admin-sprints-table tbody tr:hover,
+.admin-tasks-table tbody tr:hover,
+.admin-comments-table tbody tr:hover,
+.admin-gitlab-issues-table tbody tr:hover,
+.admin-meetings-table tbody tr:hover {
+  background: rgba(14, 165, 233, 0.04);
+}
+
+.admin-sprints-table tbody td,
+.admin-tasks-table tbody td,
+.admin-comments-table tbody td,
+.admin-gitlab-issues-table tbody td,
+.admin-meetings-table tbody td {
+  border-top: 1px solid rgba(148, 163, 184, 0.12);
+  padding: 16px 14px;
+  vertical-align: middle;
+}
+
+.admin-sprints-empty,
+.admin-tasks-empty,
+.admin-comments-empty,
+.admin-gitlab-issues-empty,
+.admin-meetings-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 200px;
+  color: #64748b;
+}
+
+.admin-sprints-empty h3,
+.admin-tasks-empty h3,
+.admin-comments-empty h3,
+.admin-gitlab-issues-empty h3,
+.admin-meetings-empty h3 {
+  color: #0f172a;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 1.2rem;
+}
+
+.admin-sprints-empty--loading,
+.admin-tasks-empty--loading,
+.admin-comments-empty--loading,
+.admin-gitlab-issues-empty--loading,
+.admin-meetings-empty--loading {
+  justify-content: center;
+  min-height: 400px;
+}
+
+.admin-sprints-empty__pulse,
+.admin-tasks-empty__pulse,
+.admin-comments-empty__pulse,
+.admin-gitlab-issues-empty__pulse,
+.admin-meetings-empty__pulse {
+  width: 120px;
+  height: 4px;
+  background: linear-gradient(90deg, #e2e8f0 0%, #cbd5e1 50%, #e2e8f0 100%);
+  border-radius: 999px;
+  animation: pulse 2.5s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 0.4; }
+  50% { opacity: 1; }
+}
+
+/* Cell Styles */
+.admin-sprints-sprint-cell,
+.admin-tasks-task-cell,
+.admin-comments-author-cell,
+.admin-gitlab-issues-issue-cell,
+.admin-meetings-meeting-cell {
+  display: grid;
+  gap: 4px;
+}
+
+.admin-sprints-sprint-cell strong,
+.admin-tasks-task-cell strong,
+.admin-comments-author-cell strong,
+.admin-gitlab-issues-issue-cell strong,
+.admin-meetings-meeting-cell strong {
+  color: #0f172a;
+  font-family: 'Space Grotesk', sans-serif;
+}
+
+.admin-sprints-sprint-cell p,
+.admin-tasks-task-cell p,
+.admin-comments-author-cell small,
+.admin-gitlab-issues-issue-cell p,
+.admin-meetings-meeting-cell p {
+  color: #64748b;
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+.admin-sprints-status,
+.admin-tasks-status,
+.admin-gitlab-issues-state {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+
+.admin-sprints-status.is-active,
+.admin-tasks-status.is-progress,
+.admin-meetings-status.is-ongoing {
+  background: rgba(34, 197, 94, 0.1);
+  color: #16a34a;
+}
+
+.admin-sprints-status.is-completed,
+.admin-tasks-status.is-done,
+.admin-meetings-status.is-completed,
+.admin-gitlab-issues-state.is-closed {
+  background: rgba(107, 114, 128, 0.1);
+  color: #4b5563;
+}
+
+.admin-sprints-status.is-planning,
+.admin-tasks-status.is-pending,
+.admin-meetings-status.is-scheduled,
+.admin-gitlab-issues-state.is-opened {
+  background: rgba(59, 130, 246, 0.1);
+  color: #1d4ed8;
+}
+
+.admin-tasks-status.is-review {
+  background: rgba(249, 115, 22, 0.1);
+  color: #c2410c;
+}
+
+.admin-tasks-priority {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+
+.admin-tasks-priority.is-critical {
+  background: rgba(220, 38, 38, 0.1);
+  color: #b91c1c;
+}
+
+.admin-tasks-priority.is-high {
+  background: rgba(249, 115, 22, 0.1);
+  color: #c2410c;
+}
+
+.admin-tasks-priority.is-medium {
+  background: rgba(59, 130, 246, 0.1);
+  color: #1d4ed8;
+}
+
+.admin-tasks-priority.is-low {
+  background: rgba(107, 114, 128, 0.1);
+  color: #4b5563;
+}
+
+.admin-sprints-project,
+.admin-tasks-project,
+.admin-comments-project,
+.admin-gitlab-issues-project,
+.admin-meetings-project,
+.admin-sprints-author,
+.admin-tasks-assignee,
+.admin-comments-task,
+.admin-gitlab-issues-author,
+.admin-meetings-organizer {
+  color: #64748b;
+  font-size: 0.9rem;
+}
+
+.admin-sprints-date,
+.admin-tasks-date,
+.admin-comments-date,
+.admin-gitlab-issues-date,
+.admin-meetings-date {
+  color: #94a3b8;
+  font-size: 0.85rem;
+}
+
+.admin-sprints-count,
+.admin-tasks-count,
+.admin-meetings-participants {
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.admin-sprints-duration,
+.admin-meetings-duration {
+  color: #64748b;
+  font-size: 0.85rem;
+}
+
+.admin-gitlab-issues-id {
+  font-weight: 600;
+  color: #0f766e;
+}
+
+.admin-comments-content-cell {
+  display: grid;
+  gap: 4px;
+}
+
+.admin-comments-content-cell p {
+  color: #64748b;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.admin-sprints-action-btn,
+.admin-tasks-action-btn,
+.admin-comments-action-btn,
+.admin-gitlab-issues-action-btn,
+.admin-meetings-action-btn {
+  padding: 6px 12px;
+  font-size: 12px;
+}
+
+.admin-gitlab-issues-state.is-merged {
+  background: rgba(168, 85, 247, 0.1);
+  color: #7c3aed;
+}
+
 .admin-project-workspace__board-body {
   display: grid;
   grid-template-columns: 1fr;
