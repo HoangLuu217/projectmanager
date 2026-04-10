@@ -5585,6 +5585,29 @@ body::before {
     overflow-x: hidden;
   }
 
+  .topbar {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .topbar-center {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .topbar-actions {
+    width: 100%;
+    justify-content: flex-start;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .search-input {
+    width: min(100%, 420px);
+    max-width: 100%;
+  }
+
   .project-setting-modal--invite {
     width: min(860px, calc(100vw - 24px));
   }

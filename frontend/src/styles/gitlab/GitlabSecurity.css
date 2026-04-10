@@ -388,7 +388,7 @@
         background: #f9fafb;
 }
 
-@media (max-width: 1060px) {
+@media (max-width: 1024px) {
 	.gl-sec-table-header {
 		display: none;
 	}
@@ -398,13 +398,6 @@
 		gap: 8px;
 	}
 }
-
-
-
-
-
-
-
 @media (max-width: 576px) {
     .gl-commits-toolbar, .gl-breadcrumb, .gl-mr-header, .gl-mr-filter-bar, .gl-sec-filterbar, .gl-pipeline-tabs, .gl-pipeline-filterbar {
         padding-left: 12px;

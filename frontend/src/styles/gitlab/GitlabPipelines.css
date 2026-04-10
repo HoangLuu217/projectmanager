@@ -365,7 +365,7 @@
 	to { transform: rotate(360deg); }
 }
 
-@media (max-width: 1080px) {
+@media (max-width: 1024px) {
 	.gl-pipeline-table-header {
 		display: none;
 	}
@@ -380,12 +380,6 @@
     flex: 1;
     overflow-y: auto;
 }
-
-
-
-
-
-
 @media (max-width: 576px) {
     .gl-commits-toolbar, .gl-breadcrumb, .gl-mr-header, .gl-mr-filter-bar, .gl-sec-filterbar, .gl-pipeline-tabs, .gl-pipeline-filterbar {
         padding-left: 12px;
