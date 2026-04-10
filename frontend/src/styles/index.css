@@ -1956,7 +1956,7 @@ body::before {
 
 .admin-project-teams-list li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 8px;
   border: 1px solid rgba(148, 163, 184, 0.25);
   border-radius: 12px;
@@ -1973,6 +1973,64 @@ body::before {
 .admin-project-teams-list li.is-active {
   border-color: rgba(15, 118, 110, 0.52);
   background: rgba(16, 185, 129, 0.08);
+}
+
+.admin-project-teams-rename-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.admin-project-teams-rename-input {
+  border: 1px solid rgba(148, 163, 184, 0.5);
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 14px;
+  background: #fff;
+}
+
+.admin-project-teams-rename-input:focus {
+  outline: none;
+  border-color: rgba(16, 185, 129, 0.52);
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.16);
+}
+
+.admin-project-teams-rename-actions {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.admin-project-teams-rename-save,
+.admin-project-teams-rename-cancel,
+.admin-project-teams-edit {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #475569;
+}
+
+.admin-project-teams-rename-save {
+  color: #047857;
+  border-color: rgba(16, 185, 129, 0.45);
+  background: rgba(16, 185, 129, 0.12);
+}
+
+.admin-project-teams-rename-cancel {
+  color: #b91c1c;
+  border-color: rgba(248, 113, 113, 0.4);
+  background: rgba(254, 242, 242, 0.86);
+}
+
+.admin-project-teams-edit:hover,
+.admin-project-teams-rename-save:hover,
+.admin-project-teams-rename-cancel:hover {
+  filter: brightness(0.98);
 }
 
 .admin-project-teams-select {
@@ -2036,13 +2094,16 @@ body::before {
 }
 
 .admin-project-teams-delete {
+  width: 32px;
+  height: 32px;
   border: 1px solid rgba(248, 113, 113, 0.42);
-  border-radius: 10px;
+  border-radius: 9px;
   background: rgba(254, 242, 242, 0.9);
   color: #b91c1c;
-  font-size: 12px;
-  font-weight: 700;
-  padding: 7px 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
 }
 
 .admin-project-teams-delete i {
@@ -2050,7 +2111,7 @@ body::before {
 }
 
 .admin-project-teams-delete span {
-  margin-left: 4px;
+  display: none;
 }
 
 .admin-project-teams-right {
@@ -2318,6 +2379,14 @@ body::before {
     min-width: 220px;
   }
 
+  .admin-project-teams-list li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .admin-project-teams-edit {
+    order: 2;
+  }
+
   .admin-project-teams-member-card {
     grid-template-columns: 1fr;
     align-items: stretch;
@@ -2334,14 +2403,7 @@ body::before {
   }
 
   .admin-project-teams-delete {
-    width: 100%;
-    justify-content: center;
-    display: inline-flex;
-    align-items: center;
-  }
-
-  .admin-project-teams-delete span {
-    display: none;
+    order: 3;
   }
 
   .admin-project-teams-modal {
