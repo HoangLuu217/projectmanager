@@ -791,7 +791,7 @@ export const ProjectDetailPage = () => {
 									</div>
 								);
 							})}
-							<Link
+								<Link
 								className="pm-inline-link"
 								to={`/projects/${projectId}/members`}
 								state={{ project, members }}
