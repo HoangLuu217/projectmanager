@@ -60,19 +60,19 @@ export class MeetingService {
       try {
         // Get all project members
         const projectMembers = await this.projectMemberRepository.find({
-          where: { project_id: dto.project_id },
+          where: { projectId: dto.project_id },
           relations: ['user'],
         });
 
         // Send notification to each member (except creator)
         for (const member of projectMembers) {
-          if (member.user_id !== userId) {
+          if (member.userId !== userId) {
             try {
               const notificationTitle = `Cuộc họp mới: ${dto.title}`;
               const notificationContent = `Cuộc họp "${dto.title}" được tạo vào ${new Date(dto.start_time).toLocaleString('vi-VN')}`;
 
               await notificationService.sendAndSaveByUserId({
-                userId: member.user_id,
+                userId: member.userId,
                 type: NotificationType.INVITATION_RECEIVED,
                 title: notificationTitle,
                 content: notificationContent,
@@ -81,7 +81,7 @@ export class MeetingService {
               });
             } catch (err) {
               // Log but continue if notification for one member fails
-              console.error(`Failed to send notification to user ${member.user_id}:`, err);
+              console.error(`Failed to send notification to user ${member.userId}:`, err);
             }
           }
         }

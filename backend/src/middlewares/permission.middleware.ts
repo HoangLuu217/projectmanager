@@ -5,6 +5,7 @@ import { ProjectMember, ProjectRole } from "../models/project-member.model";
 import { ProjectMemberPermission, ProjectPermission } from "../models/project-member-permission.model";
 import { Sprint } from "../models/sprint.model";
 import { Task } from "../models/task.model";
+import { User, UserRole } from "../models/user.model";
 
 function getDefaultPermissionsForRole(role: ProjectRole): ProjectPermission[] {
   switch (role) {
@@ -103,6 +104,13 @@ export const requireProjectPermission =
       const user = (req as AuthenticatedRequest).user;
       if (!user) {
         return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      // Check if user is admin - admins bypass all permission checks
+      const userRepo = AppDataSource.getRepository(User);
+      const userRecord = await userRepo.findOneBy({ id: user.sub });
+      if (userRecord && userRecord.role === UserRole.ADMIN) {
+        return next();
       }
 
       const projectId = await resolveProjectId(req);
