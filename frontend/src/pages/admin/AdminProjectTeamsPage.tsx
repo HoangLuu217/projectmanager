@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { projectService, type Project } from '../../services/project.service';
+import { resolveAvatarUrl } from '../../utils/avatar';
 import {
   teamService,
   type AdminProjectMember,
@@ -31,6 +32,9 @@ const getInitials = (name: string): string => {
   if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
   return `${words[0].charAt(0)}${words[1].charAt(0)}`.toUpperCase();
 };
+
+const DEFAULT_AVATAR_DATA_URI =
+  'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="32" fill="%23e5e7eb"/><circle cx="32" cy="24" r="12" fill="%2394a3b8"/><path d="M12 56c2-10 10-16 20-16s18 6 20 16" fill="%2394a3b8"/></svg>';
 
 export const AdminProjectTeamsPage = () => {
   const { projectId } = useParams();
@@ -395,6 +399,7 @@ export const AdminProjectTeamsPage = () => {
                   <div className="admin-project-teams-member-list">
                     {selectedTeamMembers.map((member) => {
                       const displayName = getTeamMemberDisplayName(member);
+                      const avatarSrc = resolveAvatarUrl(member.user?.avatar_url || null);
                       const role = (projectRoleByUserId.get(member.user_id) || 'developer').toLowerCase();
                       const roleClass = role === 'mentor' || role === 'owner'
                         ? 'is-mentor'
@@ -406,7 +411,17 @@ export const AdminProjectTeamsPage = () => {
                         <article key={member.id} className="admin-project-teams-member-card">
                           <div className="admin-project-teams-member-main">
                             <span className="admin-project-teams-member-avatar" aria-hidden="true">
-                              {getInitials(displayName)}
+                              {avatarSrc ? (
+                                <img
+                                  src={avatarSrc}
+                                  alt={displayName}
+                                  onError={(event) => {
+                                    event.currentTarget.src = DEFAULT_AVATAR_DATA_URI;
+                                  }}
+                                />
+                              ) : (
+                                getInitials(displayName)
+                              )}
                             </span>
                             <div>
                               <h4>{displayName}</h4>
