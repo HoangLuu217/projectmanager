@@ -105,6 +105,11 @@ export const requireProjectPermission =
         return res.status(401).json({ message: "Unauthorized" });
       }
 
+      // System admins can access project-scoped resources across all projects.
+      if (String(user.role || "").toLowerCase() === "admin") {
+        return next();
+      }
+
       const projectId = await resolveProjectId(req);
 
       if (!projectId || isNaN(projectId)) {
