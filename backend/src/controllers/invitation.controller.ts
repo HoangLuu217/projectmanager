@@ -122,6 +122,14 @@ export class InvitationController {
       const result = await invitationService.requestJoinByProjectLink(projectId, userId, requestedRole);
       return res.status(201).json({ message: 'Join request submitted. Waiting for project owner approval.', data: result });
     } catch (error: any) {
+      if (error?.message?.includes('Admin accounts cannot join projects')) {
+        return res.status(403).json({ message: error.message });
+      }
+
+      if (error?.message?.includes('Admin accounts cannot join projects')) {
+        return res.status(403).json({ message: error.message });
+      }
+
       if (error?.message?.includes('already a member') || error?.message?.includes('already pending')) {
         return res.status(409).json({ message: error.message });
       }
@@ -158,6 +166,10 @@ export class InvitationController {
     } catch (error: any) {
       if (error?.message === 'Forbidden') {
         return res.status(403).json({ message: 'Forbidden' });
+      }
+
+      if (error?.message?.includes('Admin accounts cannot join projects')) {
+        return res.status(403).json({ message: error.message });
       }
 
       if (error?.message?.includes('Resend cooldown active')) {
@@ -218,6 +230,10 @@ export class InvitationController {
         return res.status(404).json({ message: error.message });
       }
 
+      if (error?.message?.includes('Admin accounts cannot join projects')) {
+        return res.status(403).json({ message: error.message });
+      }
+
       return res.status(400).json({ message: error?.message || 'Failed to get invitation' });
     }
   }
@@ -272,6 +288,10 @@ export class InvitationController {
     } catch (error: any) {
       if (error?.message === 'Forbidden') {
         return res.status(403).json({ message: 'Only project owner can approve join requests' });
+      }
+
+      if (error?.message?.includes('Admin accounts cannot join projects')) {
+        return res.status(403).json({ message: error.message });
       }
 
       if (error?.message?.includes('not found')) {

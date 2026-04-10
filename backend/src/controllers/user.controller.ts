@@ -63,6 +63,41 @@ class UserController {
 		}
 	}
 
+	async getUserProfileById(req: AuthenticatedRequest, res: Response): Promise<Response> {
+		try {
+			const viewerUserId = req.user.sub;
+			const targetUserId = Number(req.params.id);
+			const limit = parseInt(req.query.limit as string) || 20;
+
+			if (!Number.isInteger(targetUserId) || targetUserId <= 0) {
+				return res.status(400).json({ message: 'Invalid user id' });
+			}
+
+			const result = await userService.getUserProfileForViewer(viewerUserId, targetUserId, limit);
+
+			return res.status(200).json({
+				user: {
+					...result.user,
+					avatar_url: this.buildAvatarUrl(req, result.user.avatar_url),
+				},
+				joined_projects: result.joined_projects,
+				activities: result.activities,
+			});
+		} catch (error) {
+			if (error instanceof Error) {
+				if (error.message === 'USER_NOT_FOUND') {
+					return res.status(404).json({ message: 'User not found' });
+				}
+				if (error.message === 'FORBIDDEN_PROFILE_ACCESS') {
+					return res.status(403).json({ message: 'You do not have permission to view this profile' });
+				}
+			}
+
+			console.error('Get user profile by id error:', error);
+			return res.status(500).json({ message: 'Failed to get user profile' });
+		}
+	}
+
 	async getUserActivities(req: AuthenticatedRequest, res: Response): Promise<Response> {
 		try {
 			const userId = req.user.sub;
@@ -164,8 +199,8 @@ class UserController {
 			const userRepo = AppDataSource.getRepository(User);
 			const users = await userRepo.find({
 				where: [
-					{ full_name: ILike(`%${query}%`) },
-					{ email: ILike(`%${query}%`) },
+					{ full_name: ILike(`%${query}%`), role: UserRole.MEMBER, is_active: true },
+					{ email: ILike(`%${query}%`), role: UserRole.MEMBER, is_active: true },
 				],
 				order: { full_name: 'ASC' },
 				take: limit,
