@@ -9,6 +9,7 @@ import { AdminSecurityPage } from './pages/admin/AdminSecurityPage';
 import { AdminAuditPage } from './pages/admin/AdminAuditPage';
 import { AdminSettingsPage } from './pages/admin/AdminSettingsPage';
 import { AdminSprintAnalyticsPage } from './pages/admin/AdminSprintAnalyticsPage';
+import { AdminProjectWorkspacePage } from './pages/admin/AdminProjectWorkspacePage';
 import { MyProjectsPage } from './pages/MyProjectsPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { ActivityPage } from './pages/ActivityPage';
@@ -128,7 +129,7 @@ function App() {
       <Route
         path="/admin"
         element={
-          <ProtectedRoute>
+          <ProtectedRoute requiredRole="admin">
             <AdminLayout />
           </ProtectedRoute>
         }
@@ -137,6 +138,8 @@ function App() {
         <Route path="users" element={<AdminUsersPage />} />
         <Route path="projects" element={<AdminProjectsPage />} />
         <Route path="analytics" element={<AdminSprintAnalyticsPage />} />
+        <Route path="projects/:projectId" element={<AdminProjectWorkspacePage />} />
+        <Route path="projects/:projectId/members" element={<ProjectMembersPage />} />
         <Route path="security" element={<AdminSecurityPage />} />
         <Route path="audit" element={<AdminAuditPage />} />
         <Route path="settings" element={<AdminSettingsPage />} />

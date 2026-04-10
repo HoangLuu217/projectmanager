@@ -43,6 +43,29 @@ export interface UserSearchResult {
   avatar_url: string | null;
 }
 
+export type SystemUserRole = 'admin' | 'member';
+
+export interface AdminUserProjectMembership {
+  project_id: number;
+  project_name: string;
+  role: string;
+}
+
+export interface AdminUserItem {
+  id: number;
+  email: string;
+  full_name: string;
+  avatar_url: string | null;
+  role: SystemUserRole;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+  last_login_at?: string | null;
+  project_memberships?: AdminUserProjectMembership[];
+  project_roles: string[];
+  project_count: number;
+}
+
 class UserService {
   async getCurrentUser(): Promise<UserInfo> {
     const response = await axiosInstance.get<UserInfo>('/users/me');
@@ -77,6 +100,25 @@ class UserService {
       params: { query, limit },
     });
     return response.data;
+  }
+
+  async getAdminUsers(query?: string, limit: number = 100): Promise<AdminUserItem[]> {
+    const response = await axiosInstance.get<AdminUserItem[]>('/admin/users', {
+      params: { query, limit },
+    });
+    return response.data;
+  }
+
+  async updateAdminUserRole(userId: number, role: SystemUserRole): Promise<AdminUserItem> {
+    const response = await axiosInstance.put<{ user: AdminUserItem }>(`/admin/users/${userId}/role`, { role });
+    return response.data.user;
+  }
+
+  async updateAdminUserStatus(userId: number, is_active: boolean): Promise<AdminUserItem> {
+    const response = await axiosInstance.put<{ user: AdminUserItem }>(`/admin/users/${userId}/status`, {
+      is_active,
+    });
+    return response.data.user;
   }
 }
 

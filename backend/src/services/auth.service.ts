@@ -29,6 +29,12 @@ class AuthService {
 	private readonly userRepository = AppDataSource.getRepository(User);
 	private readonly providerRepository = AppDataSource.getRepository(UserProvider);
 
+	private ensureUserIsActive(user: User): void {
+		if (!user.is_active) {
+			throw new Error('USER_INACTIVE');
+		}
+	}
+
 	private async findAuthProvider(
 		providerType: AuthProvider,
 		providerId: string | undefined,
@@ -72,6 +78,8 @@ class AuthService {
 	}
 
 	private signAccessToken(user: User): string {
+		this.ensureUserIsActive(user);
+
 		const jwtSecret = process.env.JWT_SECRET;
 		if (!jwtSecret) {
 			throw new Error('JWT_SECRET is not configured');
@@ -231,6 +239,8 @@ class AuthService {
 
 				user = await this.userRepository.save(user);
 			} else {
+				this.ensureUserIsActive(user);
+
 				// User exists but no Google provider yet - link it
 				// Only update if values changed, preserve full_name
 				if (user.email !== providerEmail) {
@@ -239,7 +249,6 @@ class AuthService {
 				if (!this.isLocalAvatar(user.avatar_url) && avatarUrl) {
 					user.avatar_url = avatarUrl;
 				}
-				user.is_active = true;
 				user = await this.userRepository.save(user);
 			}
 
@@ -290,6 +299,7 @@ class AuthService {
 
 		// Đã có provider → update refresh token only (preserve user-edited name)
 		user = provider.user;
+		this.ensureUserIsActive(user);
 		const refreshToken = this.generateRefreshToken();
 		
 		// Only update email and avatar if changed, preserve full_name
@@ -299,7 +309,6 @@ class AuthService {
 		if (!this.isLocalAvatar(user.avatar_url) && avatarUrl && user.avatar_url !== avatarUrl) {
 			user.avatar_url = avatarUrl;
 		}
-		user.is_active = true;
 		await this.userRepository.save(user);
 
 		// Update provider info
@@ -494,6 +503,8 @@ class AuthService {
 					user = existingUser;
 				}
 			} else {
+				this.ensureUserIsActive(user);
+
 				// User đã tồn tại
 				await this.userRepository.save(user);
 			}
@@ -545,13 +556,13 @@ class AuthService {
 
 		// Đã có GitLab provider → update (preserve user-edited name)
 		user = provider.user;
+		this.ensureUserIsActive(user);
 		const refreshToken = this.generateRefreshToken();
 
 		// Do not overwrite local account email from OAuth profile to avoid unique-email collisions.
 		if (!this.isLocalAvatar(user.avatar_url)) {
 			user.avatar_url = profile.avatar_url ?? null;
 		}
-		user.is_active = true;
 		await this.userRepository.save(user);
 
 		// Update GitLab provider
@@ -586,10 +597,9 @@ class AuthService {
 				is_active: true,
 			});
 			user = await this.userRepository.save(user);
+		} else {
+			this.ensureUserIsActive(user);
 		}
-
-		user.is_active = true;
-		await this.userRepository.save(user);
 
 		const provider = await this.ensureLocalProvider(user);
 
@@ -614,6 +624,8 @@ class AuthService {
 		if (provider.token_expires_at.getTime() <= Date.now()) {
 			throw new Error('REFRESH_TOKEN_EXPIRED');
 		}
+
+		this.ensureUserIsActive(provider.user);
 
 		return { access_token: this.signAccessToken(provider.user) };
 	}

@@ -128,6 +128,25 @@ export type ProjectActivity = {
   commit?: ProjectActivityCommit;
 };
 
+export type AdminProjectOverview = {
+  id: number;
+  name: string;
+  description?: string | null;
+  status?: string;
+  created_by: number;
+  createdAt?: string;
+  updatedAt?: string;
+  gitlabProjectId?: string | null;
+  gitlabProjectUrl?: string | null;
+  memberCount: number;
+  ownerCount: number;
+  creator?: {
+    id: number;
+    email: string;
+    full_name: string;
+  } | null;
+};
+
 class ProjectService {
   async createProject(payload: CreateProjectPayload): Promise<Project> {
     const response = await api.post<Project>('/projects', payload);
@@ -141,6 +160,11 @@ class ProjectService {
 
   async getProjects(): Promise<Project[]> {
     const response = await api.get<Project[]>('/projects');
+    return response.data;
+  }
+
+  async getAdminProjects(): Promise<AdminProjectOverview[]> {
+    const response = await api.get<AdminProjectOverview[]>('/projects/admin/list');
     return response.data;
   }
 

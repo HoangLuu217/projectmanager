@@ -11,6 +11,7 @@ let authHandlers: AuthHandlers | null = null;
 
 const ACCESS_TOKEN_KEY = 'access_token';
 const REFRESH_TOKEN_KEY = 'refresh_token';
+const AUTH_NOTICE_KEY = 'auth_notice';
 
 const readStoredValue = (key: string): string | null => {
   const localValue = localStorage.getItem(key);
@@ -69,6 +70,15 @@ api.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
     const originalRequest = error.config as AxiosRequestConfig & { _retry?: boolean };
+
+    const status = error.response?.status;
+    const message = (error.response?.data as any)?.message;
+    if (status === 403 && typeof message === 'string' && message.toLowerCase() === 'account is inactive') {
+      sessionStorage.setItem(AUTH_NOTICE_KEY, 'ACCOUNT_INACTIVE');
+      authHandlers?.logout();
+      return Promise.reject(error);
+    }
+
     if (error.response?.status === 401 && !originalRequest?._retry) {
       originalRequest._retry = true;
 

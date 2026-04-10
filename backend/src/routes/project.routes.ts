@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { ProjectController } from "../controllers/project.controller";
 import { getProjectVelocity } from "../controllers/adminSprintAnalytics.controller";
-import { authenticateAccessToken } from "../middlewares/auth.middleware";
+import { authenticateAccessToken, requireAdminRole } from "../middlewares/auth.middleware";
 import { requireProjectPermission } from "../middlewares/permission.middleware";
 import { ProjectPermission } from "../models/project-member-permission.model";
 
@@ -74,6 +74,13 @@ router.get(
   "/favorites",
   authenticateAccessToken,
   controller.getFavoriteProjects.bind(controller)
+);
+
+router.get(
+  "/admin/list",
+  authenticateAccessToken,
+  requireAdminRole,
+  controller.getAdminProjects.bind(controller)
 );
 
 router.post(
