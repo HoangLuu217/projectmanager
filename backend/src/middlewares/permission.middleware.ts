@@ -6,6 +6,13 @@ import { ProjectMemberPermission, ProjectPermission } from "../models/project-me
 import { Sprint } from "../models/sprint.model";
 import { Task } from "../models/task.model";
 
+const ADMIN_BYPASS_PERMISSIONS = new Set<ProjectPermission>([
+  ProjectPermission.VIEW_PROJECT,
+  ProjectPermission.VIEW_MEMBERS,
+  ProjectPermission.MANAGE_MEMBER,
+  ProjectPermission.MANAGE_PERMISSIONS,
+]);
+
 function getDefaultPermissionsForRole(role: ProjectRole): ProjectPermission[] {
   switch (role) {
     case ProjectRole.OWNER:
@@ -116,6 +123,11 @@ export const requireProjectPermission =
         return res.status(400).json({
           message: "Project ID required",
         });
+      }
+
+      const isAdmin = String(user.role || "").toLowerCase() === "admin";
+      if (isAdmin && ADMIN_BYPASS_PERMISSIONS.has(permission)) {
+        return next();
       }
 
       const memberRepo = AppDataSource.getRepository(ProjectMember);

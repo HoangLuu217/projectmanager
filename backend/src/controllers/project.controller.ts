@@ -319,6 +319,15 @@ export class ProjectController {
     }
   }
 
+  async getAdminProjects(req: Request, res: Response) {
+    try {
+      const projects = await projectService.getAdminProjects();
+      res.json(projects);
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  }
+
   async addFavoriteProject(req: Request, res: Response) {
     try {
       const projectId = parseInt(req.params.id as string, 10);
