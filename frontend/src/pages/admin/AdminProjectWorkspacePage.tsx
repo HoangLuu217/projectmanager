@@ -63,7 +63,6 @@ export const AdminProjectWorkspacePage = () => {
   const isGitlabLinked = Boolean(project?.gitlabProjectId || project?.gitlabProjectUrl);
   const memberPreview = useMemo(() => members.slice(0, 6), [members]);
   const membersRoute = `/admin/projects/${parsedProjectId}/members`;
-  const teamsRoute = `/admin/projects/${parsedProjectId}/teams`;
 
   const renderBreadcrumb = (currentLabel: string) => (
     <nav className="admin-breadcrumb admin-breadcrumb--shell" aria-label="Breadcrumb">
@@ -135,12 +134,6 @@ export const AdminProjectWorkspacePage = () => {
 
         <header className="admin-project-workspace__hero">
           <p className="admin-project-workspace__eyebrow">Admin Project Workspace</p>
-
-          <div className="d-flex justify-content-end">
-            <Link className="btn btn-secondary btn-sm" to={teamsRoute}>
-              Manage teams
-            </Link>
-          </div>
 
           <div className="admin-project-workspace__hero-title-row">
             <h2>{project.name}</h2>

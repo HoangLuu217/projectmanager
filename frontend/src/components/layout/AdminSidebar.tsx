@@ -18,7 +18,7 @@ export const AdminSidebar = ({ isOpen, onToggle, onAfterNavigate }: AdminSidebar
         { to: `/admin/projects/${projectId}/members`, label: 'Members', icon: 'bi-people' },
         { to: `/projects/${projectId}/sprint`, label: 'Sprint', icon: 'bi-lightning' },
         { to: `/projects/${projectId}/meetings`, label: 'Meetings', icon: 'bi-calendar3' },
-        { to: `/projects/${projectId}/teams`, label: 'Teams', icon: 'bi-diagram-3' },
+        { to: `/admin/projects/${projectId}/teams`, label: 'Teams', icon: 'bi-diagram-3' },
         { to: `/projects/${projectId}/gitlab/overview`, label: 'GitLab', icon: 'bi-git' },
         { to: `/projects/${projectId}/activity`, label: 'Activity', icon: 'bi-activity' },
         { to: `/projects/${projectId}/webhook`, label: 'Webhook', icon: 'bi-link-45deg' },
