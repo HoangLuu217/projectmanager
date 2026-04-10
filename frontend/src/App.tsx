@@ -11,6 +11,7 @@ import { AdminSettingsPage } from './pages/admin/AdminSettingsPage';
 import { AdminProjectWorkspacePage } from './pages/admin/AdminProjectWorkspacePage';
 import { MyProjectsPage } from './pages/MyProjectsPage';
 import { ProfilePage } from './pages/ProfilePage';
+import { UserProfileViewPage } from './pages/UserProfileViewPage.tsx';
 import { ActivityPage } from './pages/ActivityPage';
 import { NotificationsPage } from './pages/NotificationsPage';
 import { TeamListPage } from './pages/TeamListPage';
@@ -58,7 +59,7 @@ function App() {
       />
       <Route
         element={
-          <ProtectedRoute>
+          <ProtectedRoute requiredRole="member" redirectTo="/admin">
             <AppLayout />
           </ProtectedRoute>
         }
@@ -83,6 +84,10 @@ function App() {
         <Route
           path="/profile"
           element={<ProfilePage />}
+        />
+        <Route
+          path="/users/:userId/profile"
+          element={<UserProfileViewPage />}
         />
         <Route
           path="/activity"
@@ -128,13 +133,14 @@ function App() {
       <Route
         path="/admin"
         element={
-          <ProtectedRoute requiredRole="admin">
+          <ProtectedRoute requiredRole="admin" redirectTo="/home">
             <AdminLayout />
           </ProtectedRoute>
         }
       >
         <Route index element={<Dashboard />} />
         <Route path="users" element={<AdminUsersPage />} />
+        <Route path="users/:userId/profile" element={<UserProfileViewPage />} />
         <Route path="projects" element={<AdminProjectsPage />} />
         <Route path="projects/:projectId" element={<AdminProjectWorkspacePage />} />
         <Route path="projects/:projectId/members" element={<ProjectMembersPage />} />

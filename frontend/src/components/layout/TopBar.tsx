@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import type { UserInfo } from '../../services/user.service';
 import { userService } from '../../services/user.service';
 import { useAuth } from '../../auth/AuthContext';
@@ -387,8 +387,24 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
         </button>
         {isAvatarMenuOpen && (
           <div className="dropdown-menu">
-            <button type="button" onClick={() => void logout()}>
-              Logout
+            <Link
+              to="/profile"
+              className="dropdown-menu__item"
+              onClick={() => setIsAvatarMenuOpen(false)}
+            >
+              <i className="bi bi-person" aria-hidden="true" />
+              <span>Profile</span>
+            </Link>
+            <button
+              type="button"
+              className="dropdown-menu__item"
+              onClick={() => {
+                setIsAvatarMenuOpen(false);
+                void logout();
+              }}
+            >
+              <i className="bi bi-box-arrow-right" aria-hidden="true" />
+              <span>Log out</span>
             </button>
           </div>
         )}
