@@ -30,23 +30,36 @@ export default function GitlabCommits() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCommit, setSelectedCommit] = useState<GitlabCommitDetail | null>(null);
   const [loadingCommitSha, setLoadingCommitSha] = useState<string | null>(null);
+  const [diffPage, setDiffPage] = useState(1);
+  const DIFF_ITEMS_PER_PAGE = 30;
 
-  const groupedCommits = useMemo(() => {
+  const [commitPage, setCommitPage] = useState(1);
+  const COMMITS_PER_PAGE = 20;
+
+  const { filteredCommits, groupedCommits } = useMemo(() => {
     let filtered = commits;
     if (searchQuery.trim()) {
       const lowQ = searchQuery.toLowerCase();
       filtered = filtered.filter((c) => c.message.toLowerCase().includes(lowQ));
     }
 
+    const paginated = filtered.slice(0, commitPage * COMMITS_PER_PAGE);
+
     const groups: Record<string, GitlabCommit[]> = {};
-    filtered.forEach((c) => {
+    paginated.forEach((c) => {
       const dateKey = formatVietnamDate(c.committed_at);
       if (!groups[dateKey]) groups[dateKey] = [];
       groups[dateKey].push(c);
     });
 
-    return Object.entries(groups).sort((a, b) => new Date(b[0]).getTime() - new Date(a[0]).getTime());
-  }, [commits, searchQuery]);
+    return {
+      filteredCommits: filtered,
+      groupedCommits: Object.entries(groups).sort((a, b) => new Date(b[0]).getTime() - new Date(a[0]).getTime())
+    };
+  }, [commits, searchQuery, commitPage]);
+
+  const visibleCommitCount = filteredCommits.length;
+  const displayedCount = Math.min(commitPage * COMMITS_PER_PAGE, visibleCommitCount);
 
   if (configMissing) return null;
 
@@ -56,6 +69,7 @@ export default function GitlabCommits() {
     setLoadingCommitSha(commitHash);
     try {
       const details = await gitlabService.getCommitDetails(numericProjectId, commitHash);
+      setDiffPage(1);
       setSelectedCommit(details);
     } finally {
       setLoadingCommitSha(null);
@@ -81,6 +95,7 @@ export default function GitlabCommits() {
             <i className="bi bi-chevron-down" style={{ fontSize: '10px', marginLeft: '4px' }} />
           </button>
           <span className="gl-commits-path">Project Repository</span>
+          <span className="gl-commits-count">Showing {displayedCount} / {commits.length} commits</span>
         </div>
         <div className="gl-toolbar-right">
           <div className="gl-commits-search">
@@ -89,7 +104,10 @@ export default function GitlabCommits() {
               type="text"
               placeholder="Search by message"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setCommitPage(1);
+              }}
             />
           </div>
         </div>
@@ -99,62 +117,76 @@ export default function GitlabCommits() {
         {groupedCommits.length === 0 ? (
           <div className="gl-commits-empty">No commits found.</div>
         ) : (
-          groupedCommits.map(([dateKey, groupCommits]) => (
-            <div key={dateKey} className="gl-date-group">
-              <div className="gl-date-header">{dateKey}</div>
-              <div className="gl-commit-list">
-                {groupCommits.map((commit) => (
-                  <div key={commit.id} className="gl-commit-item">
-                    <div className="gl-commit-left">
-                      {(() => {
-                        const author = commit.author;
-                        const avatarUrl = resolveAvatarUrl(author?.avatar_url ?? null);
-                        const displayName = author?.full_name || commit.author_name || commit.author_email || 'Unknown';
+          <>
+            {groupedCommits.map(([dateKey, groupCommits]) => (
+              <div key={dateKey} className="gl-date-group">
+                <div className="gl-date-header">{dateKey}</div>
+                <div className="gl-commit-list">
+                  {groupCommits.map((commit) => (
+                    <div key={commit.id} className="gl-commit-item">
+                      <div className="gl-commit-left">
+                        {(() => {
+                          const author = commit.author;
+                          const avatarUrl = resolveAvatarUrl(author?.avatar_url ?? null);
+                          const displayName = author?.full_name || commit.author_name || commit.author_email || 'Unknown';
 
-                        return avatarUrl ? (
-                          <img className="gl-commit-avatar gl-avatar-image" src={avatarUrl} alt={displayName} />
-                        ) : (
-                          <div className="gl-commit-avatar gl-avatar-fallback" title={displayName}>
-                            {getAvatarInitials(displayName)}
+                          return avatarUrl ? (
+                            <img className="gl-commit-avatar gl-avatar-image" src={avatarUrl} alt={displayName} />
+                          ) : (
+                            <div className="gl-commit-avatar gl-avatar-fallback" title={displayName}>
+                              {getAvatarInitials(displayName)}
+                            </div>
+                          );
+                        })()}
+                        <div className="gl-commit-info">
+                          <p className="gl-commit-message">{commit.message}</p>
+                          <div className="gl-commit-meta">
+                            <span className="gl-commit-author">
+                              {commit.author?.full_name || commit.author_name || `User ${commit.author_id ?? 'Unknown'}`}
+                            </span>
+                            <span>authored {getTimeAgo(commit.committed_at)}</span>
                           </div>
-                        );
-                      })()}
-                      <div className="gl-commit-info">
-                        <p className="gl-commit-message">{commit.message}</p>
-                        <div className="gl-commit-meta">
-                          <span className="gl-commit-author">
-                            {commit.author?.full_name || commit.author_name || `User ${commit.author_id ?? 'Unknown'}`}
-                          </span>
-                          <span>authored {getTimeAgo(commit.committed_at)}</span>
                         </div>
                       </div>
+                      <div className="gl-commit-right">
+                        {commit.web_url ? (
+                          <a href={commit.web_url} target="_blank" rel="noreferrer" className="gl-commit-hash">{(commit.short_hash || commit.commit_hash).slice(0, 8)}</a>
+                        ) : (
+                          <span className="gl-commit-hash">{(commit.short_hash || commit.commit_hash).slice(0, 8)}</span>
+                        )}
+                        <button
+                          type="button"
+                          className="gl-commit-detail-btn"
+                          onClick={() => void openCommitDetails(commit.commit_hash)}
+                          disabled={loadingCommitSha === commit.commit_hash}
+                        >
+                          {loadingCommitSha === commit.commit_hash ? 'Loading...' : 'Details'}
+                        </button>
+                        <Link
+                          to={`/projects/${projectId}/gitlab/commits/${encodeURIComponent(commit.commit_hash)}/changes`}
+                          className="gl-commit-detail-btn"
+                        >
+                          Changes
+                        </Link>
+                      </div>
                     </div>
-                    <div className="gl-commit-right">
-                      {commit.web_url ? (
-                        <a href={commit.web_url} target="_blank" rel="noreferrer" className="gl-commit-hash">{(commit.short_hash || commit.commit_hash).slice(0, 8)}</a>
-                      ) : (
-                        <span className="gl-commit-hash">{(commit.short_hash || commit.commit_hash).slice(0, 8)}</span>
-                      )}
-                      <button
-                        type="button"
-                        className="gl-commit-detail-btn"
-                        onClick={() => void openCommitDetails(commit.commit_hash)}
-                        disabled={loadingCommitSha === commit.commit_hash}
-                      >
-                        {loadingCommitSha === commit.commit_hash ? 'Loading...' : 'Details'}
-                      </button>
-                      <Link
-                        to={`/projects/${projectId}/gitlab/commits/${encodeURIComponent(commit.commit_hash)}/changes`}
-                        className="gl-commit-detail-btn"
-                      >
-                        Changes
-                      </Link>
-                    </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
-            </div>
-          ))
+            ))}
+            {displayedCount < visibleCommitCount && (
+               <div style={{ textAlign: 'center', marginTop: '20px', marginBottom: '20px' }}>
+                 <button
+                   type="button"
+                   className="btn btn-secondary gl-commit-detail-btn"
+                   style={{ width: '100%', minHeight: '40px', cursor: 'pointer' }}
+                   onClick={() => setCommitPage(p => p + 1)}
+                 >
+                   Load more commits ({visibleCommitCount - displayedCount} remaining)
+                 </button>
+               </div>
+            )}
+          </>
         )}
       </div>
 
@@ -261,17 +293,28 @@ export default function GitlabCommits() {
                 {selectedCommit.diff.length === 0 ? (
                   <div className="gl-commit-empty">No diff details available.</div>
                 ) : (
-                  <div className="gl-commit-list-group">
-                    {selectedCommit.diff.slice(0, 30).map((entry, idx) => {
-                      const status = entry.new_file ? 'new' : entry.deleted_file ? 'deleted' : entry.rename_file ? 'renamed' : 'modified';
-                      return (
-                        <div key={`${entry.new_path}-${idx}`} className="gl-commit-list-item">
-                          <span className="gl-item-filepath">{entry.new_path}</span>
-                          <span className={`gl-file-status gl-file-${status}`}>{status}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
+                  <>
+                    <div className="gl-commit-list-group">
+                      {selectedCommit.diff.slice(0, diffPage * DIFF_ITEMS_PER_PAGE).map((entry, idx) => {
+                        const status = entry.new_file ? 'new' : entry.deleted_file ? 'deleted' : entry.rename_file ? 'renamed' : 'modified';
+                        return (
+                          <div key={`${entry.new_path}-${idx}`} className="gl-commit-list-item">
+                            <span className="gl-item-filepath">{entry.new_path}</span>
+                            <span className={`gl-file-status gl-file-${status}`}>{status}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    {selectedCommit.diff.length > diffPage * DIFF_ITEMS_PER_PAGE && (
+                      <button 
+                        className="gl-commit-detail-btn"
+                        style={{ marginTop: '10px', width: '100%' }}
+                        onClick={() => setDiffPage(p => p + 1)}
+                      >
+                        Load more ({selectedCommit.diff.length - diffPage * DIFF_ITEMS_PER_PAGE} remaining)
+                      </button>
+                    )}
+                  </>
                 )}
               </div>
             </div>
