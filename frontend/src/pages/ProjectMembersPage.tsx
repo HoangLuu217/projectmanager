@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
-import { useLocation, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { projectService, type Project, type ProjectMember } from '../services/project.service';
 import {
   invitationService,
@@ -315,6 +315,7 @@ export const ProjectMembersPage = () => {
   };
 
   const ownerCount = members.filter((member) => isOwnerRole(member.role)).length;
+  const isAdminMembersRoute = location.pathname.startsWith('/admin/projects/');
 
   const showMemberMessage = (message: string, type: MemberMessageType = 'info') => {
     setMemberMessage(message);
@@ -663,6 +664,28 @@ export const ProjectMembersPage = () => {
 
   return (
     <section className="project-detail-shell project-overview-page">
+      <nav className="admin-breadcrumb" aria-label="Breadcrumb">
+        {isAdminMembersRoute ? (
+          <>
+            <Link to="/admin">Admin</Link>
+            <span>/</span>
+            <Link to="/admin/projects">Projects</Link>
+            <span>/</span>
+            <Link to={`/admin/projects/${parsedProjectId}`}>{project?.name || `Project #${parsedProjectId}`}</Link>
+            <span>/</span>
+            <strong>Members</strong>
+          </>
+        ) : (
+          <>
+            <Link to="/my-projects">My projects</Link>
+            <span>/</span>
+            <Link to={`/projects/${parsedProjectId}`}>{project?.name || `Project #${parsedProjectId}`}</Link>
+            <span>/</span>
+            <strong>Members</strong>
+          </>
+        )}
+      </nav>
+
       <header className="project-detail-hero">
         <div className="project-detail-hero__content">
           <div className="project-detail-hero__title-row">

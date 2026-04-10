@@ -1,5 +1,7 @@
 import { type NextFunction, type Request, type Response } from 'express';
 import jwt from 'jsonwebtoken';
+import { AppDataSource } from '../config/database';
+import { User, UserRole } from '../models/user.model';
 
 export type AuthenticatedRequest = Request & {
 	user: {
@@ -24,11 +26,11 @@ const isAuthenticatedUser = (
 	);
 };
 
-export const authenticateAccessToken = (
+export const authenticateAccessToken = async (
 	req: Request,
 	res: Response,
 	next: NextFunction,
-): Response | void => {
+): Promise<Response | void> => {
 	const authHeader = req.headers.authorization;
 	if (!authHeader?.startsWith('Bearer ')) {
 		return res.status(401).json({ message: 'Unauthorized' });
@@ -49,9 +51,39 @@ export const authenticateAccessToken = (
 			return res.status(401).json({ message: 'Unauthorized' });
 		}
 
+		const userRepo = AppDataSource.getRepository(User);
+		const user = await userRepo.findOne({ where: { id: payload.sub } });
+		if (!user || !user.is_active) {
+			return res.status(403).json({ message: 'Account is inactive' });
+		}
+
+		payload.role = user.role;
+		payload.email = user.email;
+
 		(req as AuthenticatedRequest).user = payload;
 		return next();
 	} catch {
 		return res.status(401).json({ message: 'Unauthorized' });
 	}
 };
+
+export const requireUserRole = (roles: UserRole[]) => {
+	return (
+		req: Request,
+		res: Response,
+		next: NextFunction,
+	): Response | void => {
+		const user = (req as AuthenticatedRequest).user;
+		if (!user) {
+			return res.status(401).json({ message: 'Unauthorized' });
+		}
+
+		if (!roles.includes(user.role as UserRole)) {
+			return res.status(403).json({ message: 'Forbidden' });
+		}
+
+		return next();
+	};
+};
+
+export const requireAdminRole = requireUserRole([UserRole.ADMIN]);

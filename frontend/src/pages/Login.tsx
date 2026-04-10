@@ -25,6 +25,7 @@ export const Login = () => {
   const [expiresAt, setExpiresAt] = useState<string | null>(null);
   const [secondsLeft, setSecondsLeft] = useState<number>(0);
   const [otpModal, setOtpModal] = useState<{ title: string; message: string } | null>(null);
+  const [accountNotice, setAccountNotice] = useState<{ title: string; message: string } | null>(null);
   const captchaRef = useRef<HTMLDivElement | null>(null);
   const widgetIdRef = useRef<string | null>(null);
   const otpRefs = useRef<Array<HTMLInputElement | null>>([]);
@@ -50,6 +51,18 @@ export const Login = () => {
     setError(null);
     setInfo(null);
     setOtpModal({ title, message });
+  };
+
+  const openAccountNotice = (title: string, message: string) => {
+    setError(null);
+    setInfo(null);
+    setOtpModal(null);
+    setAccountNotice({ title, message });
+  };
+
+  const isAccountInactiveError = (rawMessage?: string | null) => {
+    const value = String(rawMessage || '').trim().toLowerCase();
+    return value === 'user_inactive' || value === 'account is inactive';
   };
 
   const resetOtpFlow = () => {
@@ -107,14 +120,34 @@ export const Login = () => {
       return 'Cannot reach the backend. Make sure the API server is running on port 3000.';
     }
 
+    if (isAccountInactiveError(rawMessage)) {
+      return 'Your account is currently locked. Please contact an administrator to restore access.';
+    }
+
     return rawMessage;
   };
 
   useEffect(() => {
+    const persistedNotice = sessionStorage.getItem('auth_notice');
+    if (persistedNotice === 'ACCOUNT_INACTIVE') {
+      openAccountNotice(
+        'Account Locked',
+        'Your account has been locked by an administrator. Sign-in is disabled until your account is reactivated.',
+      );
+      sessionStorage.removeItem('auth_notice');
+    }
+
     const params = new URLSearchParams(window.location.search);
     const callbackError = params.get('error');
     if (callbackError) {
-      alert(`Login failed: ${callbackError}`);
+      if (isAccountInactiveError(callbackError)) {
+        openAccountNotice(
+          'Account Locked',
+          'Your account has been locked by an administrator. Please contact support to reactivate your access.',
+        );
+      } else {
+        setError(`Login failed: ${callbackError}`);
+      }
       window.history.replaceState({}, '', '/login');
     }
   }, []);
@@ -223,6 +256,14 @@ export const Login = () => {
     } catch (err: any) {
       const data = err?.response?.data;
       const code = data?.message;
+      if (isAccountInactiveError(code)) {
+        openAccountNotice(
+          'Account Locked',
+          'This account is locked, so OTP login is unavailable. Contact an administrator to reactivate your account.',
+        );
+        resetOtpFlow();
+        return;
+      }
       if (code === 'OTP_LOCKED') {
         openOtpModal('Account Locked', buildLockedMessage(data?.retry_at, data?.lock_minutes));
         resetOtpFlow();
@@ -260,6 +301,13 @@ export const Login = () => {
     } catch (err: any) {
       const data = err?.response?.data;
       const code = data?.message;
+      if (isAccountInactiveError(code)) {
+        openAccountNotice(
+          'Account Locked',
+          'Your account has been locked by an administrator. OTP verification is blocked until your account is reactivated.',
+        );
+        return;
+      }
       if (code === 'OTP_LOCKED') {
         openOtpModal('Account Locked', buildLockedMessage(data?.retry_at, data?.lock_minutes));
         return;
@@ -392,6 +440,19 @@ export const Login = () => {
             <h2 className="section-title">Sign in</h2>
             <p className="section-subtitle">Use SSO or sign in with email OTP.</p>
           </div>
+
+          {accountNotice ? (
+            <div className="account-lock-notice" role="alert">
+              <div className="account-lock-notice__title">
+                <i className="bi bi-lock-fill" aria-hidden="true" />
+                <span>{accountNotice.title}</span>
+              </div>
+              <p>{accountNotice.message}</p>
+              <button type="button" className="btn btn-secondary" onClick={() => setAccountNotice(null)}>
+                Dismiss
+              </button>
+            </div>
+          ) : null}
 
           <div className="oauth-grid">
             <button type="button" className="btn btn-google" onClick={handleGoogleLogin}>

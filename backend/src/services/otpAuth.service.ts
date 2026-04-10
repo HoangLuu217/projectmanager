@@ -273,8 +273,7 @@ class OtpAuthService {
     }
 
     if (!user.is_active) {
-      user.is_active = true;
-      user = await this.userRepo.save(user);
+      throw new Error('USER_INACTIVE');
     }
 
     return user;
