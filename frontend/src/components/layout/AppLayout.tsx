@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Outlet } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router-dom';
 import { userService, type UserInfo } from '../../services/user.service';
 import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
@@ -10,7 +10,9 @@ type AppLayoutProps = {
 };
 
 export const AppLayout = ({ children, notificationsCount }: AppLayoutProps) => {
+  const location = useLocation();
   const [user, setUser] = useState<UserInfo | null>(null);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -53,11 +55,20 @@ export const AppLayout = ({ children, notificationsCount }: AppLayoutProps) => {
       window.removeEventListener('user:profile-updated', handleProfileUpdated);
     };
   }, []);
+
+  useEffect(() => {
+    setIsSidebarOpen(false);
+  }, [location.pathname]);
   return (
-    <div className="app-layout">
-      <Sidebar />
+    <div className={`app-layout${isSidebarOpen ? ' sidebar-open' : ''}`}>
+      <Sidebar isOpen={isSidebarOpen} onClose={() => setIsSidebarOpen(false)} />
+      <div className={`sidebar-backdrop${isSidebarOpen ? ' is-open' : ''}`} onClick={() => setIsSidebarOpen(false)} />
       <div className="app-main">
-        <TopBar user={user} notificationsCount={notificationsCount} />
+        <TopBar
+          user={user}
+          notificationsCount={notificationsCount}
+          onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
+        />
         <main className="content-area">{children ?? <Outlet />}</main>
       </div>
     </div>
