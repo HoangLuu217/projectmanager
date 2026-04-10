@@ -45,17 +45,10 @@ export const AdminProjectTeamsPage = () => {
   const [teams, setTeams] = useState<Team[]>([]);
   const [teamMembersMap, setTeamMembersMap] = useState<TeamMembersMap>({});
   const [selectedTeamId, setSelectedTeamId] = useState<number | null>(null);
-  const [newTeamName, setNewTeamName] = useState('');
-  const [selectedUserId, setSelectedUserId] = useState<number | ''>('');
   const [loading, setLoading] = useState(false);
-  const [actionBusy, setActionBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [teamQuery, setTeamQuery] = useState('');
   const [teamFilter, setTeamFilter] = useState<TeamFilter>('all');
-  const [teamPendingDelete, setTeamPendingDelete] = useState<Team | null>(null);
-  const [editingTeamId, setEditingTeamId] = useState<number | null>(null);
-  const [editingTeamName, setEditingTeamName] = useState('');
 
   const loadTeamMembers = async (targetTeamId: number) => {
     const members = await teamService.getAdminTeamMembers(numericProjectId, targetTeamId);
@@ -140,15 +133,6 @@ export const AdminProjectTeamsPage = () => {
     return map;
   }, [projectMembers]);
 
-  const availableMembers = useMemo(() => {
-    if (!selectedTeamId) {
-      return [];
-    }
-
-    const activeIds = new Set(selectedTeamMembers.map((member) => member.user_id));
-    return projectMembers.filter((member) => !activeIds.has(member.userId));
-  }, [projectMembers, selectedTeamId, selectedTeamMembers]);
-
   const getTeamMemberCount = (teamId: number) => (teamMembersMap[teamId] || []).length;
 
   const filteredTeams = useMemo(() => {
@@ -176,125 +160,6 @@ export const AdminProjectTeamsPage = () => {
   const activeTeamCount = useMemo(() => teams.filter((team) => getTeamMemberCount(team.id) > 0).length, [teams, teamMembersMap]);
   const inactiveTeamCount = Math.max(teams.length - activeTeamCount, 0);
 
-  const handleCreateTeam = async () => {
-    const name = newTeamName.trim();
-    if (!name) {
-      setNotice('Please enter team name.');
-      return;
-    }
-
-    try {
-      setActionBusy(true);
-      setNotice(null);
-      const created = await teamService.createAdminTeam(numericProjectId, name);
-      setTeams((prev) => [created, ...prev]);
-      setTeamMembersMap((prev) => ({ ...prev, [created.id]: [] }));
-      setSelectedTeamId(created.id);
-      setNewTeamName('');
-      setNotice('Team created successfully.');
-    } catch (actionError: unknown) {
-      setNotice(getErrorMessage(actionError, 'Unable to create team.'));
-    } finally {
-      setActionBusy(false);
-    }
-  };
-
-  const handleDeleteTeam = async (team: Team) => {
-    try {
-      setActionBusy(true);
-      setNotice(null);
-      await teamService.deleteAdminTeam(numericProjectId, team.id);
-      setTeams((prev) => prev.filter((item) => item.id !== team.id));
-      setTeamMembersMap((prev) => {
-        const next = { ...prev };
-        delete next[team.id];
-        return next;
-      });
-      setSelectedTeamId((prev) => (prev === team.id ? null : prev));
-      setTeamPendingDelete(null);
-      setNotice('Team deleted.');
-    } catch (actionError: unknown) {
-      setNotice(getErrorMessage(actionError, 'Unable to delete team.'));
-    } finally {
-      setActionBusy(false);
-    }
-  };
-
-  const startRenameTeam = (team: Team) => {
-    setEditingTeamId(team.id);
-    setEditingTeamName(team.name);
-  };
-
-  const cancelRenameTeam = () => {
-    setEditingTeamId(null);
-    setEditingTeamName('');
-  };
-
-  const saveRenameTeam = async (team: Team) => {
-    const nextName = editingTeamName.trim();
-
-    if (!nextName) {
-      setNotice('Team name cannot be empty.');
-      return;
-    }
-
-    if (nextName === team.name) {
-      cancelRenameTeam();
-      return;
-    }
-
-    try {
-      setActionBusy(true);
-      setNotice(null);
-      const updated = await teamService.updateAdminTeam(numericProjectId, team.id, nextName);
-      setTeams((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
-      cancelRenameTeam();
-      setNotice('Team renamed successfully.');
-    } catch (actionError: unknown) {
-      setNotice(getErrorMessage(actionError, 'Unable to rename team.'));
-    } finally {
-      setActionBusy(false);
-    }
-  };
-
-  const handleAddMember = async () => {
-    if (!selectedTeamId || !selectedUserId) {
-      setNotice('Please select a user to add.');
-      return;
-    }
-
-    try {
-      setActionBusy(true);
-      setNotice(null);
-      await teamService.addAdminTeamMember(numericProjectId, selectedTeamId, Number(selectedUserId));
-      await loadTeamMembers(selectedTeamId);
-      setSelectedUserId('');
-      setNotice('Member added successfully.');
-    } catch (actionError: unknown) {
-      setNotice(getErrorMessage(actionError, 'Unable to add member.'));
-    } finally {
-      setActionBusy(false);
-    }
-  };
-
-  const handleRemoveMember = async (userId: number) => {
-    if (!selectedTeamId) {
-      return;
-    }
-
-    try {
-      setActionBusy(true);
-      setNotice(null);
-      await teamService.removeAdminTeamMember(numericProjectId, selectedTeamId, userId);
-      await loadTeamMembers(selectedTeamId);
-      setNotice('Member removed.');
-    } catch (actionError: unknown) {
-      setNotice(getErrorMessage(actionError, 'Unable to remove member.'));
-    } finally {
-      setActionBusy(false);
-    }
-  };
-
   return (
     <section className="admin-section-page admin-project-teams-page">
       <header className="admin-project-teams-header">
@@ -315,7 +180,6 @@ export const AdminProjectTeamsPage = () => {
       </header>
 
       {error ? <div className="admin-project-teams-alert is-error">{error}</div> : null}
-      {notice ? <div className="admin-project-teams-alert is-notice">{notice}</div> : null}
 
       <div className="admin-project-teams-toolbar">
         <label className="admin-project-teams-search" aria-label="Search teams">
@@ -341,21 +205,6 @@ export const AdminProjectTeamsPage = () => {
 
       <div className="admin-project-teams-workbench">
         <aside className="admin-project-teams-left">
-          <div className="admin-project-teams-create">
-            <h3>Create Team</h3>
-            <div className="admin-project-teams-create-row">
-              <input
-                value={newTeamName}
-                onChange={(event) => setNewTeamName(event.target.value)}
-                placeholder="New team name"
-                disabled={actionBusy || loading}
-              />
-              <button type="button" onClick={() => void handleCreateTeam()} disabled={actionBusy || loading}>
-                Add
-              </button>
-            </div>
-          </div>
-
           <div className="admin-project-teams-list">
             <h3>Teams ({teams.length})</h3>
             {loading ? (
@@ -370,75 +219,14 @@ export const AdminProjectTeamsPage = () => {
               {filteredTeams.map((team) => {
                 const memberCount = getTeamMemberCount(team.id);
                 const isActive = memberCount > 0;
-                const canDelete = memberCount === 0;
-                const isEditing = editingTeamId === team.id;
                 return (
                   <li key={team.id} className={selectedTeamId === team.id ? 'is-active' : ''}>
-                    {isEditing ? (
-                      <div className="admin-project-teams-rename-row">
-                        <input
-                          value={editingTeamName}
-                          onChange={(event) => setEditingTeamName(event.target.value)}
-                          className="admin-project-teams-rename-input"
-                          disabled={actionBusy}
-                          autoFocus
-                          onKeyDown={(event) => {
-                            if (event.key === 'Enter') {
-                              event.preventDefault();
-                              void saveRenameTeam(team);
-                            }
-                            if (event.key === 'Escape') {
-                              event.preventDefault();
-                              cancelRenameTeam();
-                            }
-                          }}
-                        />
-                        <div className="admin-project-teams-rename-actions">
-                          <button
-                            type="button"
-                            className="admin-project-teams-rename-save"
-                            onClick={() => void saveRenameTeam(team)}
-                            disabled={actionBusy}
-                          >
-                            <i className="bi bi-check-lg" aria-hidden="true" />
-                          </button>
-                          <button
-                            type="button"
-                            className="admin-project-teams-rename-cancel"
-                            onClick={cancelRenameTeam}
-                            disabled={actionBusy}
-                          >
-                            <i className="bi bi-x-lg" aria-hidden="true" />
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <button type="button" className="admin-project-teams-select" onClick={() => setSelectedTeamId(team.id)}>
-                        <strong>{team.name}</strong>
-                        <span>{memberCount} members</span>
-                        <span className={`admin-project-teams-status ${isActive ? 'is-active' : 'is-inactive'}`}>
-                          {isActive ? 'Active' : 'Inactive'}
-                        </span>
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="admin-project-teams-edit"
-                      onClick={() => startRenameTeam(team)}
-                      disabled={actionBusy || loading || isEditing}
-                      title="Rename team"
-                    >
-                      <i className="bi bi-pencil" aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      className="admin-project-teams-delete"
-                      onClick={() => setTeamPendingDelete(team)}
-                      disabled={actionBusy || loading || !canDelete || isEditing}
-                      title={canDelete ? 'Delete team' : 'Only empty team can be deleted'}
-                    >
-                      <i className="bi bi-trash" aria-hidden="true" />
-                      <span>Delete</span>
+                    <button type="button" className="admin-project-teams-select" onClick={() => setSelectedTeamId(team.id)}>
+                      <strong>{team.name}</strong>
+                      <span>{memberCount} members</span>
+                      <span className={`admin-project-teams-status ${isActive ? 'is-active' : 'is-inactive'}`}>
+                        {isActive ? 'Active' : 'Inactive'}
+                      </span>
                     </button>
                   </li>
                 );
@@ -453,28 +241,6 @@ export const AdminProjectTeamsPage = () => {
               <div className="admin-project-teams-panel-head">
                 <h3>{selectedTeam.name}</h3>
                 <span>{selectedTeamMembers.length} active members</span>
-              </div>
-
-              <div className="admin-project-teams-add-member">
-                <select
-                  value={selectedUserId}
-                  onChange={(event) => setSelectedUserId(event.target.value ? Number(event.target.value) : '')}
-                  disabled={actionBusy || loading || availableMembers.length === 0}
-                >
-                  <option value="">Select project member</option>
-                  {availableMembers.map((member) => (
-                    <option key={member.userId} value={member.userId}>
-                      {getDisplayName(member)} ({member.role})
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  onClick={() => void handleAddMember()}
-                  disabled={actionBusy || loading || !selectedUserId}
-                >
-                  Add member
-                </button>
               </div>
 
               <div className="admin-project-teams-members">
@@ -522,16 +288,6 @@ export const AdminProjectTeamsPage = () => {
                             <span className={`admin-project-teams-role ${roleClass}`}>{role}</span>
                             <span className="admin-project-teams-member-state">Active</span>
                           </div>
-
-                          <button
-                            type="button"
-                            className="btn btn-outline-danger btn-sm admin-project-teams-member-remove"
-                            onClick={() => void handleRemoveMember(member.user_id)}
-                            disabled={actionBusy || loading}
-                          >
-                            <i className="bi bi-person-dash" aria-hidden="true" />
-                            <span>Remove</span>
-                          </button>
                         </article>
                       );
                     })}
@@ -546,30 +302,6 @@ export const AdminProjectTeamsPage = () => {
           )}
         </section>
       </div>
-
-      {teamPendingDelete ? (
-        <div className="admin-project-teams-modal-backdrop" role="dialog" aria-modal="true" aria-label="Delete team confirmation">
-          <div className="admin-project-teams-modal">
-            <h3>Delete team?</h3>
-            <p>
-              Are you sure you want to delete <strong>{teamPendingDelete.name}</strong>? This action cannot be undone.
-            </p>
-            <div className="admin-project-teams-modal-actions">
-              <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setTeamPendingDelete(null)}>
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="btn btn-danger btn-sm"
-                disabled={actionBusy}
-                onClick={() => void handleDeleteTeam(teamPendingDelete)}
-              >
-                Delete team
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
     </section>
   );
 };
