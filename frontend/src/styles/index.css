@@ -1000,10 +1000,6 @@ body::before {
   border-color: rgba(15, 23, 42, 0.08);
 }
 
-.admin-project-kpi--risk {
-  border-color: rgba(15, 23, 42, 0.08);
-}
-
 .admin-project-kpi--gitlab {
   border-color: rgba(15, 23, 42, 0.08);
 }
@@ -1198,10 +1194,6 @@ body::before {
   vertical-align: middle;
 }
 
-.admin-projects-table tbody tr.is-flagged {
-  background: linear-gradient(90deg, rgba(251, 146, 60, 0.05) 0%, rgba(255, 255, 255, 0) 56%);
-}
-
 .admin-projects-project-cell {
   display: grid;
   gap: 4px;
@@ -1336,16 +1328,6 @@ body::before {
 .admin-projects-status.is-cancelled {
   background: rgba(239, 68, 68, 0.16);
   color: #991b1b;
-}
-
-.admin-projects-flag {
-  margin-left: 8px;
-  font-size: 11px;
-  border-radius: 999px;
-  padding: 3px 8px;
-  color: #9a3412;
-  background: rgba(251, 146, 60, 0.18);
-  font-weight: 700;
 }
 
 .admin-projects-chip {

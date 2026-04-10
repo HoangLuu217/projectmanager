@@ -115,7 +115,6 @@ export const AdminProjectsPage = () => {
   const summary = useMemo(() => {
     const total = projects.length;
     let active = 0;
-    let atRisk = 0;
     let linkedGitlab = 0;
 
     for (const project of projects) {
@@ -123,18 +122,14 @@ export const AdminProjectsPage = () => {
         active += 1;
       }
 
-      if (project.ownerCount < 1 || project.memberCount < 1) {
-        atRisk += 1;
-      }
-
       if (project.gitlabProjectId || project.gitlabProjectUrl) {
         linkedGitlab += 1;
       }
     }
 
-    const coverageRate = total > 0 ? Math.round(((total - atRisk) / total) * 100) : 0;
     const activeRate = total > 0 ? Math.round((active / total) * 100) : 0;
-    return { total, active, atRisk, linkedGitlab, coverageRate, activeRate };
+    const linkedRate = total > 0 ? Math.round((linkedGitlab / total) * 100) : 0;
+    return { total, active, linkedGitlab, activeRate, linkedRate };
   }, [projects]);
 
   const sortedProjects = useMemo(() => {
@@ -153,10 +148,10 @@ export const AdminProjectsPage = () => {
           <div className="admin-projects-hero__badges">
             <span className="admin-projects-hero__badge">Live oversight</span>
             <span className="admin-projects-hero__badge admin-projects-hero__badge--soft">
-              {summary.coverageRate}% coverage
+              {summary.activeRate}% active
             </span>
             <span className="admin-projects-hero__badge admin-projects-hero__badge--soft">
-              {summary.atRisk} need attention
+              {summary.linkedRate}% GitLab linked
             </span>
           </div>
         </div>
@@ -172,15 +167,10 @@ export const AdminProjectsPage = () => {
             <strong>{summary.active}</strong>
             <small>{summary.activeRate}% of portfolio</small>
           </article>
-          <article className="admin-project-kpi admin-project-kpi--risk">
-            <span>Coverage alerts</span>
-            <strong>{summary.atRisk}</strong>
-            <small>Need owner/member review</small>
-          </article>
           <article className="admin-project-kpi admin-project-kpi--gitlab">
             <span>GitLab linked</span>
             <strong>{summary.linkedGitlab}</strong>
-            <small>{summary.coverageRate}% governance coverage</small>
+            <small>{summary.linkedRate}% of portfolio</small>
           </article>
         </div>
       </header>
@@ -283,11 +273,10 @@ export const AdminProjectsPage = () => {
                     const status = formatStatus(project.status);
                     const creatorName = project.creator?.full_name || project.creator?.email || `User #${project.created_by}`;
                     const linkedGitlab = Boolean(project.gitlabProjectId || project.gitlabProjectUrl);
-                    const governanceFlag = project.ownerCount < 1 || project.memberCount < 1;
                     const updatedText = formatDateText(project.updatedAt || project.createdAt);
 
                     return (
-                      <tr key={project.id} className={governanceFlag ? 'is-flagged' : undefined}>
+                      <tr key={project.id}>
                         <td>
                           <div className="admin-projects-project-cell">
                             <strong>{project.name}</strong>
@@ -302,7 +291,6 @@ export const AdminProjectsPage = () => {
                         </td>
                         <td>
                           <span className="admin-projects-count">{project.ownerCount}</span>
-                          {governanceFlag ? <span className="admin-projects-flag">Attention</span> : null}
                         </td>
                         <td>
                           <span className="admin-projects-creator">{creatorName}</span>
