@@ -583,10 +583,6 @@ a.gl-commit-list-item:hover {
     z-index: 100;
 }
 
-
-
-
-
 @media (max-width: 576px) {
     .gl-commits-toolbar, .gl-breadcrumb, .gl-mr-header, .gl-mr-filter-bar, .gl-sec-filterbar, .gl-pipeline-tabs, .gl-pipeline-filterbar {
         padding-left: 12px;
