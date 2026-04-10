@@ -21,6 +21,7 @@ import { ProjectDetailPage } from './pages/ProjectDetailPage';
 import { ProjectActivityPage } from './pages/ProjectActivityPage';
 import { ProjectWebhookPage } from './pages/ProjectWebhookPage';
 import { ProjectMembersPage } from './pages/ProjectMembersPage';
+import { AdminProjectActivityPage } from './pages/admin/AdminProjectActivityPage';
 import { ProtectedRoute } from './auth/ProtectedRoute';
 import { AppLayout } from './components/layout/AppLayout';
 import TaskPage from './pages/TasksPage';
@@ -138,6 +139,7 @@ function App() {
         <Route path="projects" element={<AdminProjectsPage />} />
         <Route path="projects/:projectId" element={<AdminProjectWorkspacePage />} />
         <Route path="projects/:projectId/members" element={<ProjectMembersPage />} />
+        <Route path="projects/:projectId/activity" element={<AdminProjectActivityPage />} />
         <Route path="security" element={<AdminSecurityPage />} />
         <Route path="audit" element={<AdminAuditPage />} />
         <Route path="settings" element={<AdminSettingsPage />} />

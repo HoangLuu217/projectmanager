@@ -1,4 +1,4 @@
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import { ADMIN_NAV_ITEMS } from './adminNav';
 
 type AdminSidebarProps = {
@@ -8,6 +8,24 @@ type AdminSidebarProps = {
 };
 
 export const AdminSidebar = ({ isOpen, onToggle, onAfterNavigate }: AdminSidebarProps) => {
+  const { pathname } = useLocation();
+  const projectScopeMatch = pathname.match(/^\/admin\/projects\/([^/]+)/);
+  const projectId = projectScopeMatch?.[1] ?? null;
+
+  const projectNavItems = projectId
+    ? [
+        { to: `/admin/projects/${projectId}`, label: 'Overview', icon: 'bi-grid' },
+        { to: `/admin/projects/${projectId}/members`, label: 'Members', icon: 'bi-people' },
+        { to: `/projects/${projectId}/sprint`, label: 'Sprint', icon: 'bi-lightning' },
+        { to: `/projects/${projectId}/meetings`, label: 'Meetings', icon: 'bi-calendar3' },
+        { to: `/projects/${projectId}/teams`, label: 'Teams', icon: 'bi-diagram-3' },
+        { to: `/projects/${projectId}/gitlab/overview`, label: 'GitLab', icon: 'bi-git' },
+        { to: `/admin/projects/${projectId}/activity`, label: 'Activity', icon: 'bi-activity' },
+        { to: `/projects/${projectId}/webhook`, label: 'Webhook', icon: 'bi-link-45deg' },
+        { to: '/admin/projects', label: 'Back to projects', icon: 'bi-arrow-left-circle' }
+      ]
+    : [];
+
   return (
     <aside className={`admin-shell__sidebar${isOpen ? ' is-open' : ''}`} aria-label="Admin sidebar">
       <div className="admin-shell__sidebar-head">
@@ -31,18 +49,36 @@ export const AdminSidebar = ({ isOpen, onToggle, onAfterNavigate }: AdminSidebar
       </div>
 
       <nav className="admin-shell__nav" aria-label="Admin navigation">
-        {ADMIN_NAV_ITEMS.map((item) => (
-          <NavLink
-            key={item.label}
-            to={item.to}
-            end={item.to === '/admin'}
-            className={({ isActive }) => `admin-shell__link${isActive ? ' active' : ''}`}
-            onClick={onAfterNavigate}
-          >
-            <i className={`bi ${item.icon}`} aria-hidden="true" />
-            <span>{item.label}</span>
-          </NavLink>
-        ))}
+        {projectId ? (
+          <>
+            <p className="admin-shell__nav-title">Project Hub</p>
+            {projectNavItems.map((item) => (
+              <NavLink
+                key={item.label}
+                to={item.to}
+                end={item.to === `/admin/projects/${projectId}`}
+                className={({ isActive }) => `admin-shell__link${isActive ? ' active' : ''}`}
+                onClick={onAfterNavigate}
+              >
+                <i className={`bi ${item.icon}`} aria-hidden="true" />
+                <span>{item.label}</span>
+              </NavLink>
+            ))}
+          </>
+        ) : (
+          ADMIN_NAV_ITEMS.map((item) => (
+            <NavLink
+              key={item.label}
+              to={item.to}
+              end={item.to === '/admin'}
+              className={({ isActive }) => `admin-shell__link${isActive ? ' active' : ''}`}
+              onClick={onAfterNavigate}
+            >
+              <i className={`bi ${item.icon}`} aria-hidden="true" />
+              <span>{item.label}</span>
+            </NavLink>
+          ))
+        )}
       </nav>
     </aside>
   );
