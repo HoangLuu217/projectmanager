@@ -19,6 +19,7 @@ import teamRoutes from './routes/team.routes';
 import gitlabRoutes from './routes/gitlab.routes';
 import notificationRoutes from './routes/notification.routes';
 import meetingRoutes from './routes/meeting.routes';
+import adminRoutes from './routes/admin.routes';
 import { initNotificationSocket } from './socket/notification.socket';
 import { initTeamRealtimeSocket } from './socket/team-realtime.socket';
 import { User, UserRole } from './models/user.model';
@@ -56,6 +57,7 @@ app.use('/api/tasks', taskRoutes);
 app.use('/api/gitlab', gitlabRoutes);
 app.use('/api/meetings', meetingRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api', adminRoutes);
 app.use('/api', teamRoutes);  // Keep this after specific routes to avoid auth blocking unrelated /api endpoints
 
 /* ================= HEALTH CHECK ================= */
@@ -116,10 +118,6 @@ AppDataSource.initialize()
         }
         if (!existing.full_name || existing.full_name === existing.email) {
           existing.full_name = adminName;
-          changed = true;
-        }
-        if (!existing.is_active) {
-          existing.is_active = true;
           changed = true;
         }
 

@@ -286,6 +286,10 @@ class AuthController {
 				return res.status(401).json({ message: 'Unauthorized' });
 			}
 
+			if (message === 'USER_INACTIVE') {
+				return res.status(403).json({ message: 'Account is inactive' });
+			}
+
 			return res.status(500).json({ message: 'Refresh token failed' });
 		}
 	}
@@ -370,6 +374,9 @@ class AuthController {
 			}
 
 			const message = error instanceof Error ? error.message : 'OTP verification failed';
+			if (message === 'USER_INACTIVE') {
+				return res.status(403).json({ message: 'Account is inactive' });
+			}
 			return res.status(400).json({ message });
 		}
 	}
