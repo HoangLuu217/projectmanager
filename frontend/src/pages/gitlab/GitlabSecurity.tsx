@@ -170,7 +170,18 @@ export default function GitlabSecurity() {
         <strong className="text-body gl-breadcrumb-item">Security</strong>
       </div>
       <div className="gl-sec-header">
-        <h3><i className="bi bi-shield-check"></i> Vulnerability Report</h3>      </div>
+        <h3><i className="bi bi-shield-check"></i> Vulnerability Report</h3>
+        <div className="gl-sec-header-actions">
+          <button
+            className="gl-btn gl-btn-primary"
+            onClick={() => void handleSyncVulnerabilities()}
+            disabled={!canSync || syncing}
+            title={canSync ? 'Dong bo vulnerabilities' : 'Ban chua co quyen sync vulnerabilities'}
+          >
+            {syncing ? 'Syncing...' : 'Sync Vulnerabilities'}
+          </button>
+        </div>
+      </div>
       <div className="gl-sec-filterbar">
         <div className="gl-sec-filters-left">
           <div className="gl-sec-filter-group">
@@ -260,20 +271,17 @@ export default function GitlabSecurity() {
                       status: nextStatus,
                     };
 
-                    // Luôn gửi kèm evidence hiện tại (hoặc giá trị vừa nháp) để tránh bị backend xóa mất
-                    const finalFix = fixEvidenceUrl || item.fix_evidence_url || null;
-                    const finalVerify = verifyEvidenceUrl || item.verify_evidence_url || null;
-
+                    // Nếu hiện tại hoặc tiếp theo là FIXED/VERIFIED, phải gửi evidence URLs
                     const isCurFixed = item.status === 'FIXED' || item.status === 'VERIFIED';
                     const isNextFixed = nextStatus === 'FIXED' || nextStatus === 'VERIFIED';
                     const isNextVerified = nextStatus === 'VERIFIED';
 
-                    if (isCurFixed || isNextFixed || finalFix) {
-                      payload.fix_evidence_url = finalFix;
+                    if (isCurFixed || isNextFixed) {
+                      payload.fix_evidence_url = fixEvidenceUrl || null;
                     }
 
-                    if (item.status === 'VERIFIED' || isNextVerified || finalVerify) {
-                      payload.verify_evidence_url = finalVerify;
+                    if (isCurFixed || isNextVerified) {
+                      payload.verify_evidence_url = verifyEvidenceUrl || null;
                     }
 
                     void handleUpdateVulnerability(item.id, payload);

@@ -619,7 +619,7 @@ export const TeamDetailPage = () => {
               <span className="team-breadcrumb-separator"> / </span>
               <strong>Team {team?.name ?? parsedTeamId}</strong>
             </p>
-            <div className="project-actions team-members-actions">
+            <div className="team-members-actions">
               <div className="team-members-actions__left">
                 <label className="team-members-search" aria-label="Search team members">
                   <i className="bi bi-search" aria-hidden="true" />

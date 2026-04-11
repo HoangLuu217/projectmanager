@@ -13,6 +13,10 @@ export const AppLayout = ({ children, notificationsCount }: AppLayoutProps) => {
   const location = useLocation();
   const [user, setUser] = useState<UserInfo | null>(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const isGitlabRoute = /^\/projects\/[^/]+\/gitlab(?:\/overview|\/commits|\/merge-requests|\/pipelines|\/security)(\/.*)?$/.test(location.pathname);
+  const isTeamsRoute = /^\/projects\/[^/]+\/teams(?:\/.*)?$/.test(location.pathname);
+  const isRouteWithCompactTopbar = isGitlabRoute || isTeamsRoute;
+  const isMobileSidebarRoute = isGitlabRoute || isTeamsRoute;
 
   useEffect(() => {
     let isMounted = true;
@@ -60,7 +64,7 @@ export const AppLayout = ({ children, notificationsCount }: AppLayoutProps) => {
     setIsSidebarOpen(false);
   }, [location.pathname]);
   return (
-    <div className={`app-layout${isSidebarOpen ? ' sidebar-open' : ''}`}>
+    <div className={`app-layout${isSidebarOpen ? ' sidebar-open' : ''}${isGitlabRoute ? ' gitlab-mobile-sidebar' : ''}${isMobileSidebarRoute ? ' mobile-sidebar-route' : ''}${isRouteWithCompactTopbar ? ' mobile-topbar-actions' : ''}`}>
       <Sidebar isOpen={isSidebarOpen} onClose={() => setIsSidebarOpen(false)} />
       <div className={`sidebar-backdrop${isSidebarOpen ? ' is-open' : ''}`} onClick={() => setIsSidebarOpen(false)} />
       <div className="app-main">

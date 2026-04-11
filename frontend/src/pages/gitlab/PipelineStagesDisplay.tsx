@@ -66,34 +66,34 @@ export function PipelineStagesDisplay({ projectId, pipelineGitlabId }: PipelineS
   }, [projectId, pipelineGitlabId]);
 
   if (loading) {
-    return <div className="gl-stages"><i className="bi bi-arrow-repeat stage-spin text-muted" /></div>;
+    return (
+      <div className="gl-stages gl-stages-loading">
+        <i className="bi bi-arrow-repeat stage-spin text-muted" />
+      </div>
+    );
   }
 
   if (stages.length === 0) {
-    return <div className="gl-stages"><i className="bi bi-dash text-muted" title="No stages" /></div>;
-  }
-
-  // Chia nhỏ mảng stages thành các nhóm, mỗi nhóm tối đa 4 stages để hiển thị trên 1 dòng
-  const chunkedStages = [];
-  for (let i = 0; i < stages.length; i += 4) {
-    chunkedStages.push(stages.slice(i, i + 4));
+    return (
+      <div className="gl-stages gl-stages-empty">
+        <i className="bi bi-dash text-muted" title="No stages" />
+      </div>
+    );
   }
 
   return (
-    <div className="gl-stages" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-      {chunkedStages.map((chunk, chunkIdx) => (
-        <div key={chunkIdx} style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-          {chunk.map((stage, idx) => {
-            const isLastInChunk = idx === chunk.length - 1;
-            return (
-              <div key={idx} style={{ display: 'flex', alignItems: 'center' }}>       
-                <i className={`bi ${getStageStatusColor(stage.status)}`} title={`${stage.name}: ${stage.status}`} style={{ fontSize: '14px' }} />
-                {!isLastInChunk && <div style={{ width: '8px', height: '2px', backgroundColor: '#e1e4e8', margin: '0 2px' }} />}
-              </div>
-            );
-          })}
-        </div>
-      ))}
+    <div className="gl-stages">
+      <div className="gl-stage-row">
+        {stages.map((stage, idx) => (
+          <div key={idx} className="gl-stage-entry">
+            <i
+              className={`bi ${getStageStatusColor(stage.status)}`}
+              title={`${stage.name}: ${stage.status}`}
+            />
+            {idx < stages.length - 1 && <div className="gl-stage-separator" />}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
