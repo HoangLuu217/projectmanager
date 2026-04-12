@@ -273,19 +273,6 @@
 	color: #64736f;
 	font-size: 14px;
 }
-
-@media (max-width: 860px) {
-	.gl-mr-filter-bar {
-		grid-template-columns: 1fr;
-	}
-
-	.gl-mr-item {
-		flex-direction: column;
-    flex: 1;
-    min-height: 0;
-		gap: 6px;
-	}
-}
 @media (max-width: 576px) {
     .gl-commits-toolbar, .gl-breadcrumb, .gl-mr-header, .gl-mr-filter-bar, .gl-sec-filterbar, .gl-pipeline-tabs, .gl-pipeline-filterbar {
         padding-left: 12px;
@@ -296,8 +283,6 @@
 @media (max-width: 768px) {
     .gl-mr-top-actions {
         flex-direction: column;
-    flex: 1;
-    min-height: 0;
         width: 100%;
     }
     .gl-control-btn {
@@ -310,12 +295,18 @@
         gap: 10px;
     }
     .gl-mr-item-content {
-        flex-direction: column;
-    flex: 1;
-    min-height: 0;
+        width: 100%;
         align-items: flex-start;
     }
     .gl-mr-meta-row {
         flex-wrap: wrap;
     }
+	.gl-mr-filter-bar {
+		grid-template-columns: 1fr;
+	}
+
+	.gl-mr-item {
+		flex-direction: column;
+		gap: 6px;
+	}
 }
