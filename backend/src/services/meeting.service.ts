@@ -6,12 +6,16 @@ import { generateJitsiToken } from '../utils/jitsi.utils';
 import { notificationService } from './notification.service';
 import { NotificationType } from '../models/notification.model';
 import { User } from '../models/user.model';
+import { Project } from '../models/project.model';
+import { ProjectMember } from '../models/project-member.model';
 import { v4 as uuidv4 } from 'uuid';
 
 export class MeetingService {
   private meetingRepository = AppDataSource.getRepository(Meeting);
   private participantRepository = AppDataSource.getRepository(MeetingParticipant);
   private userRepository = AppDataSource.getRepository(User);
+  private projectRepository = AppDataSource.getRepository(Project);
+  private projectMemberRepository = AppDataSource.getRepository(ProjectMember);
 
   /**
    * Create a new meeting
@@ -51,6 +55,42 @@ export class MeetingService {
 
     await this.participantRepository.save(hostParticipant);
 
+    // Send notifications if enabled
+    if (dto.send_notifications) {
+      try {
+        // Get all project members
+        const projectMembers = await this.projectMemberRepository.find({
+          where: { projectId: dto.project_id },
+          relations: ['user'],
+        });
+
+        // Send notification to each member (except creator)
+        for (const member of projectMembers) {
+          if (member.userId !== userId) {
+            try {
+              const notificationTitle = `Cuộc họp mới: ${dto.title}`;
+              const notificationContent = `Cuộc họp "${dto.title}" được tạo vào ${new Date(dto.start_time).toLocaleString('vi-VN')}`;
+
+              await notificationService.sendAndSaveByUserId({
+                userId: member.userId,
+                type: NotificationType.INVITATION_RECEIVED,
+                title: notificationTitle,
+                content: notificationContent,
+                refId: meeting.id.toString(),
+                actionUrl: `/projects/${meeting.project_id}/meetings/${meeting.id}`,
+              });
+            } catch (err) {
+              // Log but continue if notification for one member fails
+              console.error(`Failed to send notification to user ${member.userId}:`, err);
+            }
+          }
+        }
+      } catch (err) {
+        // Log but don't fail if notification sending fails
+        console.error('Failed to send meeting creation notifications:', err);
+      }
+    }
+
     return this.formatMeetingResponse(meeting);
   }
 
@@ -60,7 +100,7 @@ export class MeetingService {
   async getMeetingById(meetingId: number): Promise<MeetingResponseDto> {
     const meeting = await this.meetingRepository.findOne({
       where: { id: meetingId },
-      relations: ['participants', 'participants.user'],
+      relations: ['creator', 'participants', 'participants.user'],
     });
 
     if (!meeting) {
@@ -76,7 +116,7 @@ export class MeetingService {
   async getMeetingsByProject(projectId: number): Promise<MeetingResponseDto[]> {
     const meetings = await this.meetingRepository.find({
       where: { project_id: projectId },
-      relations: ['participants', 'participants.user'],
+      relations: ['creator', 'participants', 'participants.user'],
       order: { start_time: 'DESC' },
     });
 
@@ -94,7 +134,7 @@ export class MeetingService {
   async getMeetingsBySprint(sprintId: number): Promise<MeetingResponseDto[]> {
     const meetings = await this.meetingRepository.find({
       where: { sprint_id: sprintId },
-      relations: ['participants', 'participants.user'],
+      relations: ['creator', 'participants', 'participants.user'],
       order: { start_time: 'DESC' },
     });
 
@@ -392,6 +432,13 @@ export class MeetingService {
       project_id: meeting.project_id,
       sprint_id: meeting.sprint_id,
       created_by: meeting.created_by,
+      organizer: meeting.creator
+        ? {
+            id: meeting.creator.id,
+            full_name: meeting.creator.full_name ?? null,
+            email: meeting.creator.email ?? null,
+          }
+        : null,
       title: meeting.title,
       description: meeting.description,
       meeting_type: meeting.meeting_type,

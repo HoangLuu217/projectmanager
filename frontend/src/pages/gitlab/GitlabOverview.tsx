@@ -94,25 +94,11 @@ export default function GitlabOverview() {
       note: kpis.hasPipelineData ? 'Tỉ lệ pipeline thành công' : 'Chưa có dữ liệu pipeline',
     },
     {
-      key: 'coverage',
-      title: 'Avg Coverage',
-      value: kpis.hasCoverageData ? `${kpis.avgCoverage}%` : '-',
-      tone: kpis.hasCoverageData ? getTone('coverage', kpis.avgCoverage) : 'warn',
-      note: kpis.hasCoverageData ? 'Độ phủ test trung bình' : 'Pipeline chưa trả coverage',
-    },
-    {
       key: 'vulns',
       title: 'Open Vulns',
       value: String(kpis.openVulns),
       tone: getTone('vuln', kpis.openVulns),
       note: 'Lỗ hổng chưa xử lý',
-    },
-    {
-      key: 'critical',
-      title: 'Critical/High Open',
-      value: String(kpis.criticalOpen),
-      tone: getTone('critical', kpis.criticalOpen),
-      note: 'Rủi ro ưu tiên cao',
     },
   ];
 

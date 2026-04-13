@@ -9,13 +9,15 @@ import { GitlabPipeline, PipelineStatus } from "../models/gitlab-pipeline.model"
 import { GitlabMergeRequest, MergeRequestStatus } from "../models/gitlab-merge-request.model";
 import { Vulnerability, VulnerabilitySeverity, VulnerabilityStatus } from "../models/vulnerability.model";
 import { AuthProvider, UserProvider } from "../models/user-provider.model";
-import { User } from "../models/user.model";
+import { User, UserRole } from "../models/user.model";
 import { Sprint, SprintStatus } from "../models/sprint.model";
 import { Task, TaskStatus } from "../models/task.model";
 import { TaskComment } from "../models/task-comment.model";
 import { TaskHistory } from "../models/task-history.model";
 import { QualityScore } from "../models/quality-score.model";
 import { ProjectFavorite } from "../models/project-favorite.model";
+import { Team } from "../models/team.model";
+import { TeamMember, TeamMemberStatus } from "../models/team-member.model";
 import { gitlabService } from "./gitlab.service";
 import {
   CreateProjectDto,
@@ -46,11 +48,26 @@ export class ProjectService {
   private taskCommentRepo = AppDataSource.getRepository(TaskComment);
   private taskHistoryRepo = AppDataSource.getRepository(TaskHistory);
   private qualityScoreRepo = AppDataSource.getRepository(QualityScore);
+  private qualityScoreTableExistsPromise: Promise<boolean> | null = null;
   private gitlabCommitRepo = AppDataSource.getRepository(GitlabCommit);
   private gitlabPipelineRepo = AppDataSource.getRepository(GitlabPipeline);
   private gitlabMrRepo = AppDataSource.getRepository(GitlabMergeRequest);
   private vulnerabilityRepo = AppDataSource.getRepository(Vulnerability);
   private projectFavoriteRepo = AppDataSource.getRepository(ProjectFavorite);
+  private teamRepo = AppDataSource.getRepository(Team);
+  private teamMemberRepo = AppDataSource.getRepository(TeamMember);
+
+  private async hasQualityScoreTable() {
+    if (!this.qualityScoreTableExistsPromise) {
+      this.qualityScoreTableExistsPromise = AppDataSource.query(
+        "SELECT to_regclass('public.quality_scores') IS NOT NULL AS has_table",
+      )
+        .then((rows) => Boolean(rows?.[0]?.has_table))
+        .catch(() => false);
+    }
+
+    return this.qualityScoreTableExistsPromise;
+  }
 
   // ------------------- PROJECTS -------------------
 
@@ -494,40 +511,44 @@ export class ProjectService {
       },
     });
     deliveryMetrics.sprint_completion_rate = totalSprints > 0 ? Math.round((completedSprints / totalSprints) * 100) : 0;
+    const hasQualityScoreTable = await this.hasQualityScoreTable();
+    let weeklyTrend: { week_start: string; score: number | null }[] = [];
 
-    const qualityScoreQuery = this.qualityScoreRepo
-      .createQueryBuilder('score')
-      .where('score.project_id = :projectId', { projectId })
-      .andWhere('score.week_start_date >= :fromDate', { fromDate: weekWindowStart.toISOString().slice(0, 10) });
-    if (targetUserId) {
-      qualityScoreQuery.andWhere('score.user_id = :targetUserId', { targetUserId });
+    if (hasQualityScoreTable) {
+      const qualityScoreQuery = this.qualityScoreRepo
+        .createQueryBuilder('score')
+        .where('score.project_id = :projectId', { projectId })
+        .andWhere('score.week_start_date >= :fromDate', { fromDate: weekWindowStart.toISOString().slice(0, 10) });
+      if (targetUserId) {
+        qualityScoreQuery.andWhere('score.user_id = :targetUserId', { targetUserId });
+      }
+      const recentQualityScores = await qualityScoreQuery.orderBy('score.week_start_date', 'DESC').getMany();
+
+      if (recentQualityScores.length > 0) {
+        qualityMetrics.latest_weekly_score = Math.round((recentQualityScores[0].total_score || 0) * 10) / 10;
+        const avgScore = recentQualityScores.reduce((sum, item) => sum + (item.total_score ?? 0), 0) / recentQualityScores.length;
+        qualityMetrics.average_weekly_score = Math.round(avgScore * 10) / 10;
+      }
+
+      const weeklyTrendRows = await this.qualityScoreRepo
+        .createQueryBuilder('score')
+        .select('score.week_start_date', 'week_start')
+        .addSelect('AVG(score.total_score)', 'avgScore')
+        .where('score.project_id = :projectId', { projectId })
+        .andWhere('score.week_start_date >= :fromDate', { fromDate: weekWindowStart.toISOString().slice(0, 10) });
+      if (targetUserId) {
+        weeklyTrendRows.andWhere('score.user_id = :targetUserId', { targetUserId });
+      }
+      const weeklyTrendRaw = await weeklyTrendRows
+        .groupBy('score.week_start_date')
+        .orderBy('score.week_start_date', 'ASC')
+        .getRawMany();
+
+      weeklyTrend = weeklyTrendRaw.map((row) => ({
+        week_start: String(row.week_start),
+        score: row.avgScore !== null ? Math.round(Number(row.avgScore) * 10) / 10 : null,
+      }));
     }
-    const recentQualityScores = await qualityScoreQuery.orderBy('score.week_start_date', 'DESC').getMany();
-
-    if (recentQualityScores.length > 0) {
-      qualityMetrics.latest_weekly_score = Math.round((recentQualityScores[0].total_score || 0) * 10) / 10;
-      const avgScore = recentQualityScores.reduce((sum, item) => sum + (item.total_score ?? 0), 0) / recentQualityScores.length;
-      qualityMetrics.average_weekly_score = Math.round(avgScore * 10) / 10;
-    }
-
-    const weeklyTrendRows = await this.qualityScoreRepo
-      .createQueryBuilder('score')
-      .select('score.week_start_date', 'week_start')
-      .addSelect('AVG(score.total_score)', 'avgScore')
-      .where('score.project_id = :projectId', { projectId })
-      .andWhere('score.week_start_date >= :fromDate', { fromDate: weekWindowStart.toISOString().slice(0, 10) });
-    if (targetUserId) {
-      weeklyTrendRows.andWhere('score.user_id = :targetUserId', { targetUserId });
-    }
-    const weeklyTrendRaw = await weeklyTrendRows
-      .groupBy('score.week_start_date')
-      .orderBy('score.week_start_date', 'ASC')
-      .getRawMany();
-
-    const weeklyTrend = weeklyTrendRaw.map((row) => ({
-      week_start: String(row.week_start),
-      score: row.avgScore !== null ? Math.round(Number(row.avgScore) * 10) / 10 : null,
-    }));
 
     const calculateFallbackMemberScore = (
       codeActivity: { commits_last_30_days: number; active_days_last_30_days: number },
@@ -587,6 +608,15 @@ export class ProjectService {
 
             return qb;
           };
+
+          const latestScorePromise = hasQualityScoreTable
+            ? this.qualityScoreRepo
+                .createQueryBuilder('score')
+                .where('score.project_id = :projectId', { projectId })
+                .andWhere('score.user_id = :userId', { userId: member.userId })
+                .orderBy('score.week_start_date', 'DESC')
+                .getOne()
+            : Promise.resolve(null);
 
           const [commits, mergedMrs, openMrs, reviewCyclesEstimated, pendingReview24h, pendingReview48h, avgMergeTimeRow, overdueTasks, openVulns, newVulnsLast30Days, criticalOrHighOpen, fixedVulnsThisMonth, avgVulnFixRow, overdueVulns, completedTasksLast30Days, totalSprintTasks, completedSprintTasks, latestScore, totalPipelines, successPipelines, failedPipelines, slowPipelines, avgPipelineCoverageRow] = await Promise.all([
             this.gitlabCommitRepo.count({
@@ -717,12 +747,7 @@ export class ProjectService {
                 status: TaskStatus.DONE,
               },
             }),
-            this.qualityScoreRepo
-              .createQueryBuilder('score')
-              .where('score.project_id = :projectId', { projectId })
-              .andWhere('score.user_id = :userId', { userId: member.userId })
-              .orderBy('score.week_start_date', 'DESC')
-              .getOne(),
+            latestScorePromise,
             pipelineBaseQuery().getCount(),
             pipelineBaseQuery()
               .andWhere('pipeline.status = :success', { success: PipelineStatus.SUCCESS })
@@ -869,20 +894,39 @@ export class ProjectService {
       return [];
     }
 
-    const isAdmin = String(userRole || "").toLowerCase() === "admin";
-
+    // Check if user is admin: first check token role (fast), then verify with database (accurate)
+    let isAdmin = String(userRole || "").toLowerCase() === "admin";
+    
     if (isAdmin) {
-      const projects = await this.projectRepo.find({
-        order: { id: "DESC" },
-      });
-      return projects.map((project) => ({
+      // Verify admin status with database to ensure consistency
+      const user = await this.userRepo.findOneBy({ id: userId });
+      isAdmin = user?.role === UserRole.ADMIN;
+    }
+
+    // If admin, return all projects with GitLab visibility info
+    if (isAdmin) {
+      const allProjects = await this.projectRepo.find();
+      let visibilityByRepoId = new Map<string, string>();
+      try {
+        const gitlabAccessToken = await this.getGitlabAccessTokenForUser(userId);
+        const gitlabProjects = await gitlabService.listUserProjects(gitlabAccessToken);
+        visibilityByRepoId = new Map(
+          gitlabProjects.map((repo) => [String(repo.id), String(repo.visibility ?? '').toLowerCase()]),
+        );
+      } catch {
+        // Keep project listing resilient if GitLab visibility cannot be fetched.
+      }
+
+      return allProjects.map((project) => ({
         ...project,
-        memberRole: "admin",
-        gitlabVisibility: null,
+        memberRole: "admin" as const,
+        gitlabVisibility: project.gitlabProjectId
+          ? visibilityByRepoId.get(String(project.gitlabProjectId)) ?? null
+          : null,
       }));
     }
 
-    // For logged-in users, show all projects where they are members
+    // For non-admin users, show all projects where they are members
     const userMemberships = await this.projectMemberRepo.find({
       where: { userId },
       relations: ['project'],
@@ -985,13 +1029,20 @@ export class ProjectService {
     const project = await this.projectRepo.findOneBy({ id });
     if (!project) return null;
 
-    // If userId provided, check if they are a member
+    // If userId provided, check permissions
     if (userId) {
-      const membership = await this.projectMemberRepo.findOne({
-        where: { projectId: project.id, userId },
-      });
-      if (!membership) {
-        throw new Error("You don't have permission to view this project");
+      // Check if user is admin
+      const user = await this.userRepo.findOneBy({ id: userId });
+      const isAdmin = user?.role === UserRole.ADMIN;
+
+      // If not admin, check if they are a member
+      if (!isAdmin) {
+        const membership = await this.projectMemberRepo.findOne({
+          where: { projectId: project.id, userId },
+        });
+        if (!membership) {
+          throw new Error("You don't have permission to view this project");
+        }
       }
     }
 
@@ -1258,7 +1309,32 @@ export class ProjectService {
     return member;
   }
 
+  private async removeUserFromAllProjectTeams(projectId: number, userId: number) {
+    const projectTeams = await this.teamRepo.find({
+      where: { project_id: projectId },
+      select: ['id'],
+    });
+
+    const teamIds = projectTeams.map((team) => team.id);
+    if (teamIds.length === 0) {
+      return;
+    }
+
+    await this.teamMemberRepo
+      .createQueryBuilder()
+      .update(TeamMember)
+      .set({
+        status: TeamMemberStatus.REMOVED,
+        left_at: new Date(),
+      })
+      .where('user_id = :userId', { userId })
+      .andWhere('status = :activeStatus', { activeStatus: TeamMemberStatus.ACTIVE })
+      .andWhere('team_id IN (:...teamIds)', { teamIds })
+      .execute();
+  }
+
   private async removeMemberEntity(member: ProjectMember) {
+    await this.removeUserFromAllProjectTeams(member.projectId, member.userId);
     await this.projectMemberPermissionRepo.delete({ project_member_id: member.id });
     await this.projectFavoriteRepo.delete({
       user_id: member.userId,
