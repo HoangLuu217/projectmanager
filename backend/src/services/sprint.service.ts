@@ -8,6 +8,7 @@ import { ProjectMember } from "../models/project-member.model";
 import { ProjectMemberPermission, ProjectPermission } from "../models/project-member-permission.model";
 import { TeamMember, TeamMemberStatus } from "../models/team-member.model";
 import { Team } from "../models/team.model";
+import { User, UserRole } from "../models/user.model";
 import { CreateSprintDto, UpdateSprintDto } from "../dtos/sprint.dto";
 
 export class SprintService {
@@ -19,8 +20,15 @@ export class SprintService {
   private memberRepo = AppDataSource.getRepository(ProjectMember);
   private permissionRepo = AppDataSource.getRepository(ProjectMemberPermission);
   private teamMemberRepo = AppDataSource.getRepository(TeamMember);
+  private userRepo = AppDataSource.getRepository(User);
 
   async checkProjectMember(projectId: number, userId: number) {
+
+    // Check if user is admin - admins can access any project
+    const user = await this.userRepo.findOneBy({ id: userId });
+    if (user?.role === UserRole.ADMIN) {
+      return null; // Admins bypass membership check
+    }
 
     const member = await this.memberRepo.findOne({
       where: { projectId, userId }
@@ -46,6 +54,12 @@ export class SprintService {
   }
 
   async checkTeamMember(teamId: number, userId: number) {
+    // Check if user is admin - admins can access any team
+    const user = await this.userRepo.findOneBy({ id: userId });
+    if (user?.role === UserRole.ADMIN) {
+      return null; // Admins bypass team membership check
+    }
+
     const teamMember = await this.teamMemberRepo.findOne({
       where: { 
         team_id: teamId, 
@@ -64,7 +78,10 @@ export class SprintService {
 
     const member = await this.checkProjectMember(data.project_id, userId);
 
-    await this.checkPermission(member.id, ProjectPermission.CREATE_SPRINT);
+    // Skip permission check for admins (member is null for admins)
+    if (member) {
+      await this.checkPermission(member.id, ProjectPermission.CREATE_SPRINT);
+    }
 
     let finalTeamId = data.team_id;
 
@@ -158,7 +175,10 @@ export class SprintService {
 
     const member = await this.checkProjectMember(sprint.project_id, userId);
 
-    await this.checkPermission(member.id, ProjectPermission.UPDATE_SPRINT);
+    // Skip permission check for admins (member is null for admins)
+    if (member) {
+      await this.checkPermission(member.id, ProjectPermission.UPDATE_SPRINT);
+    }
 
     // If sprint has a team, verify user is a member of that team
     if (sprint.team_id) {
@@ -179,7 +199,10 @@ export class SprintService {
 
     const member = await this.checkProjectMember(sprint.project_id, userId);
 
-    await this.checkPermission(member.id, ProjectPermission.UPDATE_SPRINT);
+    // Skip permission check for admins (member is null for admins)
+    if (member) {
+      await this.checkPermission(member.id, ProjectPermission.UPDATE_SPRINT);
+    }
 
     // If sprint has a team, verify user is a member of that team
     if (sprint.team_id) {
@@ -200,7 +223,10 @@ export class SprintService {
 
     const member = await this.checkProjectMember(sprint.project_id, userId);
 
-    await this.checkPermission(member.id, ProjectPermission.UPDATE_SPRINT);
+    // Skip permission check for admins (member is null for admins)
+    if (member) {
+      await this.checkPermission(member.id, ProjectPermission.UPDATE_SPRINT);
+    }
 
     // If sprint has a team, verify user is a member of that team
     if (sprint.team_id) {
@@ -255,7 +281,10 @@ export class SprintService {
 
     const member = await this.checkProjectMember(sprint.project_id, userId);
 
-    await this.checkPermission(member.id, ProjectPermission.UPDATE_SPRINT);
+    // Skip permission check for admins (member is null for admins)
+    if (member) {
+      await this.checkPermission(member.id, ProjectPermission.UPDATE_SPRINT);
+    }
 
     // If sprint has a team, verify user is a member of that team
     if (sprint.team_id) {

@@ -13,7 +13,7 @@ import { TaskComment } from "../models/task-comment.model";
 import { GitlabIssue } from "../models/gitlab-issue.model";
 import { GitlabCommit } from "../models/gitlab-commit.model";
 import { GitlabMergeRequest } from "../models/gitlab-merge-request.model";
-import { User } from "../models/user.model";
+import { User, UserRole } from "../models/user.model";
 import { NotificationType, NotificationRefTable } from "../models/notification.model";
 
 export class TaskService {
@@ -27,6 +27,12 @@ export class TaskService {
   private sprintRepo = AppDataSource.getRepository(Sprint);
 
   async checkProjectMember(projectId: number, userId: number) {
+
+    // Check if user is admin - admins can access any project
+    const user = await this.userRepo.findOneBy({ id: userId });
+    if (user?.role === UserRole.ADMIN) {
+      return null; // Admins bypass membership check
+    }
 
     const member = await this.memberRepo.findOne({
       where: { projectId, userId }
@@ -52,6 +58,12 @@ export class TaskService {
   }
 
   async checkTeamMember(teamId: number, userId: number) {
+    // Check if user is admin - admins can access any team
+    const user = await this.userRepo.findOneBy({ id: userId });
+    if (user?.role === UserRole.ADMIN) {
+      return null; // Admins bypass team membership check
+    }
+
     const teamMember = await this.teamMemberRepo.findOne({
       where: { 
         team_id: teamId, 
@@ -101,7 +113,10 @@ export class TaskService {
 
     const member = await this.checkProjectMember(projectId, userId);
 
-    await this.checkPermission(member.id, ProjectPermission.CREATE_TASK);
+    // Skip permission check for admins (member is null for admins)
+    if (member) {
+      await this.checkPermission(member.id, ProjectPermission.CREATE_TASK);
+    }
 
     // If sprint_id is provided and sprint belongs to a team, verify user is a member of that team
     if (sprintId) {
@@ -180,7 +195,10 @@ export class TaskService {
     const oldStatus = task.status;
     const member = await this.checkProjectMember(task.project_id, userId);
 
-    await this.checkPermission(member.id, ProjectPermission.UPDATE_TASK);
+    // Skip permission check for admins (member is null for admins)
+    if (member) {
+      await this.checkPermission(member.id, ProjectPermission.UPDATE_TASK);
+    }
 
     // If task has a sprint with a team, verify user is a member of that team
     if (task.sprint_id) {
@@ -224,7 +242,10 @@ export class TaskService {
     const oldStatus = task.status;
     const member = await this.checkProjectMember(task.project_id, userId);
 
-    await this.checkPermission(member.id, ProjectPermission.DELETE_TASK);
+    // Skip permission check for admins (member is null for admins)
+    if (member) {
+      await this.checkPermission(member.id, ProjectPermission.DELETE_TASK);
+    }
 
     // If moving to a sprint with a team, verify user is a member of that team
     if (sprintId) {
@@ -291,7 +312,10 @@ export class TaskService {
 
     const member = await this.checkProjectMember(task.project_id, userId);
 
-    await this.checkPermission(member.id, ProjectPermission.UPDATE_TASK);
+    // Skip permission check for admins (member is null for admins)
+    if (member) {
+      await this.checkPermission(member.id, ProjectPermission.UPDATE_TASK);
+    }
 
     // If task has a sprint with a team, verify user is a member of that team
     if (task.sprint_id) {
@@ -490,7 +514,10 @@ async delete(id: number, userId: number) {
 
   // Chỉ tác giả hoặc người có quyền DELETE_TASK mới được xoá task
   if (task.created_by !== userId) {
-    await this.checkPermission(member.id, ProjectPermission.DELETE_TASK);
+    // Skip permission check for admins (member is null for admins)
+    if (member) {
+      await this.checkPermission(member.id, ProjectPermission.DELETE_TASK);
+    }
   }
 
   // Delete related records first to avoid foreign key constraint violations

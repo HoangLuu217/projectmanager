@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { ProjectController } from "../controllers/project.controller";
+import { getProjectVelocity } from "../controllers/adminSprintAnalytics.controller";
 import { authenticateAccessToken, requireAdminRole } from "../middlewares/auth.middleware";
 import { requireProjectPermission } from "../middlewares/permission.middleware";
 import { ProjectPermission } from "../models/project-member-permission.model";
@@ -59,6 +60,14 @@ router.get(
   "/",
   authenticateAccessToken,
   controller.getAllProjects.bind(controller)
+);
+
+// Analytics routes
+router.get(
+  "/:projectId/analytics/velocity",
+  authenticateAccessToken,
+  requireProjectPermission(ProjectPermission.VIEW_PROJECT),
+  (req, res) => getProjectVelocity(req, res)
 );
 
 router.get(

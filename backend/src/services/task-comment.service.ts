@@ -5,7 +5,7 @@ import { Task } from "../models/task.model";
 import { ProjectMember } from "../models/project-member.model";
 import { TeamMember, TeamMemberStatus } from "../models/team-member.model";
 import { Sprint } from "../models/sprint.model";
-import { User } from "../models/user.model";
+import { User, UserRole } from "../models/user.model";
 import { notificationService } from "./notification.service";
 import { NotificationType, NotificationRefTable } from "../models/notification.model";
 
@@ -19,6 +19,11 @@ export class TaskCommentService {
   private userRepo = AppDataSource.getRepository(User);
 
   async checkProjectMember(projectId: number, userId: number) {
+    // Check if user is admin - admins can access any project
+    const user = await AppDataSource.getRepository(User).findOneBy({ id: userId });
+    if (user?.role === UserRole.ADMIN) {
+      return; // Admins bypass membership check
+    }
 
     const member = await this.memberRepo.findOne({
       where: { projectId, userId }
@@ -29,6 +34,12 @@ export class TaskCommentService {
   }
 
   async checkTeamMember(teamId: number, userId: number) {
+    // Check if user is admin - admins can access any team
+    const user = await this.userRepo.findOneBy({ id: userId });
+    if (user?.role === UserRole.ADMIN) {
+      return null; // Admins bypass team membership check
+    }
+
     const teamMember = await this.teamMemberRepo.findOne({
       where: { 
         team_id: teamId, 

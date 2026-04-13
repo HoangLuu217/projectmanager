@@ -4,6 +4,8 @@ import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { projectService, type Project } from '../services/project.service';
 import { gitlabService, type GitlabIssue } from '../services/gitlab.service';
 import { taskService } from '../services/task.service';
+import { GitlabIssueFormModal } from '../components/gitlab/GitlabIssueFormModal';
+import api from '../api/axiosInstance';
 import '../styles/index.css';
 
 export default function GitlabIssuePage() {
@@ -38,11 +40,10 @@ export default function GitlabIssuePage() {
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'OPENED' | 'CLOSED' | 'REOPENED'>(initialStatusFilter);
   const [priorityFilter, setPriorityFilter] = useState<'ALL' | 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW'>('ALL');
   const [assigneeFilter, setAssigneeFilter] = useState<'ALL' | number>(initialAssigneeId ?? 'ALL');
-
-  const [showCreateForm, setShowCreateForm] = useState(false);
-  const [showEditForm, setShowEditForm] = useState(false);
   const [tasks, setTasks] = useState<Array<{ id: number; title: string }>>([]);
   const [deleteConfirm, setDeleteConfirm] = useState<{ show: boolean; issueId: number | null } | null>(null);
+  const [showFormModal, setShowFormModal] = useState(false);
+  const [formModalMode, setFormModalMode] = useState<'create' | 'edit'>('create');
   const [createFormData, setCreateFormData] = useState({
     title: '',
     description: '',
@@ -73,7 +74,7 @@ export default function GitlabIssuePage() {
   const initializePage = async () => {
     if (!Number.isFinite(effectiveProjectId)) {
       setCheckingAccess(false);
-      setAccessDeniedMessage('ID dự án không hợp lệ. Vui lòng kiểm tra lại đường dẫn.');
+      setAccessDeniedMessage('Invalid project ID. Please check the URL.');
       return;
     }
 
@@ -92,16 +93,19 @@ export default function GitlabIssuePage() {
         setMyPermissions(permissions ?? []);
         
         // Load project members for assignee dropdown
-        const members = await projectService.getProjectMembers(effectiveProjectId);
-        console.log('[GitlabIssuePage] Raw members from API:', JSON.stringify(members, null, 2));
-        if (Array.isArray(members)) {
-          const mappedMembers = members.map((m: any) => ({ 
-            id: m.userId || m.user?.id,  // Use userId (camelCase) not user_id
-            full_name: m.user?.full_name || m.full_name || 'Unknown' 
-          }));
-          console.log('[GitlabIssuePage] Mapped projectMembers:', mappedMembers);
-          console.log('[GitlabIssuePage] Member IDs available:', mappedMembers.map(m => m.id).join(', '));
-          setProjectMembers(mappedMembers);
+        try {
+          const members = await projectService.getProjectMembers(effectiveProjectId);
+          if (Array.isArray(members)) {
+            const mappedMembers = members.map((m: any) => ({ 
+              id: m.userId || m.user?.id,
+              full_name: m.user?.full_name || m.full_name || 'Unknown' 
+            }));
+            console.log('[GitlabIssuePage] Project members loaded:', mappedMembers);
+            setProjectMembers(mappedMembers);
+          }
+        } catch (err) {
+          console.error('[GitlabIssuePage] Failed to load project members:', err);
+          setProjectMembers([]);
         }
 
         // Load project tasks for task dropdown
@@ -164,6 +168,11 @@ export default function GitlabIssuePage() {
     }
 
     setFilteredIssues(filtered);
+    
+    // Auto-select first issue if none is selected
+    if (filtered.length > 0 && !selectedIssue) {
+      setSelectedIssue(filtered[0]);
+    }
   };
 
   useEffect(() => {
@@ -193,7 +202,6 @@ export default function GitlabIssuePage() {
 
   const handleSelectIssue = (issue: GitlabIssue) => {
     setSelectedIssue(issue);
-    setShowEditForm(false);
     const formData = {
       title: issue.title,
       description: issue.description || '',
@@ -266,33 +274,38 @@ export default function GitlabIssuePage() {
     }
   };
 
-  const handleCreateIssue = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!createFormData.title.trim()) {
+  const handleCreateIssue = async (formData: any) => {
+    if (!formData.title.trim()) {
       setError('Issue title is required');
       showToast('Issue title is required', 'error');
       return;
     }
 
+    if (formData.title.trim().length < 5) {
+      setError('Issue title must be at least 5 characters long to avoid spam detection');
+      showToast('Issue title must be at least 5 characters long', 'error');
+      return;
+    }
+
     try {
       setError(null);
-      const labels = createFormData.labels
+      const labels = formData.labels
         .split(',')
-        .map((l) => l.trim())
+        .map((l: string) => l.trim())
         .filter(Boolean) ?? undefined;
 
       // Ensure task_id is null or positive integer, never 0 or empty
-      const taskId = createFormData.task_id ? Number(createFormData.task_id) : null;
+      const taskId = formData.task_id ? Number(formData.task_id) : null;
       const validTaskId = taskId && taskId > 0 ? taskId : null;
 
       const newIssue = await gitlabService.createIssue(effectiveProjectId, {
-        title: createFormData.title,
-        description: createFormData.description || undefined,
+        title: formData.title,
+        description: formData.description || undefined,
         labels,
-        priority: createFormData.priority as any,
-        assignee_id: createFormData.assignee_id ? Number(createFormData.assignee_id) : null,
+        priority: formData.priority as any,
+        assignee_id: formData.assignee_id ? Number(formData.assignee_id) : null,
         task_id: validTaskId,
-        due_date: createFormData.due_date || null,
+        due_date: formData.due_date || null,
       });
 
       // Enrich newIssue with assignee and task objects for display
@@ -303,8 +316,7 @@ export default function GitlabIssuePage() {
       };
 
       setIssues((prev) => [enrichedIssue, ...prev]);
-      setCreateFormData({ title: '', description: '', labels: '', assignee_id: '', task_id: '', due_date: '', priority: 'MEDIUM' });
-      setShowCreateForm(false);
+      setShowFormModal(false);
       showToast('Issue created successfully');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Error creating issue';
@@ -313,38 +325,34 @@ export default function GitlabIssuePage() {
     }
   };
 
-  const handleEditIssue = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleEditIssue = async (formData: any) => {
     if (!selectedIssue) return;
-    if (!editFormData.title.trim()) {
+    if (!formData.title.trim()) {
       setError('Issue title is required');
       showToast('Issue title is required', 'error');
       return;
     }
 
+    if (formData.title.trim().length < 5) {
+      setError('Issue title must be at least 5 characters long to avoid spam detection');
+      showToast('Issue title must be at least 5 characters long', 'error');
+      return;
+    }
+
     try {
       setError(null);
-      const labels = editFormData.labels
+      const labels = formData.labels
         .split(',')
-        .map((l) => l.trim())
+        .map((l: string) => l.trim())
         .filter(Boolean) ?? undefined;
 
-      const assigneeId = editFormData.assignee_id ? Number(editFormData.assignee_id) : null;
-      console.log('[handleEditIssue] Sending request:', {
-        title: editFormData.title,
-        description: editFormData.description,
-        labels,
-        assignee_id: assigneeId,
-        priority: editFormData.priority,
-        editFormData_assignee_id: editFormData.assignee_id,
-        selectedAssigneeLabel: projectMembers.find(m => String(m.id) === editFormData.assignee_id)?.full_name,
-      });
+      const assigneeId = formData.assignee_id ? Number(formData.assignee_id) : null;
 
       const updatedIssue = await gitlabService.updateIssue(effectiveProjectId, selectedIssue.id, {
-        title: editFormData.title,
-        description: editFormData.description || undefined,
+        title: formData.title,
+        description: formData.description || undefined,
         labels,
-        priority: editFormData.priority as any,
+        priority: formData.priority as any,
         assignee_id: assigneeId,
       });
 
@@ -359,12 +367,20 @@ export default function GitlabIssuePage() {
         prev.map((i) => (i.id === selectedIssue.id ? enrichedIssue : i))
       );
       setSelectedIssue(enrichedIssue);
-      setShowEditForm(false);
+      setShowFormModal(false);
       showToast('Issue updated successfully');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Error updating issue';
       setError(msg);
       showToast(msg, 'error');
+    }
+  };
+
+  const handleFormModalSubmit = (formData: any) => {
+    if (formModalMode === 'create') {
+      handleCreateIssue(formData);
+    } else {
+      handleEditIssue(formData);
     }
   };
 
@@ -395,7 +411,6 @@ export default function GitlabIssuePage() {
 
       <div className="gitlab-issues-header">
         <h1>GitLab Issues</h1>
-        {project && <p className="gitlab-issues-project-name">{project.name}</p>}
       </div>
 
       {error && <div className="gitlab-issues-alert gitlab-issues-alert-error">{error}</div>}
@@ -422,103 +437,16 @@ export default function GitlabIssuePage() {
         {canManage && (
           <button
             className="gitlab-issues-btn gitlab-issues-btn-primary"
-            onClick={() => setShowCreateForm(!showCreateForm)}
+            onClick={() => {
+              setFormModalMode('create');
+              setCreateFormData({ title: '', description: '', labels: '', assignee_id: '', task_id: '', due_date: '', priority: 'MEDIUM' });
+              setShowFormModal(true);
+            }}
           >
-            {showCreateForm ? 'Cancel' : 'Create New Issue'}
+            Create New Issue
           </button>
         )}
       </div>
-
-      {showCreateForm && canManage && (
-        <form className="gitlab-issues-create-form" onSubmit={handleCreateIssue}>
-          <div className="gitlab-issues-form-group">
-            <label>Title *</label>
-            <input
-              type="text"
-              value={createFormData.title}
-              onChange={(e) => setCreateFormData({ ...createFormData, title: e.target.value })}
-              placeholder="Enter issue title"
-              required
-            />
-          </div>
-
-          <div className="gitlab-issues-form-group">
-            <label>Description</label>
-            <textarea
-              value={createFormData.description}
-              onChange={(e) => setCreateFormData({ ...createFormData, description: e.target.value })}
-              placeholder="Enter detailed description (optional)"
-              rows={4}
-            />
-          </div>
-
-          <div className="gitlab-issues-form-group">
-            <label>Priority</label>
-            <select
-              value={createFormData.priority}
-              onChange={(e) => setCreateFormData({ ...createFormData, priority: e.target.value })}
-            >
-              <option value="CRITICAL">Critical</option>
-              <option value="HIGH">High</option>
-              <option value="MEDIUM">Medium</option>
-              <option value="LOW">Low</option>
-            </select>
-          </div>
-
-          <div className="gitlab-issues-form-group">
-            <label>Labels (comma-separated)</label>
-            <input
-              type="text"
-              value={createFormData.labels}
-              onChange={(e) => setCreateFormData({ ...createFormData, labels: e.target.value })}
-              placeholder="e.g.: bug, high, urgent"
-            />
-          </div>
-
-          <div className="gitlab-issues-form-group">
-            <label>Assigned To</label>
-            <select
-              value={createFormData.assignee_id}
-              onChange={(e) => setCreateFormData({ ...createFormData, assignee_id: e.target.value })}
-            >
-              <option value="">-- Select team member --</option>
-              {projectMembers.map((member) => (
-                <option key={member.id} value={member.id}>
-                  {member.full_name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="gitlab-issues-form-group">
-            <label>Due Date</label>
-            <input
-              type="date"
-              value={createFormData.due_date}
-              onChange={(e) => setCreateFormData({ ...createFormData, due_date: e.target.value })}
-            />
-          </div>
-
-          <div className="gitlab-issues-form-group">
-            <label>Task (Link to task)</label>
-            <select
-              value={createFormData.task_id}
-              onChange={(e) => setCreateFormData({ ...createFormData, task_id: e.target.value })}
-            >
-              <option value="">-- Select task (optional) --</option>
-              {tasks.map((task) => (
-                <option key={task.id} value={String(task.id)}>
-                  Task #{task.id}: {task.title}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <button type="submit" className="gitlab-issues-btn gitlab-issues-btn-primary">
-            Create Issue
-          </button>
-        </form>
-      )}
 
       <div className="gitlab-issues-filters">
         <div className="gitlab-issues-filter-group">
@@ -701,9 +629,19 @@ export default function GitlabIssuePage() {
                 <div className="gitlab-issues-detail-actions">
                   <button
                     className="gitlab-issues-btn gitlab-issues-btn-primary"
-                    onClick={() => setShowEditForm(!showEditForm)}
+                    onClick={() => {
+                      setFormModalMode('edit');
+                      setEditFormData({
+                        title: selectedIssue.title,
+                        description: selectedIssue.description || '',
+                        labels: selectedIssue.labels?.join(', ') || '',
+                        assignee_id: selectedIssue.assignee_id ? String(selectedIssue.assignee_id) : '',
+                        priority: selectedIssue.priority || 'MEDIUM',
+                      });
+                      setShowFormModal(true);
+                    }}
                   >
-                    {showEditForm ? 'Cancel' : 'Edit'}
+                    Edit
                   </button>
                   {selectedIssue.status !== 'CLOSED' ? (
                     <button
@@ -729,73 +667,6 @@ export default function GitlabIssuePage() {
                 </div>
               )}
 
-              {canManage && showEditForm && (
-                <form className="gitlab-issues-edit-form" onSubmit={handleEditIssue}>
-                  <div className="gitlab-issues-form-group">
-                    <label>Title *</label>
-                    <input
-                      type="text"
-                      value={editFormData.title}
-                      onChange={(e) => setEditFormData({ ...editFormData, title: e.target.value })}
-                      placeholder="Enter issue title"
-                      required
-                    />
-                  </div>
-
-                  <div className="gitlab-issues-form-group">
-                    <label>Description</label>
-                    <textarea
-                      value={editFormData.description}
-                      onChange={(e) => setEditFormData({ ...editFormData, description: e.target.value })}
-                      placeholder="Enter detailed description (optional)"
-                      rows={4}
-                    />
-                  </div>
-
-                  <div className="gitlab-issues-form-group">
-                    <label>Priority</label>
-                    <select
-                      value={editFormData.priority}
-                      onChange={(e) => setEditFormData({ ...editFormData, priority: e.target.value })}
-                    >
-                      <option value="CRITICAL">Critical</option>
-                      <option value="HIGH">High</option>
-                      <option value="MEDIUM">Medium</option>
-                      <option value="LOW">Low</option>
-                    </select>
-                  </div>
-
-                  <div className="gitlab-issues-form-group">
-                    <label>Labels (comma-separated)</label>
-                    <input
-                      type="text"
-                      value={editFormData.labels}
-                      onChange={(e) => setEditFormData({ ...editFormData, labels: e.target.value })}
-                      placeholder="e.g.: bug, high, urgent"
-                    />
-                  </div>
-
-                  <div className="gitlab-issues-form-group">
-                    <label>Assigned To</label>
-                    <select
-                      value={editFormData.assignee_id}
-                      onChange={(e) => setEditFormData({ ...editFormData, assignee_id: e.target.value })}
-                    >
-                      <option value="">-- Select team member --</option>
-                      {projectMembers.map((member) => (
-                        <option key={member.id} value={member.id}>
-                          {member.full_name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <button type="submit" className="gitlab-issues-btn gitlab-issues-btn-primary">
-                    Update Issue
-                  </button>
-                </form>
-              )}
-
               {selectedIssue.gitlab_web_url && (
                 <div className="gitlab-issues-detail-link">
                   <a href={selectedIssue.gitlab_web_url} target="_blank" rel="noopener noreferrer">
@@ -809,6 +680,17 @@ export default function GitlabIssuePage() {
           )}
         </div>
       </div>
+
+      {/* Form Modal for Create/Edit */}
+      <GitlabIssueFormModal
+        isOpen={showFormModal}
+        mode={formModalMode}
+        initialData={formModalMode === 'edit' && selectedIssue ? selectedIssue : undefined}
+        projectMembers={projectMembers}
+        tasks={tasks}
+        onSubmit={handleFormModalSubmit}
+        onClose={() => setShowFormModal(false)}
+      />
 
       {/* Custom Delete Confirmation Modal */}
       {deleteConfirm?.show && (

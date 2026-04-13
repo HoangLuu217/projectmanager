@@ -332,11 +332,11 @@ export default function SprintPage() {
   return (
     <section className="dashboard-section projects-hub" style={{ backgroundColor: '#ffffff', display: 'flex', flexDirection: 'column', height: '100%', minHeight: '100vh' }}>
       {/* BREADCRUMB + FILTERS + BUTTONS */}
-      <div style={{ padding: '16px 0' }}>
+      <div style={{ padding: '16px 24px', borderRadius: '8px 8px 0 0', backgroundColor: '#f9fafb' }}>
         <p className="small text-muted mb-2" style={{ margin: 0 }}>
-          <span onClick={() => navigate('/home')} style={{ cursor: 'pointer', color: '#0284c7', textDecoration: 'none' }}>Project Hub</span>
+          <span onClick={() => navigate('/home')} style={{ cursor: 'pointer', color: '#1f2937', textDecoration: 'none', fontWeight: 400 }}>Project Hub</span>
           {' / '}
-          <span onClick={() => navigate(`/projects/${id}`)} style={{ cursor: 'pointer', color: '#0284c7', textDecoration: 'none' }}>Projects</span>
+          <span onClick={() => navigate(`/projects/${id}`)} style={{ cursor: 'pointer', color: '#1f2937', textDecoration: 'none', fontWeight: 400 }}>Projects</span>
           {' / '}
           <strong className="text-body">Sprints</strong>
         </p>
