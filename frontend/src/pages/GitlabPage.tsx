@@ -13,6 +13,7 @@ import {
 import type { GitlabOutletContext } from './gitlab/GitlabContext.ts';
 import { formatVietnamDateTime } from '../utils/datetime';
 import { useAuth } from '../auth/AuthContext';
+import { getTokenSubject } from '../auth/authUtils';
 import {
   connectTeamRealtimeSocket,
   disconnectTeamRealtimeSocket,
@@ -149,8 +150,10 @@ export default function GitlabPage() {
     return () => unsubscribe();
   }, [effectiveProjectId, accessToken]);
 
-  const canSync =
-    skipPermissionChecks || myPermissions.includes('MANAGE_PERMISSIONS') || myPermissions.includes('MANAGE_MEMBER');
+  const currentUserId = getTokenSubject(accessToken);
+  const isProjectCreator = Boolean(project && Number.isFinite(currentUserId) && project.created_by === currentUserId);
+
+  const canSync = skipPermissionChecks || isProjectCreator;
   const canUpdateVulnerability =
     skipPermissionChecks || myPermissions.includes('VIEW_SECURITY') || myPermissions.includes('MANAGE_PERMISSIONS');
   const canManageVulnerabilityPlanning = skipPermissionChecks || myPermissions.includes('MANAGE_PERMISSIONS');
@@ -201,8 +204,7 @@ export default function GitlabPage() {
       if (cachedPermissions) {
         setMyPermissions(cachedPermissions);
         setCheckingAccess(false);
-        const cachedCanSync =
-          skipPermissionChecks || cachedPermissions.includes('MANAGE_PERMISSIONS') || cachedPermissions.includes('MANAGE_MEMBER');
+        const cachedCanSync = skipPermissionChecks;
         if (!cachedGitlabData) {
           void loadGitlabData(effectiveProjectId, cachedCanSync);
         }
@@ -228,8 +230,7 @@ export default function GitlabPage() {
         setMyPermissions(permissions);
         writeCachedPermissions(effectiveProjectId, permissions);
         if (!cachedPermissions && !cachedGitlabData) {
-          const permissionCanSync =
-            skipPermissionChecks || permissions.includes('MANAGE_PERMISSIONS') || permissions.includes('MANAGE_MEMBER');
+          const permissionCanSync = skipPermissionChecks;
           void loadGitlabData(effectiveProjectId, permissionCanSync);
         }
       } catch {
@@ -489,23 +490,27 @@ export default function GitlabPage() {
             <div className={`gitlab-sync-meta ${isDataStale ? 'is-stale' : ''}`}>
               {lastSyncedAt ? `Last sync ${formatVietnamDateTime(lastSyncedAt)}${isDataStale ? ' � stale' : ''}` : 'Not synced yet'}
             </div>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => void handleRefreshGitlabData()}
-              disabled={loadingData || syncing}
-            >
-              Refresh cache
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => void handleSyncAll()}
-              disabled={!canSync || syncing}
-              title={canSync ? 'Dong bo toan bo du lieu GitLab' : 'Ban chua co quyen sync du lieu GitLab cho project nay'}
-            >
-              {syncing ? 'Dang sync...' : 'Sync All'}
-            </button>
+            {canSync ? (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => void handleRefreshGitlabData()}
+                  disabled={loadingData || syncing}
+                >
+                  Refresh cache
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => void handleSyncAll()}
+                  disabled={syncing}
+                  title="Dong bo toan bo du lieu GitLab"
+                >
+                  {syncing ? 'Dang sync...' : 'Sync All'}
+                </button>
+              </>
+            ) : null}
           </div>
         </div>
       )}

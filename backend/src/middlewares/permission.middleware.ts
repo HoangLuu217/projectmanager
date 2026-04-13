@@ -5,6 +5,7 @@ import { ProjectMember, ProjectRole } from "../models/project-member.model";
 import { ProjectMemberPermission, ProjectPermission } from "../models/project-member-permission.model";
 import { Sprint } from "../models/sprint.model";
 import { Task } from "../models/task.model";
+import { Project } from "../models/project.model";
 
 const ADMIN_BYPASS_PERMISSIONS = new Set<ProjectPermission>([
   ProjectPermission.VIEW_PROJECT,
@@ -102,6 +103,46 @@ async function resolveProjectId(req: Request): Promise<number | null> {
 
   return null;
 }
+
+export const requireProjectCreator =
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const user = (req as AuthenticatedRequest).user;
+      if (!user) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      if (String(user.role || "").toLowerCase() === "admin") {
+        return next();
+      }
+
+      const projectId = await resolveProjectId(req);
+      if (!projectId || isNaN(projectId)) {
+        return res.status(400).json({ message: "Project ID required" });
+      }
+
+      const project = await AppDataSource.getRepository(Project).findOne({
+        where: { id: Number(projectId) },
+        select: ["id", "created_by"],
+      });
+
+      if (!project) {
+        return res.status(404).json({ message: "Project not found" });
+      }
+
+      if (project.created_by !== user.sub) {
+        return res.status(403).json({ message: "Only project creator can perform this action" });
+      }
+
+      return next();
+    } catch (error: any) {
+      console.error("Project creator check failed:", error);
+      return res.status(500).json({
+        message: "Project creator check failed",
+        error: error?.message ?? String(error),
+      });
+    }
+  };
 
 export const requireProjectPermission =
   (permission: ProjectPermission) =>

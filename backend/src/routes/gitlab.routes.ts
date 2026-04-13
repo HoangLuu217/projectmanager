@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { GitlabController } from '../controllers/gitlab.controller';
 import { authenticateAccessToken } from '../middlewares/auth.middleware';
+import { requireProjectCreator } from '../middlewares/permission.middleware';
 import { validateGitlabWebhook } from '../middlewares/webhook.middleware';
 import { syncVulnerabilitiesFromReport } from '../services/gitlab-sast-parser';
 const router = Router();
@@ -43,14 +44,14 @@ router.put('/webhook/:projectId/:hookId', (req, res) => controller.updateProject
 router.delete('/webhook/:projectId/:hookId', (req, res) => controller.deleteProjectWebhook(req, res));
 router.post('/webhook/:projectId/:hookId/test', (req, res) => controller.testProjectWebhook(req, res));
 
-router.post('/sync/:projectId', (req, res) => controller.syncAll(req, res));
-router.post('/sync/:projectId/reset', (req, res) => controller.resetAndSync(req, res));
-router.post('/sync/:projectId/commits', (req, res) => controller.syncCommits(req, res));
-router.post('/sync/:projectId/merge-requests', (req, res) => controller.syncMergeRequests(req, res));
-router.post('/sync/:projectId/pipelines', (req, res) => controller.syncPipelines(req, res));
-router.post('/sync/:projectId/pipelines/backfill', (req, res) => controller.backfillPipelineData(req, res));
-router.post('/sync/:projectId/events', (req, res) => controller.syncProjectEvents(req, res));
-router.post('/sync/:projectId/issues', (req, res) => controller.syncIssues(req, res));
+router.post('/sync/:projectId', requireProjectCreator, (req, res) => controller.syncAll(req, res));
+router.post('/sync/:projectId/reset', requireProjectCreator, (req, res) => controller.resetAndSync(req, res));
+router.post('/sync/:projectId/commits', requireProjectCreator, (req, res) => controller.syncCommits(req, res));
+router.post('/sync/:projectId/merge-requests', requireProjectCreator, (req, res) => controller.syncMergeRequests(req, res));
+router.post('/sync/:projectId/pipelines', requireProjectCreator, (req, res) => controller.syncPipelines(req, res));
+router.post('/sync/:projectId/pipelines/backfill', requireProjectCreator, (req, res) => controller.backfillPipelineData(req, res));
+router.post('/sync/:projectId/events', requireProjectCreator, (req, res) => controller.syncProjectEvents(req, res));
+router.post('/sync/:projectId/issues', requireProjectCreator, (req, res) => controller.syncIssues(req, res));
 
 router.get('/:projectId/commits', (req, res) => controller.getCommits(req, res));
 router.get('/:projectId/commits/:sha', (req, res) => controller.getCommitDetails(req, res));
@@ -77,7 +78,7 @@ router.post('/:projectId/issues/:issueId/close', (req, res) => controller.closeI
 router.post('/:projectId/issues/:issueId/reopen', (req, res) => controller.reopenIssue(req, res));
 
 router.get('/:projectId/vulnerabilities', (req, res) => controller.getVulnerabilities(req, res));
-router.post('/sync/:projectId/vulnerabilities', (req, res) => controller.syncVulnerabilities(req, res));
+router.post('/sync/:projectId/vulnerabilities', requireProjectCreator, (req, res) => controller.syncVulnerabilities(req, res));
 router.patch('/vulnerabilities/:id', (req, res) => controller.updateVulnerability(req, res));
 
 export default router;
