@@ -5,17 +5,19 @@ import { AdminLayout } from './components/layout/AdminLayout';
 import { Dashboard } from './pages/Dashboard';
 import { AdminUsersPage } from './pages/admin/AdminUsersPage';
 import { AdminProjectsPage } from './pages/admin/AdminProjectsPage';
+import { AdminProjectTeamsPage } from './pages/admin/AdminProjectTeamsPage';
+import { AdminProjectWorkspacePage } from './pages/admin/AdminProjectWorkspacePage';
 import { AdminSecurityPage } from './pages/admin/AdminSecurityPage';
 import { AdminAuditPage } from './pages/admin/AdminAuditPage';
 import { AdminSettingsPage } from './pages/admin/AdminSettingsPage';
 import { AdminSprintAnalyticsPage } from './pages/admin/AdminSprintAnalyticsPage';
-import { AdminProjectWorkspacePage } from './pages/admin/AdminProjectWorkspacePage';
 import { AdminSprintManagementPage } from './pages/admin/AdminSprintManagementPage';
 import { AdminTaskManagementPage } from './pages/admin/AdminTaskManagementPage';
 import { AdminGitlabIssueManagementPage } from './pages/admin/AdminGitlabIssueManagementPage';
 // import { AdminMeetingManagementPage } from './pages/admin/AdminMeetingManagementPage';
 import { MyProjectsPage } from './pages/MyProjectsPage';
 import { ProfilePage } from './pages/ProfilePage';
+import { UserProfileViewPage } from './pages/UserProfileViewPage.tsx';
 import { ActivityPage } from './pages/ActivityPage';
 import { NotificationsPage } from './pages/NotificationsPage';
 import { TeamListPage } from './pages/TeamListPage';
@@ -26,6 +28,7 @@ import { ProjectDetailPage } from './pages/ProjectDetailPage';
 import { ProjectActivityPage } from './pages/ProjectActivityPage';
 import { ProjectWebhookPage } from './pages/ProjectWebhookPage';
 import { ProjectMembersPage } from './pages/ProjectMembersPage';
+import { AdminProjectActivityPage } from './pages/admin/AdminProjectActivityPage';
 import { ProtectedRoute } from './auth/ProtectedRoute';
 import { AppLayout } from './components/layout/AppLayout';
 import TaskPage from './pages/TasksPage';
@@ -63,7 +66,7 @@ function App() {
       />
       <Route
         element={
-          <ProtectedRoute>
+          <ProtectedRoute requiredRole="member" redirectTo="/admin">
             <AppLayout />
           </ProtectedRoute>
         }
@@ -88,6 +91,10 @@ function App() {
         <Route
           path="/profile"
           element={<ProfilePage />}
+        />
+        <Route
+          path="/users/:userId/profile"
+          element={<UserProfileViewPage />}
         />
         <Route
           path="/activity"
@@ -133,21 +140,24 @@ function App() {
       <Route
         path="/admin"
         element={
-          <ProtectedRoute requiredRole="admin">
+          <ProtectedRoute requiredRole="admin" redirectTo="/home">
             <AdminLayout />
           </ProtectedRoute>
         }
       >
         <Route index element={<Dashboard />} />
         <Route path="users" element={<AdminUsersPage />} />
+        <Route path="users/:userId/profile" element={<UserProfileViewPage />} />
         <Route path="projects" element={<AdminProjectsPage />} />
-
         <Route path="security" element={<AdminSecurityPage />} />
         <Route path="audit" element={<AdminAuditPage />} />
         <Route path="settings" element={<AdminSettingsPage />} />
         <Route path="profile" element={<ProfilePage />} />
         <Route path="projects/:projectId" element={<AdminProjectWorkspacePage />} />
         <Route path="projects/:projectId/members" element={<ProjectMembersPage />} />
+        <Route path="projects/:projectId/activity" element={<AdminProjectActivityPage />} />
+        <Route path="projects/:projectId/webhook" element={<ProjectWebhookPage />} />
+        <Route path="projects/:projectId/teams" element={<AdminProjectTeamsPage />} />
         <Route path="projects/:projectId/sprints" element={<AdminSprintManagementPage />} />
         <Route path="projects/:projectId/sprints/:sprintId/analytics" element={<AdminSprintAnalyticsPage />} />
         <Route path="projects/:projectId/sprints/:sprintId/tasks" element={<AdminTaskManagementPage />} />

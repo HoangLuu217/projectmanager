@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import type { UserInfo } from '../../services/user.service';
 import { userService } from '../../services/user.service';
 import { useAuth } from '../../auth/AuthContext';
@@ -21,9 +21,10 @@ import type { SearchResult } from '../../services/search.service';
 type TopBarProps = {
   user?: UserInfo | null;
   notificationsCount?: number;
+  onToggleSidebar?: () => void;
 };
 
-export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
+export const TopBar = ({ user, notificationsCount, onToggleSidebar }: TopBarProps) => {
   const navigate = useNavigate();
   const { logout, accessToken } = useAuth();
   const [isAvatarMenuOpen, setIsAvatarMenuOpen] = useState(false);
@@ -315,6 +316,16 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
 
   return (
     <header className="topbar">
+      {onToggleSidebar ? (
+        <button
+          type="button"
+          className="mobile-sidebar-toggle"
+          onClick={onToggleSidebar}
+          aria-label="Toggle navigation menu"
+        >
+          <i className="bi bi-list" aria-hidden="true" />
+        </button>
+      ) : null}
       <div className="topbar-greeting">
         <span>Welcome back</span>
         <strong>{displayName}</strong>
@@ -387,8 +398,24 @@ export const TopBar = ({ user, notificationsCount }: TopBarProps) => {
         </button>
         {isAvatarMenuOpen && (
           <div className="dropdown-menu">
-            <button type="button" onClick={() => void logout()}>
-              Logout
+            <Link
+              to="/profile"
+              className="dropdown-menu__item"
+              onClick={() => setIsAvatarMenuOpen(false)}
+            >
+              <i className="bi bi-person" aria-hidden="true" />
+              <span>Profile</span>
+            </Link>
+            <button
+              type="button"
+              className="dropdown-menu__item"
+              onClick={() => {
+                setIsAvatarMenuOpen(false);
+                void logout();
+              }}
+            >
+              <i className="bi bi-box-arrow-right" aria-hidden="true" />
+              <span>Log out</span>
             </button>
           </div>
         )}

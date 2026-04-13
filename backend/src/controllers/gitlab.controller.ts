@@ -740,10 +740,21 @@ export class GitlabController {
             ? (assigned_to ?? null)
             : vuln.assigned_to;
 
-        if (!effectiveAssigneeId || actorUserId !== effectiveAssigneeId) {
-          return res.status(403).json({
-            message: 'Chi nguoi dang duoc assign moi duoc chuyen trang thai vulnerability',
-          });
+        // Nếu là chuyển từ FIXED sang VERIFIED, thường là do Mentor/QA làm
+        // Chúng ta cho phép Project Owner hoặc chính Assignee thực hiện việc này
+        if (nextStatus === VulnerabilityStatus.VERIFIED && previousStatus === VulnerabilityStatus.FIXED) {
+          if (actorMember.role !== ProjectRole.OWNER && actorUserId !== effectiveAssigneeId) {
+             return res.status(403).json({
+               message: 'Chỉ Owner hoặc người xử lý (Assignee) mới được chuyển trạng thái sang VERIFIED',
+             });
+          }
+        } else {
+          // Các trạng thái khác (OPEN -> IN_PROGRESS -> FIXED) chỉ cho chính Assignee làm
+          if (!effectiveAssigneeId || actorUserId !== effectiveAssigneeId) {
+            return res.status(403).json({
+              message: 'Chỉ người đang được assign mới được chuyển trạng thái vulnerability',
+            });
+          }
         }
       }
 

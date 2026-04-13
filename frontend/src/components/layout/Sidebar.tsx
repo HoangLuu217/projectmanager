@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { projectService, type Project } from '../../services/project.service';
+import { userService } from '../../services/user.service';
 import { FAVORITE_PROJECTS_UPDATED_EVENT, type FavoriteProjectsUpdatedDetail } from '../../utils/project-events';
 
-export const Sidebar = () => {
+type SidebarProps = {
+  isOpen: boolean;
+  onClose: () => void;
+};
+
+export const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
   const location = useLocation();
   const projectMatch = location.pathname.match(/^\/projects\/(\d+)(?:\/|$)/);
   const projectId = projectMatch ? Number(projectMatch[1]) : null;
@@ -19,6 +25,10 @@ export const Sidebar = () => {
   const [isFavoriteLoading, setIsFavoriteLoading] = useState(false);
   const [favoriteActionProjectId, setFavoriteActionProjectId] = useState<number | null>(null);
   const [projectMemberCount, setProjectMemberCount] = useState<number | null>(null);
+  const [currentProjectName, setCurrentProjectName] = useState<string>('');
+  const [currentUserId, setCurrentUserId] = useState<number | null>(null);
+  const [canManageWebhook, setCanManageWebhook] = useState(false);
+  const [isProjectOwnerByMembership, setIsProjectOwnerByMembership] = useState(false);
 
   const loadFavoriteProjects = useCallback(async () => {
     try {
@@ -50,8 +60,34 @@ export const Sidebar = () => {
   }, [loadFavoriteProjects]);
 
   useEffect(() => {
+    if (!isProjectWorkspace) {
+      setCurrentUserId(null);
+      return;
+    }
+
+    let isMounted = true;
+    void userService
+      .getCurrentUser()
+      .then((currentUser) => {
+        if (isMounted) {
+          setCurrentUserId(currentUser.id);
+        }
+      })
+      .catch(() => {
+        if (isMounted) {
+          setCurrentUserId(null);
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [isProjectWorkspace]);
+
+  useEffect(() => {
     if (!isProjectWorkspace || !projectId) {
       setProjectMemberCount(null);
+      setIsProjectOwnerByMembership(false);
       return;
     }
 
@@ -64,10 +100,15 @@ export const Sidebar = () => {
           return;
         }
         setProjectMemberCount(members.length);
+        const ownerMember = members.some(
+          (member) => member.userId === currentUserId && String(member.role || '').toLowerCase() === 'owner',
+        );
+        setIsProjectOwnerByMembership(ownerMember);
       } catch (error) {
         console.error('Failed to load project member count:', error);
         if (isMounted) {
           setProjectMemberCount(null);
+          setIsProjectOwnerByMembership(false);
         }
       }
     })();
@@ -75,7 +116,49 @@ export const Sidebar = () => {
     return () => {
       isMounted = false;
     };
-  }, [isProjectWorkspace, projectId, location.pathname]);
+  }, [isProjectWorkspace, projectId, location.pathname, currentUserId]);
+
+  useEffect(() => {
+    if (!isProjectWorkspace || !projectId) {
+      setCurrentProjectName('');
+      setCanManageWebhook(false);
+      return;
+    }
+
+    const cachedProjectName = favoriteProjects.find((project) => project.id === projectId)?.name;
+    if (cachedProjectName) {
+      setCurrentProjectName(cachedProjectName);
+    }
+
+    let isMounted = true;
+    void projectService
+      .getProjectById(projectId)
+      .then((project) => {
+        if (!isMounted) {
+          return;
+        }
+        setCurrentProjectName(project.name?.trim() || `Project #${projectId}`);
+        const ownerByRole = String(project.memberRole || '').toLowerCase() === 'owner';
+        const ownerByCreator = Number.isFinite(currentUserId ?? NaN) && project.created_by === currentUserId;
+        setCanManageWebhook(ownerByRole || ownerByCreator || isProjectOwnerByMembership);
+      })
+      .catch(() => {
+        if (isMounted && !cachedProjectName) {
+          setCurrentProjectName(`Project #${projectId}`);
+        }
+        if (isMounted) {
+          setCanManageWebhook(false);
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [favoriteProjects, isProjectWorkspace, projectId, currentUserId, isProjectOwnerByMembership]);
+
+  const sidebarSubtitle = isProjectWorkspace
+    ? currentProjectName || `Project #${projectId}`
+    : 'Workspace';
 
   useEffect(() => {
     const handleFavoriteProjectsUpdated = (event: Event) => {
@@ -112,13 +195,13 @@ export const Sidebar = () => {
   );
 
   return (
-    <aside className="sidebar">
+    <aside className={`sidebar${isOpen ? ' is-open' : ''}`}>
       <div className="sidebar-brand">
         <div>
           <Link to="/home" className="brand-title sidebar-brand__title-link">
             Project Hub
           </Link>
-          <p className="brand-subtitle">Workspace</p>
+          <p className="brand-subtitle">{sidebarSubtitle}</p>
         </div>
       </div>
 
@@ -283,42 +366,50 @@ export const Sidebar = () => {
                 <i className="bi bi-chevron-right sidebar-link__chevron" aria-hidden="true" />
               </button>
               <div className="sidebar-settings-submenu" role="menu">
-                <Link
-                  to={`/projects/${projectId}?settings=token#project-settings`}
-                  className="sidebar-sub-link"
-                  role="menuitem"
-                  onClick={() => setSettingsPinned(true)}
-                >
-                  <i className="bi bi-key sidebar-sub-link__icon" aria-hidden="true" />
-                  <span>Project Access Token</span>
-                </Link>
-                <Link
-                  to={`/projects/${projectId}?settings=repository#project-settings`}
-                  className="sidebar-sub-link"
-                  role="menuitem"
-                  onClick={() => setSettingsPinned(true)}
-                >
-                  <i className="bi bi-folder2-open sidebar-sub-link__icon" aria-hidden="true" />
-                  <span>Repository</span>
-                </Link>
-                <Link
-                  to={`/projects/${projectId}?settings=edit#project-settings`}
-                  className="sidebar-sub-link"
-                  role="menuitem"
-                  onClick={() => setSettingsPinned(true)}
-                >
-                  <i className="bi bi-pencil-square sidebar-sub-link__icon" aria-hidden="true" />
-                  <span>Edit project</span>
-                </Link>
-                <NavLink
-                  to={`/projects/${projectId}/webhook`}
-                  className={({ isActive }) => `sidebar-sub-link${isActive ? ' active' : ''}`}
-                  role="menuitem"
-                  onClick={() => setSettingsPinned(true)}
-                >
-                  <i className="bi bi-broadcast-pin sidebar-sub-link__icon" aria-hidden="true" />
-                  <span>Webhook</span>
-                </NavLink>
+                {canManageWebhook ? (
+                  <>
+                    <Link
+                      to={`/projects/${projectId}?settings=token#project-settings`}
+                      className="sidebar-sub-link"
+                      role="menuitem"
+                      onClick={() => setSettingsPinned(true)}
+                    >
+                      <i className="bi bi-key sidebar-sub-link__icon" aria-hidden="true" />
+                      <span>GitLab Access Token</span>
+                    </Link>
+                    <Link
+                      to={`/projects/${projectId}?settings=repository#project-settings`}
+                      className="sidebar-sub-link"
+                      role="menuitem"
+                      onClick={() => setSettingsPinned(true)}
+                    >
+                      <i className="bi bi-folder2-open sidebar-sub-link__icon" aria-hidden="true" />
+                      <span>Repository</span>
+                    </Link>
+                  </>
+                ) : null}
+                {canManageWebhook ? (
+                  <Link
+                    to={`/projects/${projectId}?settings=edit#project-settings`}
+                    className="sidebar-sub-link"
+                    role="menuitem"
+                    onClick={() => setSettingsPinned(true)}
+                  >
+                    <i className="bi bi-pencil-square sidebar-sub-link__icon" aria-hidden="true" />
+                    <span>Edit project</span>
+                  </Link>
+                ) : null}
+                {canManageWebhook ? (
+                  <NavLink
+                    to={`/projects/${projectId}/webhook`}
+                    className={({ isActive }) => `sidebar-sub-link${isActive ? ' active' : ''}`}
+                    role="menuitem"
+                    onClick={() => setSettingsPinned(true)}
+                  >
+                    <i className="bi bi-broadcast-pin sidebar-sub-link__icon" aria-hidden="true" />
+                    <span>Gitlab Webhook</span>
+                  </NavLink>
+                ) : null}
                 {projectMemberCount === 1 ? null : (
                   <Link
                     to={`/projects/${projectId}?settings=leave#project-settings`}
@@ -330,15 +421,17 @@ export const Sidebar = () => {
                     <span>Leave project</span>
                   </Link>
                 )}
-                <Link
-                  to={`/projects/${projectId}?settings=delete#project-settings`}
-                  className="sidebar-sub-link danger"
-                  role="menuitem"
-                  onClick={() => setSettingsPinned(true)}
-                >
-                  <i className="bi bi-trash sidebar-sub-link__icon" aria-hidden="true" />
-                  <span>Delete project</span>
-                </Link>
+                {canManageWebhook ? (
+                  <Link
+                    to={`/projects/${projectId}?settings=delete#project-settings`}
+                    className="sidebar-sub-link danger"
+                    role="menuitem"
+                    onClick={() => setSettingsPinned(true)}
+                  >
+                    <i className="bi bi-trash sidebar-sub-link__icon" aria-hidden="true" />
+                    <span>Delete project</span>
+                  </Link>
+                ) : null}
                 
               </div>
             </div>

@@ -260,17 +260,20 @@ export default function GitlabSecurity() {
                       status: nextStatus,
                     };
 
-                    // Nếu hiện tại hoặc tiếp theo là FIXED/VERIFIED, phải gửi evidence URLs
+                    // Luôn gửi kèm evidence hiện tại (hoặc giá trị vừa nháp) để tránh bị backend xóa mất
+                    const finalFix = fixEvidenceUrl || item.fix_evidence_url || null;
+                    const finalVerify = verifyEvidenceUrl || item.verify_evidence_url || null;
+
                     const isCurFixed = item.status === 'FIXED' || item.status === 'VERIFIED';
                     const isNextFixed = nextStatus === 'FIXED' || nextStatus === 'VERIFIED';
                     const isNextVerified = nextStatus === 'VERIFIED';
 
-                    if (isCurFixed || isNextFixed) {
-                      payload.fix_evidence_url = fixEvidenceUrl || null;
+                    if (isCurFixed || isNextFixed || finalFix) {
+                      payload.fix_evidence_url = finalFix;
                     }
 
-                    if (isCurFixed || isNextVerified) {
-                      payload.verify_evidence_url = verifyEvidenceUrl || null;
+                    if (item.status === 'VERIFIED' || isNextVerified || finalVerify) {
+                      payload.verify_evidence_url = finalVerify;
                     }
 
                     void handleUpdateVulnerability(item.id, payload);
@@ -332,25 +335,41 @@ export default function GitlabSecurity() {
                   disabled={!canManageVulnerabilityPlanning}
                 />
 
-                <input
-                  type="url"
-                  className="gl-sec-select gl-evidence-input"
-                  value={getEvidenceDraftValue(item.id, 'fix', item.fix_evidence_url)}
-                  placeholder="MR link for FIXED"
-                  onChange={(e) => setEvidenceDraftValue(item.id, 'fix', e.target.value)}
-                  onBlur={() => void persistEvidence(item.id, 'fix')}
-                  disabled={!canUpdateVulnerability}
-                />
+                <div style={{ display: 'flex', gap: '4px', width: '100%' }}>
+                  <input
+                    type="url"
+                    className="gl-sec-select gl-evidence-input"
+                    value={getEvidenceDraftValue(item.id, 'fix', item.fix_evidence_url)}
+                    placeholder="MR link for FIXED"
+                    onChange={(e) => setEvidenceDraftValue(item.id, 'fix', e.target.value)}
+                    onBlur={() => void persistEvidence(item.id, 'fix')}
+                    disabled={!canUpdateVulnerability}
+                    style={{ flex: 1 }}
+                  />
+                  {item.fix_evidence_url && (
+                    <a href={item.fix_evidence_url} target="_blank" rel="noreferrer" className="btn btn-secondary" style={{ padding: '0 8px', display: 'flex', alignItems: 'center' }} title="Visit link">
+                      <i className="bi bi-box-arrow-up-right" />
+                    </a>
+                  )}
+                </div>
 
-                <input
-                  type="url"
-                  className="gl-sec-select gl-evidence-input"
-                  value={getEvidenceDraftValue(item.id, 'verify', item.verify_evidence_url)}
-                  placeholder="Verification link for VERIFIED"
-                  onChange={(e) => setEvidenceDraftValue(item.id, 'verify', e.target.value)}
-                  onBlur={() => void persistEvidence(item.id, 'verify')}
-                  disabled={!canUpdateVulnerability}
-                />
+                <div style={{ display: 'flex', gap: '4px', width: '100%' }}>
+                  <input
+                    type="url"
+                    className="gl-sec-select gl-evidence-input"
+                    value={getEvidenceDraftValue(item.id, 'verify', item.verify_evidence_url)}
+                    placeholder="Verification link for VERIFIED"
+                    onChange={(e) => setEvidenceDraftValue(item.id, 'verify', e.target.value)}
+                    onBlur={() => void persistEvidence(item.id, 'verify')}
+                    disabled={!canUpdateVulnerability}
+                    style={{ flex: 1 }}
+                  />
+                  {item.verify_evidence_url && (
+                    <a href={item.verify_evidence_url} target="_blank" rel="noreferrer" className="btn btn-secondary" style={{ padding: '0 8px', display: 'flex', alignItems: 'center' }} title="Visit link">
+                      <i className="bi bi-box-arrow-up-right" />
+                    </a>
+                  )}
+                </div>
               </div>
             </div>
 

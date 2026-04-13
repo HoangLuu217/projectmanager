@@ -3,10 +3,88 @@ import { TaskHistory } from '../models/task-history.model';
 import { ProjectActivity } from '../models/project-activity.model';
 import { User, UserRole } from '../models/user.model';
 import { UserProvider } from '../models/user-provider.model';
+import { AuthProvider } from '../models/user-provider.model';
+import { ProjectMember } from '../models/project-member.model';
 import { ILike } from 'typeorm';
 import { ProjectRole } from '../models/project-member.model';
 
 class UserService {
+  async getUserProfileForViewer(viewerUserId: number, targetUserId: number, activityLimit: number = 20) {
+    const userRepo = AppDataSource.getRepository(User);
+    const projectMemberRepo = AppDataSource.getRepository(ProjectMember);
+
+    const [viewer, targetUser] = await Promise.all([
+      userRepo.findOne({ where: { id: viewerUserId } }),
+      userRepo.findOne({ where: { id: targetUserId }, relations: ['providers'] }),
+    ]);
+
+    if (!viewer) {
+      throw new Error('VIEWER_NOT_FOUND');
+    }
+
+    if (!targetUser) {
+      throw new Error('USER_NOT_FOUND');
+    }
+
+    let canView = viewerUserId === targetUserId || viewer.role === UserRole.ADMIN;
+
+    if (!canView) {
+      const sharedProjectCount = await projectMemberRepo
+        .createQueryBuilder('viewer_member')
+        .innerJoin(
+          ProjectMember,
+          'target_member',
+          'target_member.projectId = viewer_member.projectId AND target_member.userId = :targetUserId',
+          { targetUserId },
+        )
+        .where('viewer_member.userId = :viewerUserId', { viewerUserId })
+        .getCount();
+
+      canView = sharedProjectCount > 0;
+    }
+
+    if (!canView) {
+      throw new Error('FORBIDDEN_PROFILE_ACCESS');
+    }
+
+    const [memberships, activities] = await Promise.all([
+      projectMemberRepo.find({
+        where: { userId: targetUserId },
+        relations: ['project'],
+        order: { joinedAt: 'DESC' },
+      }),
+      this.getUserActivities(targetUserId, activityLimit),
+    ]);
+
+    const gitlabProvider = (targetUser.providers || []).find(
+      (provider) => provider.provider === AuthProvider.GITLAB,
+    );
+
+    return {
+      user: {
+        id: targetUser.id,
+        email: targetUser.email,
+        full_name: targetUser.full_name,
+        avatar_url: targetUser.avatar_url,
+        role: targetUser.role,
+        is_active: targetUser.is_active,
+        created_at: targetUser.created_at,
+        gitlab_username: gitlabProvider?.provider_email ?? gitlabProvider?.provider_id ?? null,
+      },
+      joined_projects: memberships.map((membership) => ({
+        id: membership.project?.id,
+        name: membership.project?.name,
+        description: membership.project?.description ?? null,
+        status: membership.project?.status ?? null,
+        memberRole: membership.role,
+        joinedAt: membership.joinedAt,
+        gitlabProjectId: membership.project?.gitlabProjectId ?? null,
+        gitlabProjectUrl: membership.project?.gitlabProjectUrl ?? null,
+      })),
+      activities,
+    };
+  }
+
   async getUsersForAdmin(options?: { query?: string; limit?: number }) {
     const userRepo = AppDataSource.getRepository(User);
     const query = options?.query?.trim() ?? '';

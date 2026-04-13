@@ -6,9 +6,10 @@ import { getTokenRole } from './authUtils';
 type ProtectedRouteProps = {
   children: ReactNode;
   requiredRole?: string;
+  redirectTo?: string;
 };
 
-export const ProtectedRoute = ({ children, requiredRole }: ProtectedRouteProps) => {
+export const ProtectedRoute = ({ children, requiredRole, redirectTo = '/home' }: ProtectedRouteProps) => {
   const { isAuthenticated, accessToken } = useAuth();
 
   if (!isAuthenticated) {
@@ -18,7 +19,7 @@ export const ProtectedRoute = ({ children, requiredRole }: ProtectedRouteProps) 
   if (requiredRole) {
     const role = getTokenRole(accessToken);
     if (role !== requiredRole) {
-      return <Navigate to="/home" replace />;
+      return <Navigate to={redirectTo} replace />;
     }
   }
 

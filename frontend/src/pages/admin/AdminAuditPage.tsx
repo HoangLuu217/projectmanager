@@ -164,7 +164,7 @@ export const AdminAuditPage = () => {
     <section className="admin-section-page">
       <header className="admin-section-page__header">
         <h2>Audit Logs</h2>
-        <p>Luong theo doi log theo tung project trong he thong va log hanh dong user.</p>
+        <p>Admins can view all activity across all projects in the system and user action logs.</p>
       </header>
 
       <div className="admin-section-page__cards">

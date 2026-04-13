@@ -12,6 +12,8 @@ import { TaskComment } from "../models/task-comment.model";
 import { TaskHistory } from "../models/task-history.model";
 import { QualityScore } from "../models/quality-score.model";
 import { ProjectFavorite } from "../models/project-favorite.model";
+import { Team } from "../models/team.model";
+import { TeamMember, TeamMemberStatus } from "../models/team-member.model";
 import { gitlabService } from "./gitlab.service";
 import {
   CreateProjectDto,
@@ -42,6 +44,8 @@ export class ProjectService {
   private taskHistoryRepo = AppDataSource.getRepository(TaskHistory);
   private qualityScoreRepo = AppDataSource.getRepository(QualityScore);
   private projectFavoriteRepo = AppDataSource.getRepository(ProjectFavorite);
+  private teamRepo = AppDataSource.getRepository(Team);
+  private teamMemberRepo = AppDataSource.getRepository(TeamMember);
 
   // ------------------- PROJECTS -------------------
 
@@ -233,17 +237,22 @@ export class ProjectService {
     }
   }
 
-  async getAllProjects(userId?: number) {
+  async getAllProjects(userId?: number, userRole?: string) {
     // If user is not logged in, return empty array (no public projects anymore)
     if (!userId) {
       return [];
     }
 
-    // Check if user is admin
-    const user = await this.userRepo.findOneBy({ id: userId });
-    const isAdmin = user?.role === UserRole.ADMIN;
+    // Check if user is admin: first check token role (fast), then verify with database (accurate)
+    let isAdmin = String(userRole || "").toLowerCase() === "admin";
+    
+    if (isAdmin) {
+      // Verify admin status with database to ensure consistency
+      const user = await this.userRepo.findOneBy({ id: userId });
+      isAdmin = user?.role === UserRole.ADMIN;
+    }
 
-    // If admin, return all projects
+    // If admin, return all projects with GitLab visibility info
     if (isAdmin) {
       const allProjects = await this.projectRepo.find();
       let visibilityByRepoId = new Map<string, string>();
@@ -259,7 +268,7 @@ export class ProjectService {
 
       return allProjects.map((project) => ({
         ...project,
-        memberRole: 'ADMIN' as const,
+        memberRole: "admin" as const,
         gitlabVisibility: project.gitlabProjectId
           ? visibilityByRepoId.get(String(project.gitlabProjectId)) ?? null
           : null,
@@ -649,7 +658,32 @@ export class ProjectService {
     return member;
   }
 
+  private async removeUserFromAllProjectTeams(projectId: number, userId: number) {
+    const projectTeams = await this.teamRepo.find({
+      where: { project_id: projectId },
+      select: ['id'],
+    });
+
+    const teamIds = projectTeams.map((team) => team.id);
+    if (teamIds.length === 0) {
+      return;
+    }
+
+    await this.teamMemberRepo
+      .createQueryBuilder()
+      .update(TeamMember)
+      .set({
+        status: TeamMemberStatus.REMOVED,
+        left_at: new Date(),
+      })
+      .where('user_id = :userId', { userId })
+      .andWhere('status = :activeStatus', { activeStatus: TeamMemberStatus.ACTIVE })
+      .andWhere('team_id IN (:...teamIds)', { teamIds })
+      .execute();
+  }
+
   private async removeMemberEntity(member: ProjectMember) {
+    await this.removeUserFromAllProjectTeams(member.projectId, member.userId);
     await this.projectMemberPermissionRepo.delete({ project_member_id: member.id });
     await this.projectFavoriteRepo.delete({
       user_id: member.userId,

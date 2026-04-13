@@ -113,11 +113,16 @@ export const requireProjectPermission =
         return res.status(401).json({ message: "Unauthorized" });
       }
 
-      // Check if user is admin - admins bypass all permission checks
-      const userRepo = AppDataSource.getRepository(User);
-      const userRecord = await userRepo.findOneBy({ id: user.sub });
-      if (userRecord && userRecord.role === UserRole.ADMIN) {
-        return next();
+      // Check if user is admin: first check token role (fast), then verify with database (accurate)
+      let isTokenAdmin = String(user.role || "").toLowerCase() === "admin";
+      
+      if (isTokenAdmin) {
+        // Verify admin status with database to ensure consistency
+        const userRepo = AppDataSource.getRepository(User);
+        const userRecord = await userRepo.findOneBy({ id: user.sub });
+        if (userRecord && userRecord.role === UserRole.ADMIN) {
+          return next();
+        }
       }
 
       const projectId = await resolveProjectId(req);
