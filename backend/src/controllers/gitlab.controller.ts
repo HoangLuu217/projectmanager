@@ -98,6 +98,9 @@ function runWebhookSyncInBackground(projectId: number, eventType: string): void 
       } else if (eventType === 'Pipeline Hook') {
         const saved = await gitlabService.syncPipelines(projectId);
         result.pipelines_synced = saved;
+      } else if (eventType === 'Issues Hook') {
+        const saved = await gitlabService.syncIssues(projectId);
+        result.issues_synced = saved;
       } else {
         result.message = `Event "${eventType}" received but not handled`;
       }
