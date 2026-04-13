@@ -174,7 +174,7 @@ export const ActivityTable = ({ activities, loading = false, error = null, onRet
 
     const jsonStart = raw.indexOf('{');
     if (jsonStart < 0) {
-      return raw.length > 180 ? `${raw.slice(0, 177)}...` : raw;
+      return raw;
     }
 
     const head = raw.slice(0, jsonStart).trim();
@@ -218,7 +218,7 @@ export const ActivityTable = ({ activities, loading = false, error = null, onRet
   ];
 
   return (
-    <section className="dashboard-section project-detail-panel project-overview-page align-content-start">
+    <section className="dashboard-section project-detail-panel project-overview-page activity-table-page align-content-start">
       <p className="small text-muted mb-2">
         Project Hub / <strong className="text-body">Activity</strong>
       </p>
@@ -241,6 +241,22 @@ export const ActivityTable = ({ activities, loading = false, error = null, onRet
         </div>
       ) : (
         <div>
+          <div className="activity-filter-dropdown d-sm-none mb-2">
+            <label htmlFor="profile-activity-source-filter" className="form-label small text-muted mb-1">Source</label>
+            <select
+              id="profile-activity-source-filter"
+              className="form-select form-select-sm"
+              value={sourceFilter}
+              onChange={(event) => setSourceFilter(event.target.value as 'ALL' | 'GITLAB' | 'INTERNAL')}
+            >
+              {sourceTabs.map((tab) => (
+                <option key={tab.key} value={tab.key}>
+                  {tab.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
           <ul className="nav nav-pills flex-wrap gap-2 mb-3 activity-source-tabs">
             {sourceTabs.map((tab) => (
               <li className="nav-item" key={tab.key}>
@@ -254,6 +270,22 @@ export const ActivityTable = ({ activities, loading = false, error = null, onRet
               </li>
             ))}
           </ul>
+
+          <div className="activity-filter-dropdown d-sm-none mb-2">
+            <label htmlFor="profile-activity-event-filter" className="form-label small text-muted mb-1">Event type</label>
+            <select
+              id="profile-activity-event-filter"
+              className="form-select form-select-sm"
+              value={eventFilter}
+              onChange={(event) => setEventFilter(event.target.value)}
+            >
+              {eventTabs.map((tab) => (
+                <option key={tab.key} value={tab.key}>
+                  {tab.label}
+                </option>
+              ))}
+            </select>
+          </div>
 
           <ul className="nav nav-tabs flex-wrap mb-3 activity-event-tabs">
             {eventTabs.map((tab) => (

@@ -233,10 +233,23 @@ export class ProjectService {
     }
   }
 
-  async getAllProjects(userId?: number) {
+  async getAllProjects(userId?: number, userRole?: string) {
     // If user is not logged in, return empty array (no public projects anymore)
     if (!userId) {
       return [];
+    }
+
+    const isAdmin = String(userRole || "").toLowerCase() === "admin";
+
+    if (isAdmin) {
+      const projects = await this.projectRepo.find({
+        order: { id: "DESC" },
+      });
+      return projects.map((project) => ({
+        ...project,
+        memberRole: "admin",
+        gitlabVisibility: null,
+      }));
     }
 
     // For logged-in users, show all projects where they are members
