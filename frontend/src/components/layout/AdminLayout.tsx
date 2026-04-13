@@ -50,7 +50,7 @@ export const AdminLayout = () => {
           isOpen={isSidebarOpen}
           onToggle={() => setIsSidebarOpen((prev) => !prev)}
           onAfterNavigate={() => {
-            if (!isWideViewport()) {
+            if (!isDesktopViewport()) {
               setIsSidebarOpen(false);
             }
           }}
