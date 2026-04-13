@@ -5,6 +5,7 @@ import { ProjectMemberPermission, ProjectPermission } from "../models/project-me
 import { ProjectActivity } from "../models/project-activity.model";
 import { GitlabConfig } from "../models/gitlab-config.model";
 import { GitlabCommit } from "../models/gitlab-commit.model";
+import { GitlabIssue } from "../models/gitlab-issue.model";
 import { GitlabPipeline, PipelineStatus } from "../models/gitlab-pipeline.model";
 import { GitlabMergeRequest, MergeRequestStatus } from "../models/gitlab-merge-request.model";
 import { Vulnerability, VulnerabilitySeverity, VulnerabilityStatus } from "../models/vulnerability.model";
@@ -52,6 +53,7 @@ export class ProjectService {
   private qualityScoreRepo = AppDataSource.getRepository(QualityScore);
   private qualityScoreTableExistsPromise: Promise<boolean> | null = null;
   private gitlabCommitRepo = AppDataSource.getRepository(GitlabCommit);
+  private gitlabIssueRepo = AppDataSource.getRepository(GitlabIssue);
   private gitlabPipelineRepo = AppDataSource.getRepository(GitlabPipeline);
   private gitlabMrRepo = AppDataSource.getRepository(GitlabMergeRequest);
   private vulnerabilityRepo = AppDataSource.getRepository(Vulnerability);
@@ -1086,49 +1088,94 @@ export class ProjectService {
     await this.projectFavoriteRepo.delete({ project_id: id });
 
     // Xóa theo thứ tự để thoả mãn FK constraints
-    // 1. Lấy tất cả task của project
-    const tasks = await this.taskRepo.find({ where: { project_id: id } });
-    const taskIds = tasks.map((t) => t.id);
+    // 1. Lấy tất cả sprint của project để xử lý task tham chiếu qua sprint_id
+    const projectSprints = await this.sprintRepo.find({
+      where: { project_id: id },
+      select: ["id"],
+    });
+    const sprintIds = projectSprints.map((sprint) => sprint.id);
 
-    if (taskIds.length > 0) {
-      // 2. Xóa TaskComment (phụ thuộc Task)
-      await this.taskCommentRepo.delete({ task_id: In(taskIds) });
+    // 2. Gom toàn bộ task liên quan project (theo project_id và theo sprint_id)
+    const projectTasks = await this.taskRepo.find({
+      where: { project_id: id },
+      select: ["id"],
+    });
 
-      // 3. Xóa TaskHistory (phụ thuộc Task)
-      await this.taskHistoryRepo.delete({ task_id: In(taskIds) });
+    let sprintLinkedTasks: Array<{ id: number }> = [];
+    if (sprintIds.length > 0) {
+      sprintLinkedTasks = await this.taskRepo.find({
+        where: { sprint_id: In(sprintIds) },
+        select: ["id"],
+      });
     }
 
-    // 4. Xóa Task (phụ thuộc Sprint/Project)
-    await this.taskRepo.delete({ project_id: id });
+    const taskIds = Array.from(new Set([...projectTasks, ...sprintLinkedTasks].map((task) => task.id)));
 
-    // 5. Xóa Sprint (phụ thuộc Project)
+    if (taskIds.length > 0) {
+      // 3. Xóa TaskComment (phụ thuộc Task)
+      await this.taskCommentRepo.delete({ task_id: In(taskIds) });
+
+      // 4. Xóa TaskHistory (phụ thuộc Task)
+      await this.taskHistoryRepo.delete({ task_id: In(taskIds) });
+
+      // 5. Xóa Task theo id để bao phủ cả task lệch project_id nhưng vẫn tham chiếu sprint của project
+      await this.taskRepo.delete({ id: In(taskIds) });
+    }
+
+    // 5.1 Defensive cleanup: nếu còn task nào giữ sprint_id của project thì gỡ liên kết trước khi xóa sprint
+    // Trường hợp này có thể xảy ra khi dữ liệu cũ bị lệch project_id/sprint_id.
+    if (sprintIds.length > 0) {
+      await this.taskRepo
+        .createQueryBuilder()
+        .update(Task)
+        .set({ sprint_id: null })
+        .where("sprint_id IN (:...sprintIds)", { sprintIds })
+        .execute();
+    }
+
+    // 6. Xóa Sprint (phụ thuộc Project)
     await this.sprintRepo.delete({ project_id: id });
 
-    // 6. Xóa QualityScore (phụ thuộc Project) nếu bảng tồn tại
+    // 7. Xóa QualityScore (phụ thuộc Project) nếu bảng tồn tại
     const hasQualityScoreTable = await this.hasQualityScoreTable();
     if (hasQualityScoreTable) {
       await this.qualityScoreRepo.delete({ project_id: id });
     }
 
-    // 7. Lấy tất cả members của project
+    // 8. Lấy tất cả members của project
     const members = await this.projectMemberRepo.find({ where: { projectId: id } });
     const memberIds = members.map((m) => m.id);
 
     if (memberIds.length > 0) {
-      // 8. Xóa ProjectMemberPermission (phụ thuộc ProjectMember)
+      // 9. Xóa ProjectMemberPermission (phụ thuộc ProjectMember)
       await this.projectMemberPermissionRepo.delete({ project_member_id: In(memberIds) });
     }
 
-    // 9. Xóa ProjectMember (phụ thuộc Project)
+    // 10. Xóa ProjectMember (phụ thuộc Project)
     await this.projectMemberRepo.delete({ projectId: id });
 
-    // 10. Xóa ProjectActivity (phụ thuộc Project)
+    // 11. Xóa ProjectActivity (phụ thuộc Project)
     await this.projectActivityRepo.delete({ project_id: id });
 
-    // 11. Xóa GitlabConfig (phụ thuộc Project)
+    // 12. Xóa dữ liệu GitLab phụ thuộc GitlabConfig
+    const gitlabConfigs = await this.gitlabConfigRepo.find({
+      where: { project_id: id },
+      select: ["id"],
+    });
+    const gitlabConfigIds = gitlabConfigs.map((config) => config.id);
+
+    if (gitlabConfigIds.length > 0) {
+      await this.vulnerabilityRepo.delete({ gitlab_config_id: In(gitlabConfigIds) });
+      await this.gitlabIssueRepo.delete({ gitlab_config_id: In(gitlabConfigIds) });
+      await this.gitlabMrRepo.delete({ gitlab_config_id: In(gitlabConfigIds) });
+      await this.gitlabCommitRepo.delete({ gitlab_config_id: In(gitlabConfigIds) });
+      await this.gitlabPipelineRepo.delete({ gitlab_config_id: In(gitlabConfigIds) });
+    }
+
+    // 13. Xóa GitlabConfig (phụ thuộc Project)
     await this.gitlabConfigRepo.delete({ project_id: id });
 
-    // 12. Xóa Project record
+    // 14. Xóa Project record
     await this.projectRepo.remove(project);
   }
 
