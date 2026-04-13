@@ -564,7 +564,7 @@ export const AdminUsersPage = () => {
 
                     <div className="admin-users-v2__middle">
                       <div className="admin-users-v2__project-row">
-                        <span className="admin-users-v2__meta-badge admin-users-v2__meta-badge--neutral">
+                        <span className="admin-users-v2__meta-badge admin-users-v2__meta-badge--neutral admin-users-v2__projects-count-badge">
                           {user.project_count} {user.project_count === 1 ? 'Project' : 'Projects'}
                         </span>
                         <span className="admin-users-v2__meta-badge admin-users-v2__meta-badge--neutral">
@@ -584,7 +584,8 @@ export const AdminUsersPage = () => {
                       aria-label={isRoleExpanded ? `Collapse roles for ${displayName}` : `Expand roles for ${displayName}`}
                       title={isRoleExpanded ? 'Hide roles' : 'View roles'}
                     >
-                      {isRoleExpanded ? '⌃' : '⌄'}
+                      <span className="admin-users-v2__role-view-label">{isRoleExpanded ? 'Hide details' : 'View details'}</span>
+                      <span aria-hidden="true">{isRoleExpanded ? '⌃' : '⌄'}</span>
                     </button>
 
                     <div className="admin-users-v2__role-select-col">
@@ -630,8 +631,12 @@ export const AdminUsersPage = () => {
                     </details>
                   </div>
 
-                  {isRoleExpanded ? (
-                    <div className="admin-users-v2__roles-expanded" role="region" aria-label={`Roles for ${displayName}`}>
+                  <div
+                    className={`admin-users-v2__roles-expanded${isRoleExpanded ? ' is-open' : ''}`}
+                    role="region"
+                    aria-label={`Roles for ${displayName}`}
+                    aria-hidden={!isRoleExpanded}
+                  >
                       <div className="admin-users-v2__roles-header">
                         <span className="admin-users-v2__muted">System role</span>
                         <span className="status-pill">{user.role === 'admin' ? 'Admin' : 'Member'}</span>
@@ -654,8 +659,7 @@ export const AdminUsersPage = () => {
                       ) : (
                         <p className="admin-users-v2__muted mb-0">No project roles assigned.</p>
                       )}
-                    </div>
-                  ) : null}
+                  </div>
                 </article>
               );
             })}
