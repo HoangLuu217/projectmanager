@@ -76,6 +76,10 @@ export class TeamController {
         res.status(404).json({ error: error.message });
         return;
       }
+      if (error.message === 'Cannot delete team with active members') {
+        res.status(409).json({ error: error.message });
+        return;
+      }
       if (error.message === 'Team does not belong to this project') {
         res.status(403).json({ error: error.message });
         return;
@@ -95,6 +99,10 @@ export class TeamController {
     } catch (error: any) {
       if (error.message === 'Team not found') {
         res.status(404).json({ error: error.message });
+        return;
+      }
+      if (error.message === 'Cannot delete team with active members') {
+        res.status(409).json({ error: error.message });
         return;
       }
       if (error.message === 'Team does not belong to this project') {
@@ -319,7 +327,9 @@ export class TeamController {
       }
       if (
         error.message === 'Only project owner can add team members' ||
-        error.message === 'Only project owner or mentor can add team members'
+        error.message === 'Only project owner or mentor can add team members' ||
+        error.message === 'Only active team members can add members to this team' ||
+        error.message === 'Mentor can only manage members in their own team'
       ) {
         res.status(403).json({ error: error.message });
         return;
