@@ -6,12 +6,19 @@ import { gitlabService, type GitlabIssue } from '../services/gitlab.service';
 import { taskService } from '../services/task.service';
 import { GitlabIssueFormModal } from '../components/gitlab/GitlabIssueFormModal';
 import api from '../api/axiosInstance';
+import { useAuth } from '../auth/AuthContext';
+import {
+  connectTeamRealtimeSocket,
+  disconnectTeamRealtimeSocket,
+  subscribeProjectRealtime,
+} from '../services/team-realtime-socket.service';
 import '../styles/index.css';
 
 export default function GitlabIssuePage() {
   const { projectId: projectIdParam } = useParams();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const { accessToken } = useAuth();
   const projectId = Number(projectIdParam);
 
   const statusQuery = (searchParams.get('status') ?? '').toUpperCase();
@@ -70,6 +77,28 @@ export default function GitlabIssuePage() {
   useEffect(() => {
     void initializePage();
   }, [projectId, effectiveProjectId]);
+
+  // Set up real-time socket subscription for GitLab activity updates
+  useEffect(() => {
+    if (!Number.isFinite(effectiveProjectId) || !accessToken) return;
+
+    connectTeamRealtimeSocket(accessToken);
+    const unsubscribe = subscribeProjectRealtime(effectiveProjectId, (event) => {
+      if (
+        event.type === 'changed' &&
+        event.source === 'gitlab-activity' &&
+        event.data?.phase === 'synced'
+      ) {
+        // Reload issues when webhook sync completes
+        void loadIssues();
+      }
+    });
+
+    return () => {
+      unsubscribe();
+      disconnectTeamRealtimeSocket();
+    };
+  }, [effectiveProjectId, accessToken]);
 
   const initializePage = async () => {
     if (!Number.isFinite(effectiveProjectId)) {
@@ -332,13 +361,10 @@ export default function GitlabIssuePage() {
 
   const handleEditIssue = async (formData: any) => {
     if (!selectedIssue) return;
-    if (!formData.title.trim()) {
-      setError('Issue title is required');
-      showToast('Issue title is required', 'error');
-      return;
-    }
-
-    if (formData.title.trim().length < 5) {
+    
+    // When editing, title is optional (can keep existing title)
+    // But if user provides a new title, it must be valid
+    if (formData.title.trim() && formData.title.trim().length < 5) {
       setError('Issue title must be at least 5 characters long to avoid spam detection');
       showToast('Issue title must be at least 5 characters long', 'error');
       return;
@@ -354,7 +380,7 @@ export default function GitlabIssuePage() {
       const assigneeId = formData.assignee_id ? Number(formData.assignee_id) : null;
 
       const updatedIssue = await gitlabService.updateIssue(effectiveProjectId, selectedIssue.id, {
-        title: formData.title,
+        title: formData.title?.trim() || undefined,
         description: formData.description || undefined,
         labels,
         priority: formData.priority as any,

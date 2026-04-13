@@ -206,7 +206,7 @@ export class GitlabController {
       const data = await gitlabService.getProjectWebhooks(projectId);
       return res.status(200).json(data);
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Lỗi lấy GitLab webhooks';
+      const message = error instanceof Error ? error.message : 'Error retrieving GitLab webhooks';
       return res.status(500).json({ message });
     }
   }
@@ -226,7 +226,7 @@ export class GitlabController {
       const status = data.created ? 201 : 200;
       return res.status(status).json(data);
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Lỗi tạo GitLab webhook';
+      const message = error instanceof Error ? error.message : 'Error creating GitLab webhook';
       return res.status(500).json({ message });
     }
   }

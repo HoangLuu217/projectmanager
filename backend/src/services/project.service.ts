@@ -1512,11 +1512,11 @@ export class ProjectService {
     }
   }
 
-  private getHealthLabel(score: number | null): 'Tốt' | 'Cần chú ý' | 'Nguy cơ' | 'Không xác định' {
-    if (score === null) return 'Không xác định';
-    if (score >= 80) return 'Tốt';
-    if (score >= 60) return 'Cần chú ý';
-    return 'Nguy cơ';
+  private getHealthLabel(score: number | null): 'Good' | 'Needs Attention' | 'At Risk' | 'Unknown' {
+    if (score === null) return 'Unknown';
+    if (score >= 80) return 'Good';
+    if (score >= 60) return 'Needs Attention';
+    return 'At Risk';
   }
 
   private getHealthTone(score: number | null): 'good' | 'warn' | 'bad' {
@@ -1537,34 +1537,34 @@ export class ProjectService {
     const insights: string[] = [];
 
     if (pipelineQuality.failed_pipelines > 0) {
-      insights.push(`Pipeline failed ${pipelineQuality.failed_pipelines} lần, cần kiểm tra CI`);
+      insights.push(`Pipeline failed ${pipelineQuality.failed_pipelines} times, CI needs review`);
     }
     if (pipelineQuality.success_rate < 80 && pipelineQuality.total_pipelines_last_30_days > 0) {
-      insights.push(`Pipeline success rate chỉ ${pipelineQuality.success_rate}%, cần cải thiện CI`);
+      insights.push(`Pipeline success rate is only ${pipelineQuality.success_rate}%, CI needs improvement`);
     }
     if (mergeRequestMetrics.pending_review_over_48h > 0) {
-      insights.push(`${mergeRequestMetrics.pending_review_over_48h} MR chờ review hơn 48h`);
+      insights.push(`${mergeRequestMetrics.pending_review_over_48h} MR waiting for review over 48 hours`);
     }
     if (mergeRequestMetrics.pending_review_over_24h > 0 && mergeRequestMetrics.pending_review_over_48h === 0) {
-      insights.push(`${mergeRequestMetrics.pending_review_over_24h} MR chờ review hơn 24h`);
+      insights.push(`${mergeRequestMetrics.pending_review_over_24h} MR waiting for review over 24 hours`);
     }
     if (securityMetrics.critical_or_high_open > 0) {
-      insights.push(`${securityMetrics.critical_or_high_open} vuln critical chưa fix`);
+      insights.push(`${securityMetrics.critical_or_high_open} critical vulnerabilities not yet fixed`);
     }
     if (deliveryMetrics.overdue_tasks > 0) {
       insights.push(`${deliveryMetrics.overdue_tasks} task quá hạn`);
     }
     if (securityMetrics.open_vulnerabilities > 0 && securityMetrics.new_vulnerabilities_last_30_days > 0) {
-      insights.push(`Có ${securityMetrics.new_vulnerabilities_last_30_days} vuln mới trong 30 ngày`);
+      insights.push(`Có ${securityMetrics.new_vulnerabilities_last_30_days} new vulnerabilities in the last 30 days`);
     }
     if (targetUserId) {
       if (codeActivity.commits_last_30_days === 0) {
-        insights.push('Bạn chưa có commit trong 30 ngày qua');
+        insights.push('You have no commits in the last 30 days');
       }
     }
 
     if (insights.length === 0) {
-      insights.push(targetUserId ? 'Hoạt động ổn định, tiếp tục duy trì.' : 'Dự án có tình trạng ổn định hiện tại.');
+      insights.push(targetUserId ? 'Activity is stable, keep it up.' : 'Project is in stable condition.');
     }
 
     return insights;

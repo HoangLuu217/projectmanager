@@ -88,13 +88,13 @@ app.get('/', (_, res) => res.status(200).json({ status: 'ok' }));
 
 AppDataSource.initialize()
   .then(async () => {
-    console.log('✅ Kết nối PostgreSQL thành công');
+    console.log('✅ PostgreSQL connection established successfully');
 
     // Run pending migrations
     try {
       const migrations = await AppDataSource.runMigrations();
       if (migrations.length > 0) {
-        console.log(`✅ Chạy ${migrations.length} migrations mới`);
+        console.log(`✅ Ran ${migrations.length} new migrations`);
       }
     } catch (err) {
       console.warn('⚠️ Migration warning:', err instanceof Error ? err.message : String(err));
@@ -138,7 +138,7 @@ AppDataSource.initialize()
     };
 
     seedAdmin().catch((error) => {
-      console.error('❌ Seed admin thất bại:', error);
+      console.error('❌ Seed admin failed:', error);
     });
 
     const io = new Server(httpServer, {
@@ -151,10 +151,10 @@ AppDataSource.initialize()
     initTeamRealtimeSocket(io);
 
     httpServer.listen(PORT, () => {
-      console.log(`🚀 Server chạy tại http://localhost:${PORT}`);
+      console.log(`🚀 Server running at http://localhost:${PORT}`);
     });
   })
   .catch((err: Error) => {
-    console.error('❌ Kết nối DB thất bại:', err.message);
+    console.error('❌ DB connection failed:', err.message);
     process.exit(1);
   });
