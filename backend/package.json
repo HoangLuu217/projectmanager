@@ -7,7 +7,6 @@
     "dev": "ts-node-dev --respawn --transpile-only src/index.ts",
     "build": "tsc",
     "test": "jest",
-    "test:cov": "jest --coverage --collectCoverageFrom=src/**/*.ts",
     "start": "node dist/index.js",
     "migration:generate": "ts-node -r tsconfig-paths/register ../node_modules/typeorm/cli.js migration:generate -d src/config/database.ts",
     "migration:run": "ts-node -r tsconfig-paths/register ../node_modules/typeorm/cli.js migration:run -d src/config/database.ts",
