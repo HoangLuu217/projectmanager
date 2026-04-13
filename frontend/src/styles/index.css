@@ -3275,8 +3275,13 @@ body::before {
 }
 
 @media (max-width: 1080px) {
+  .admin-project-teams-page {
+    gap: 12px;
+  }
+
   .admin-project-teams-workbench {
     grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
   }
 
   .admin-project-teams-left,
@@ -3286,6 +3291,10 @@ body::before {
 }
 
 @media (max-width: 768px) {
+  .admin-project-teams-page {
+    gap: 10px;
+  }
+
   .admin-project-teams-header {
     padding: 12px;
     flex-direction: column;
@@ -3293,15 +3302,31 @@ body::before {
   }
 
   .admin-project-teams-header h2 {
-    font-size: 1.1rem;
+    font-size: 1.45rem;
+    line-height: 1.2;
   }
 
   .admin-project-teams-header__stats {
     width: 100%;
+    row-gap: 6px;
   }
 
   .admin-project-teams-toolbar {
     grid-template-columns: 1fr;
+  }
+
+  .admin-project-teams-filter {
+    width: 100%;
+  }
+
+  .admin-project-teams-workbench {
+    gap: 10px;
+  }
+
+  .admin-project-teams-left,
+  .admin-project-teams-right {
+    padding: 10px;
+    border-radius: 14px;
   }
 
   .admin-project-teams-create-row,
@@ -3310,15 +3335,15 @@ body::before {
   }
 
   .admin-project-teams-list ul {
-    max-height: none;
-    display: flex;
-    overflow-x: auto;
-    gap: 10px;
-    padding-bottom: 4px;
+    max-height: 280px;
+    display: grid;
+    overflow: auto;
+    gap: 8px;
+    padding-bottom: 2px;
   }
 
   .admin-project-teams-list li {
-    min-width: 220px;
+    min-width: 0;
   }
 
   .admin-project-teams-list li {
@@ -3335,8 +3360,26 @@ body::before {
     gap: 8px;
   }
 
+  .admin-project-teams-member-main {
+    align-items: flex-start;
+  }
+
+  .admin-project-teams-member-main p {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+  }
+
+  .admin-project-teams-panel-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
   .admin-project-teams-member-meta {
     justify-content: flex-start;
+    gap: 6px;
   }
 
   .admin-project-teams-member-remove {
@@ -3357,6 +3400,43 @@ body::before {
 }
 
 @media (max-width: 520px) {
+  .admin-project-teams-header {
+    padding: 10px;
+  }
+
+  .admin-project-teams-breadcrumb {
+    font-size: 12px;
+  }
+
+  .admin-project-teams-chip {
+    padding: 5px 9px;
+    font-size: 11px;
+  }
+
+  .admin-project-teams-search,
+  .admin-project-teams-filter {
+    padding: 9px 10px;
+    font-size: 13px;
+  }
+
+  .admin-project-teams-select strong {
+    font-size: 14px;
+  }
+
+  .admin-project-teams-member-main h4 {
+    font-size: 14px;
+  }
+
+  .admin-project-teams-member-main p {
+    font-size: 11px;
+  }
+
+  .admin-project-teams-role,
+  .admin-project-teams-member-state {
+    font-size: 10px;
+    padding: 3px 7px;
+  }
+
   .admin-project-teams-member-remove span {
     display: none;
   }
