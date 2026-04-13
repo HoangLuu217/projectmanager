@@ -10,6 +10,177 @@ import {
 const teamService = new TeamService();
 
 export class TeamController {
+  // ==================== ADMIN TEAM MANAGEMENT ====================
+
+  async getAdminProjectMembers(req: Request, res: Response): Promise<void> {
+    try {
+      const projectId = parseInt(req.params.projectId as string);
+      const members = await teamService.getAdminProjectMembers(projectId);
+      res.json(members);
+    } catch (error: any) {
+      if (error.message === 'Project not found') {
+        res.status(404).json({ error: error.message });
+        return;
+      }
+      res.status(500).json({ error: error.message });
+    }
+  }
+
+  async getAdminTeamsByProject(req: Request, res: Response): Promise<void> {
+    try {
+      const projectId = parseInt(req.params.projectId as string);
+      const teams = await teamService.getAdminTeamsByProject(projectId);
+      res.json(teams);
+    } catch (error: any) {
+      if (error.message === 'Project not found') {
+        res.status(404).json({ error: error.message });
+        return;
+      }
+      res.status(500).json({ error: error.message });
+    }
+  }
+
+  async createAdminTeam(req: Request, res: Response): Promise<void> {
+    try {
+      const projectId = parseInt(req.params.projectId as string);
+      const actorUserId = (req as AuthenticatedRequest).user.sub;
+      const data: CreateTeamDto = req.body;
+
+      if (!data.name) {
+        res.status(400).json({ error: 'Team name is required' });
+        return;
+      }
+
+      const team = await teamService.createTeamAsAdmin(projectId, data, actorUserId);
+      res.status(201).json(team);
+    } catch (error: any) {
+      if (error.message === 'Project not found') {
+        res.status(404).json({ error: error.message });
+        return;
+      }
+      res.status(500).json({ error: error.message });
+    }
+  }
+
+  async updateAdminTeam(req: Request, res: Response): Promise<void> {
+    try {
+      const projectId = parseInt(req.params.projectId as string);
+      const teamId = parseInt(req.params.teamId as string);
+      const actorUserId = (req as AuthenticatedRequest).user.sub;
+      const data: UpdateTeamDto = req.body;
+
+      const team = await teamService.updateTeamAsAdmin(teamId, data, projectId, actorUserId);
+      res.json(team);
+    } catch (error: any) {
+      if (error.message === 'Team not found') {
+        res.status(404).json({ error: error.message });
+        return;
+      }
+      if (error.message === 'Team does not belong to this project') {
+        res.status(403).json({ error: error.message });
+        return;
+      }
+      res.status(500).json({ error: error.message });
+    }
+  }
+
+  async deleteAdminTeam(req: Request, res: Response): Promise<void> {
+    try {
+      const projectId = parseInt(req.params.projectId as string);
+      const teamId = parseInt(req.params.teamId as string);
+      const actorUserId = (req as AuthenticatedRequest).user.sub;
+
+      await teamService.deleteTeamAsAdmin(teamId, projectId, actorUserId);
+      res.status(204).send();
+    } catch (error: any) {
+      if (error.message === 'Team not found') {
+        res.status(404).json({ error: error.message });
+        return;
+      }
+      if (error.message === 'Team does not belong to this project') {
+        res.status(403).json({ error: error.message });
+        return;
+      }
+      res.status(500).json({ error: error.message });
+    }
+  }
+
+  async getAdminTeamMembers(req: Request, res: Response): Promise<void> {
+    try {
+      const projectId = parseInt(req.params.projectId as string);
+      const teamId = parseInt(req.params.teamId as string);
+      const members = await teamService.getTeamMembersAsAdmin(projectId, teamId);
+      res.json(members);
+    } catch (error: any) {
+      if (error.message === 'Team not found') {
+        res.status(404).json({ error: error.message });
+        return;
+      }
+      if (error.message === 'Team does not belong to this project') {
+        res.status(403).json({ error: error.message });
+        return;
+      }
+      res.status(500).json({ error: error.message });
+    }
+  }
+
+  async addAdminTeamMember(req: Request, res: Response): Promise<void> {
+    try {
+      const projectId = parseInt(req.params.projectId as string);
+      const teamId = parseInt(req.params.teamId as string);
+      const actorUserId = (req as AuthenticatedRequest).user.sub;
+      const data: AddTeamMemberDto = req.body;
+
+      if (!data.user_id) {
+        res.status(400).json({ error: 'user_id is required' });
+        return;
+      }
+
+      const teamMember = await teamService.addTeamMemberAsAdmin(projectId, teamId, data, actorUserId);
+      res.status(201).json(teamMember);
+    } catch (error: any) {
+      if (error.message === 'Team not found') {
+        res.status(404).json({ error: error.message });
+        return;
+      }
+      if (error.message === 'User not found') {
+        res.status(404).json({ error: error.message });
+        return;
+      }
+      if (error.message.includes('must be') || error.message.includes('already a member')) {
+        res.status(400).json({ error: error.message });
+        return;
+      }
+      if (error.message === 'Team does not belong to this project') {
+        res.status(403).json({ error: error.message });
+        return;
+      }
+      res.status(500).json({ error: error.message });
+    }
+  }
+
+  async removeAdminTeamMember(req: Request, res: Response): Promise<void> {
+    try {
+      const projectId = parseInt(req.params.projectId as string);
+      const teamId = parseInt(req.params.teamId as string);
+      const userId = parseInt(req.params.userId as string);
+      const actorUserId = (req as AuthenticatedRequest).user.sub;
+
+      const teamMember = await teamService.removeTeamMemberAsAdmin(projectId, teamId, userId, actorUserId);
+      res.json(teamMember);
+    } catch (error: any) {
+      if (error.message === 'Team not found' || error.message === 'Active team member not found') {
+        res.status(404).json({ error: error.message });
+        return;
+      }
+      if (error.message === 'Team does not belong to this project') {
+        res.status(403).json({ error: error.message });
+        return;
+      }
+      res.status(500).json({ error: error.message });
+    }
+  }
+
   // ==================== TEAMS ====================
 
   /**

@@ -255,6 +255,10 @@
   font-weight: 800;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+  max-width: min(100%, 560px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .gl-search-box {
@@ -928,7 +932,10 @@
 
 @media (max-width: 980px) {
   .gl-changes-container {
+    margin: 0;
+    height: 100%;
     padding-inline: 10px;
+    padding-block: 10px;
   }
 
   .gl-page-path {
@@ -939,6 +946,10 @@
     padding: 12px;
     flex-direction: column;
     align-items: stretch;
+  }
+
+  .gl-changes-toolbar-left {
+    width: 100%;
   }
 
   .gl-diff-counters {
@@ -1001,6 +1012,177 @@
     border-right: 0;
     border-bottom: 1px solid rgba(148, 163, 184, 0.3);
     max-height: 280px;
+  }
+}
+
+@media (max-width: 768px) {
+  .gl-page-path {
+    margin: 0;
+    padding: 8px 10px;
+    border-radius: 10px;
+    font-size: 12px;
+  }
+
+  .gl-mr-detail-head {
+    margin-inline: 0;
+    padding: 12px 12px 0;
+    border-radius: 12px;
+  }
+
+  .gl-mr-detail-head h2 {
+    font-size: 16px;
+    line-height: 1.3;
+  }
+
+  .gl-mr-detail-meta {
+    gap: 8px;
+    font-size: 12px;
+  }
+
+  .gl-mr-detail-tabs-row {
+    gap: 8px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .gl-mr-detail-tabs {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 2px;
+  }
+
+  .gl-mr-detail-tab {
+    flex: 0 0 auto;
+  }
+
+  .gl-changes-toolbar {
+    margin-inline: 0;
+    padding: 10px;
+    border-radius: 12px;
+  }
+
+  .gl-control-btn {
+    padding: 8px 10px;
+    font-size: 12px;
+  }
+
+  .gl-changes-summary {
+    max-width: 100%;
+    font-size: 11px;
+  }
+
+  .gl-changes-content {
+    margin-inline: 0;
+    border-radius: 12px;
+  }
+
+  .gl-files-panel {
+    max-height: 240px;
+  }
+
+  .gl-file-item {
+    padding: 9px 10px;
+  }
+
+  .gl-file-path {
+    font-size: 11px;
+  }
+
+  .gl-diff-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  .gl-diff-header-left,
+  .gl-diff-header-right {
+    width: 100%;
+  }
+
+  .gl-diff-header-left strong {
+    font-size: 13px;
+  }
+
+  .gl-diff-header-right {
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .gl-viewed-toggle {
+    max-width: 100%;
+    order: 3;
+    margin-left: auto;
+  }
+
+  .gl-action-menu {
+    right: 0;
+    left: auto;
+    width: 200px;
+  }
+
+  .gl-comment-panel,
+  .gl-view-mode-banner {
+    margin-left: 10px;
+    margin-right: 10px;
+  }
+
+  .gl-diff-code {
+    padding: 10px;
+    font-size: 11px;
+    line-height: 1.42;
+  }
+
+  .gl-diff-line {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+}
+
+@media (max-width: 480px) {
+  .gl-changes-container {
+    padding-inline: 8px;
+    padding-block: 8px;
+  }
+
+  .gl-page-path {
+    font-size: 11px;
+  }
+
+  .gl-mr-state {
+    font-size: 10px;
+    padding: 2px 8px;
+  }
+
+  .gl-diff-counters {
+    gap: 6px;
+  }
+
+  .gl-diff-counter,
+  .gl-commit-diff-counters .gl-diff-counter,
+  .gl-mr-diff-counters .gl-diff-counter {
+    font-size: 12px;
+  }
+
+  .gl-files-panel {
+    max-height: 220px;
+  }
+
+  .gl-header-icon-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+  }
+
+  .gl-header-icon-btn i {
+    font-size: 14px;
+  }
+
+  .gl-viewed-toggle {
+    font-size: 12px;
   }
 }
 

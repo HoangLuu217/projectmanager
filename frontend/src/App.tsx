@@ -5,10 +5,11 @@ import { AdminLayout } from './components/layout/AdminLayout';
 import { Dashboard } from './pages/Dashboard';
 import { AdminUsersPage } from './pages/admin/AdminUsersPage';
 import { AdminProjectsPage } from './pages/admin/AdminProjectsPage';
+import { AdminProjectTeamsPage } from './pages/admin/AdminProjectTeamsPage';
+import { AdminProjectWorkspacePage } from './pages/admin/AdminProjectWorkspacePage';
 import { AdminSecurityPage } from './pages/admin/AdminSecurityPage';
 import { AdminAuditPage } from './pages/admin/AdminAuditPage';
 import { AdminSettingsPage } from './pages/admin/AdminSettingsPage';
-import { AdminProjectWorkspacePage } from './pages/admin/AdminProjectWorkspacePage';
 import { MyProjectsPage } from './pages/MyProjectsPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { UserProfileViewPage } from './pages/UserProfileViewPage.tsx';
@@ -144,6 +145,7 @@ function App() {
         <Route path="projects" element={<AdminProjectsPage />} />
         <Route path="projects/:projectId" element={<AdminProjectWorkspacePage />} />
         <Route path="projects/:projectId/members" element={<ProjectMembersPage />} />
+        <Route path="projects/:projectId/teams" element={<AdminProjectTeamsPage />} />
         <Route path="security" element={<AdminSecurityPage />} />
         <Route path="audit" element={<AdminAuditPage />} />
         <Route path="settings" element={<AdminSettingsPage />} />

@@ -2676,6 +2676,772 @@ body::before {
   color: #7f1d1d;
 }
 
+.admin-project-teams-page {
+  gap: 16px;
+}
+
+.admin-project-teams-header {
+  border-radius: 16px;
+  border: 1px solid #e5e7eb;
+  background: #ffffff;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.06);
+  padding: 16px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.admin-project-teams-header h2 {
+  margin: 2px 0 0;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 1.9rem;
+  line-height: 1.15;
+}
+
+.admin-project-teams-header p {
+  margin: 6px 0 0;
+  color: #64748b;
+}
+
+.admin-project-teams-header__stats {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.admin-project-teams-chip {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  border: 1px solid #e5e7eb;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 10px;
+}
+
+.admin-project-teams-chip.is-active {
+  color: #047857;
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(16, 185, 129, 0.32);
+}
+
+.admin-project-teams-chip.is-inactive {
+  color: #475569;
+  background: rgba(148, 163, 184, 0.18);
+}
+
+.admin-project-teams-breadcrumb {
+  margin: 0;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.admin-project-teams-breadcrumb a {
+  color: #0f766e;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.admin-project-teams-breadcrumb a:hover {
+  text-decoration: underline;
+}
+
+.admin-project-teams-alert {
+  border-radius: 12px;
+  border: 1px solid transparent;
+  padding: 10px 12px;
+  font-size: 13px;
+}
+
+.admin-project-teams-alert.is-error {
+  color: #991b1b;
+  background: rgba(254, 242, 242, 0.92);
+  border-color: rgba(248, 113, 113, 0.35);
+}
+
+.admin-project-teams-alert.is-notice {
+  color: #155e75;
+  background: rgba(236, 254, 255, 0.94);
+  border-color: rgba(34, 211, 238, 0.35);
+}
+
+.admin-project-teams-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 180px;
+  gap: 10px;
+}
+
+.admin-project-teams-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  background: #fff;
+  padding: 10px 12px;
+}
+
+.admin-project-teams-search i {
+  color: #64748b;
+  font-size: 14px;
+}
+
+.admin-project-teams-search input {
+  border: none;
+  outline: none;
+  width: 100%;
+  background: transparent;
+  font-size: 14px;
+}
+
+.admin-project-teams-filter {
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  background: #fff;
+  color: #334155;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 10px 12px;
+}
+
+.admin-project-teams-workbench {
+  display: grid;
+  grid-template-columns: 340px minmax(0, 1fr);
+  gap: 24px;
+  min-height: 0;
+}
+
+.admin-project-teams-left,
+.admin-project-teams-right {
+  border-radius: 16px;
+  border: 1px solid #e5e7eb;
+  background: #ffffff;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.06);
+  padding: 16px;
+}
+
+.admin-project-teams-left {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+
+.admin-project-teams-create h3,
+.admin-project-teams-list h3,
+.admin-project-teams-panel-head h3 {
+  margin: 0;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 18px;
+}
+
+.admin-project-teams-create-row {
+  margin-top: 10px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+}
+
+.admin-project-teams-create-row input,
+.admin-project-teams-add-member select {
+  border: 1px solid rgba(148, 163, 184, 0.5);
+  border-radius: 12px;
+  background: #fff;
+  color: #0f172a;
+  font-size: 14px;
+  padding: 10px 12px;
+}
+
+.admin-project-teams-create-row input:focus,
+.admin-project-teams-add-member select:focus {
+  outline: none;
+  border-color: rgba(16, 185, 129, 0.52);
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.16);
+}
+
+.admin-project-teams-create-row button,
+.admin-project-teams-add-member button {
+  border: 1px solid #10b981;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #10b981, #0f766e);
+  color: #fff;
+  font-weight: 700;
+  padding: 10px 14px;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+}
+
+.admin-project-teams-create-row button:hover,
+.admin-project-teams-add-member button:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px rgba(15, 118, 110, 0.24);
+}
+
+.admin-project-teams-create-row button:disabled,
+.admin-project-teams-add-member button:disabled {
+  opacity: 0.65;
+  transform: none;
+  box-shadow: none;
+}
+
+.admin-project-teams-list ul {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+  max-height: 480px;
+  overflow: auto;
+}
+
+.admin-project-teams-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 12px;
+  background: #fff;
+  padding: 8px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.admin-project-teams-list li:hover {
+  border-color: rgba(15, 118, 110, 0.4);
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.08);
+}
+
+.admin-project-teams-list li.is-active {
+  border-color: rgba(15, 118, 110, 0.52);
+  background: rgba(16, 185, 129, 0.08);
+}
+
+.admin-project-teams-rename-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.admin-project-teams-rename-input {
+  border: 1px solid rgba(148, 163, 184, 0.5);
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 14px;
+  background: #fff;
+}
+
+.admin-project-teams-rename-input:focus {
+  outline: none;
+  border-color: rgba(16, 185, 129, 0.52);
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.16);
+}
+
+.admin-project-teams-rename-actions {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.admin-project-teams-rename-save,
+.admin-project-teams-rename-cancel,
+.admin-project-teams-edit {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #475569;
+}
+
+.admin-project-teams-rename-save {
+  color: #047857;
+  border-color: rgba(16, 185, 129, 0.45);
+  background: rgba(16, 185, 129, 0.12);
+}
+
+.admin-project-teams-rename-cancel {
+  color: #b91c1c;
+  border-color: rgba(248, 113, 113, 0.4);
+  background: rgba(254, 242, 242, 0.86);
+}
+
+.admin-project-teams-edit:hover,
+.admin-project-teams-rename-save:hover,
+.admin-project-teams-rename-cancel:hover {
+  filter: brightness(0.98);
+}
+
+.admin-project-teams-select {
+  border: none;
+  background: transparent;
+  text-align: left;
+  padding: 0;
+}
+
+.admin-project-teams-select strong {
+  display: block;
+  line-height: 1.2;
+  color: #0f172a;
+  font-size: 15px;
+}
+
+.admin-project-teams-select span {
+  display: inline-block;
+  margin-top: 4px;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.admin-project-teams-status {
+  margin-left: 8px;
+  border-radius: 999px;
+  padding: 3px 8px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.admin-project-teams-status.is-active {
+  color: #047857;
+  background: rgba(16, 185, 129, 0.16);
+}
+
+.admin-project-teams-status.is-inactive {
+  color: #475569;
+  background: rgba(148, 163, 184, 0.2);
+}
+
+.admin-project-teams-list-empty {
+  margin: 8px 0 0;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.admin-project-teams-list-skeleton {
+  margin-top: 8px;
+  display: grid;
+  gap: 8px;
+}
+
+.admin-project-teams-list-skeleton span {
+  height: 52px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  background: linear-gradient(90deg, rgba(203, 213, 225, 0.4) 0%, rgba(226, 232, 240, 0.84) 50%, rgba(203, 213, 225, 0.4) 100%);
+  background-size: 220% 100%;
+  animation: admin-workspace-skeleton 1.2s ease-in-out infinite;
+}
+
+.admin-project-teams-delete {
+  width: 32px;
+  height: 32px;
+  border: 1px solid rgba(248, 113, 113, 0.42);
+  border-radius: 9px;
+  background: rgba(254, 242, 242, 0.9);
+  color: #b91c1c;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.admin-project-teams-delete i {
+  font-size: 12px;
+}
+
+.admin-project-teams-delete span {
+  display: none;
+}
+
+.admin-project-teams-right {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+
+.admin-project-teams-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.admin-project-teams-panel-head span {
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.admin-project-teams-add-member {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.admin-project-teams-members {
+  border-radius: 14px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(255, 255, 255, 0.86);
+  padding: 12px;
+}
+
+.admin-project-teams-member-list {
+  display: grid;
+  gap: 10px;
+}
+
+.admin-project-teams-member-card {
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: #fff;
+  padding: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.admin-project-teams-member-card:hover {
+  border-color: rgba(16, 185, 129, 0.35);
+  box-shadow: 0 10px 20px rgba(15, 23, 42, 0.06);
+}
+
+.admin-project-teams-member-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.admin-project-teams-member-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(16, 185, 129, 0.14);
+  color: #047857;
+  font-size: 12px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.admin-project-teams-member-avatar img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.admin-project-teams-member-main h4 {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.2;
+}
+
+.admin-project-teams-member-main p {
+  margin: 2px 0 0;
+  color: #64748b;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.admin-project-teams-member-meta {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.admin-project-teams-role,
+.admin-project-teams-member-state {
+  border-radius: 999px;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.admin-project-teams-role.is-mentor {
+  color: #047857;
+  background: rgba(16, 185, 129, 0.16);
+}
+
+.admin-project-teams-role.is-developer {
+  color: #1d4ed8;
+  background: rgba(59, 130, 246, 0.16);
+}
+
+.admin-project-teams-role.is-viewer {
+  color: #475569;
+  background: rgba(148, 163, 184, 0.2);
+}
+
+.admin-project-teams-member-state {
+  color: #047857;
+  background: rgba(16, 185, 129, 0.16);
+}
+
+.admin-project-teams-member-remove {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.admin-project-teams-empty {
+  border-radius: 14px;
+  border: 1px dashed rgba(148, 163, 184, 0.45);
+  background: rgba(248, 250, 252, 0.9);
+  padding: 24px;
+  text-align: center;
+  color: #64748b;
+}
+
+.admin-project-teams-empty-state {
+  border-radius: 12px;
+  border: 1px dashed rgba(148, 163, 184, 0.45);
+  background: #f8fafc;
+  padding: 22px;
+  text-align: center;
+  color: #64748b;
+}
+
+.admin-project-teams-empty-state i {
+  display: inline-flex;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  align-items: center;
+  justify-content: center;
+  background: rgba(16, 185, 129, 0.12);
+  color: #047857;
+  font-size: 24px;
+}
+
+.admin-project-teams-empty-state p {
+  margin: 10px 0 0;
+  color: #0f172a;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.admin-project-teams-empty-state small {
+  display: block;
+  margin-top: 4px;
+}
+
+.admin-project-teams-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(15, 23, 42, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.admin-project-teams-modal {
+  width: min(100%, 420px);
+  border-radius: 16px;
+  border: 1px solid #e5e7eb;
+  background: #fff;
+  box-shadow: 0 24px 40px rgba(15, 23, 42, 0.2);
+  padding: 18px;
+}
+
+.admin-project-teams-modal h3 {
+  margin: 0;
+  font-family: 'Space Grotesk', sans-serif;
+}
+
+.admin-project-teams-modal p {
+  margin: 10px 0 0;
+  color: #475569;
+}
+
+.admin-project-teams-modal-actions {
+  margin-top: 14px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (max-width: 1080px) {
+  .admin-project-teams-page {
+    gap: 12px;
+  }
+
+  .admin-project-teams-workbench {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .admin-project-teams-left,
+  .admin-project-teams-right {
+    padding: 12px;
+  }
+}
+
+@media (max-width: 768px) {
+  .admin-project-teams-page {
+    gap: 10px;
+  }
+
+  .admin-project-teams-header {
+    padding: 12px;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .admin-project-teams-header h2 {
+    font-size: 1.45rem;
+    line-height: 1.2;
+  }
+
+  .admin-project-teams-header__stats {
+    width: 100%;
+    row-gap: 6px;
+  }
+
+  .admin-project-teams-toolbar {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-project-teams-filter {
+    width: 100%;
+  }
+
+  .admin-project-teams-workbench {
+    gap: 10px;
+  }
+
+  .admin-project-teams-left,
+  .admin-project-teams-right {
+    padding: 10px;
+    border-radius: 14px;
+  }
+
+  .admin-project-teams-create-row,
+  .admin-project-teams-add-member {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-project-teams-list ul {
+    max-height: 280px;
+    display: grid;
+    overflow: auto;
+    gap: 8px;
+    padding-bottom: 2px;
+  }
+
+  .admin-project-teams-list li {
+    min-width: 0;
+  }
+
+  .admin-project-teams-list li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .admin-project-teams-edit {
+    order: 2;
+  }
+
+  .admin-project-teams-member-card {
+    grid-template-columns: 1fr;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .admin-project-teams-member-main {
+    align-items: flex-start;
+  }
+
+  .admin-project-teams-member-main p {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+  }
+
+  .admin-project-teams-panel-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  .admin-project-teams-member-meta {
+    justify-content: flex-start;
+    gap: 6px;
+  }
+
+  .admin-project-teams-member-remove {
+    justify-content: center;
+    width: 100%;
+  }
+
+  .admin-project-teams-delete {
+    order: 3;
+  }
+
+  .admin-project-teams-modal {
+    align-self: flex-end;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+    width: min(100%, 560px);
+  }
+}
+
+@media (max-width: 520px) {
+  .admin-project-teams-header {
+    padding: 10px;
+  }
+
+  .admin-project-teams-breadcrumb {
+    font-size: 12px;
+  }
+
+  .admin-project-teams-chip {
+    padding: 5px 9px;
+    font-size: 11px;
+  }
+
+  .admin-project-teams-search,
+  .admin-project-teams-filter {
+    padding: 9px 10px;
+    font-size: 13px;
+  }
+
+  .admin-project-teams-select strong {
+    font-size: 14px;
+  }
+
+  .admin-project-teams-member-main h4 {
+    font-size: 14px;
+  }
+
+  .admin-project-teams-member-main p {
+    font-size: 11px;
+  }
+
+  .admin-project-teams-role,
+  .admin-project-teams-member-state {
+    font-size: 10px;
+    padding: 3px 7px;
+  }
+
+  .admin-project-teams-member-remove span {
+    display: none;
+  }
+}
+
 @media (max-width: 1200px) {
   .admin-projects-page {
     height: auto;
