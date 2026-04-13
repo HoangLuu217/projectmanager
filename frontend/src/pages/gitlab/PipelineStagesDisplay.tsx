@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { gitlabService } from '../../services/gitlab.service';
 
 interface PipelineStagesDisplayProps {
@@ -9,65 +9,97 @@ interface PipelineStagesDisplayProps {
 const getStageStatusColor = (status: string) => {
   if (status === 'success' || status === 'passed') return 'bi-check-circle-fill text-success';
   if (status === 'failed') return 'bi-x-circle-fill text-danger';
-  if (status === 'running') return 'bi-arrow-repeat stage-spin text-primary';
+  if (status === 'running') return 'bi-arrow-repeat stage-spin text-primary';   
   if (status === 'pending') return 'bi-clock text-warning';
   if (status === 'canceled' || status === 'skipped') return 'bi-dash-circle text-secondary';
   return 'bi-circle text-muted';
 };
 
+// Global cache outside the component to prevent reloading on tab changes
+const stagesCache: Record<string, {name: string, status: string}[]> = {};
+const pendingRequests: Record<string, Promise<any>> = {};
+
 export function PipelineStagesDisplay({ projectId, pipelineGitlabId }: PipelineStagesDisplayProps) {
-  const [stages, setStages] = useState<{name: string, status: string}[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cacheKey = `${projectId}-${pipelineGitlabId}`;
+  const [stages, setStages] = useState<{name: string, status: string}[]>(() => stagesCache[cacheKey] || []);
+  const [loading, setLoading] = useState(() => !stagesCache[cacheKey]);
+  const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!projectId || !pipelineGitlabId) return;
 
+    if (stagesCache[cacheKey]) {
+      // Already initialized from cache
+      return;
+    }
+
     let mounted = true;
-    setLoading(true);
 
-    gitlabService.getPipelineJobs(projectId, pipelineGitlabId)
-      .then(jobs => {
-        if (!mounted) return;
-        
-        const stageMap = new Map<string, string>();
-        const stageOrder: string[] = [];
+    const loadData = () => {
+      // Prevent duplicate parallel requests by caching the promise
+      if (!pendingRequests[cacheKey]) {
+        pendingRequests[cacheKey] = gitlabService.getPipelineJobs(projectId, pipelineGitlabId)
+          .then(jobs => {
+            const stageMap = new Map<string, string>();
+            const stageOrder: string[] = [];
 
-        const sortedJobs = [...jobs].sort((a, b) => a.id - b.id);
+            const sortedJobs = [...jobs].sort((a, b) => a.id - b.id);
 
-        sortedJobs.forEach(job => {
-          if (!stageOrder.includes(job.stage)) {
-            stageOrder.push(job.stage);
-          }
-          
-          const currentStageStatus = stageMap.get(job.stage);
-          if (currentStageStatus === 'failed') return;
-          if (currentStageStatus === 'running' && job.status !== 'failed') return;
-          
-          stageMap.set(job.stage, job.status);
-        });
+            sortedJobs.forEach(job => {
+              if (!stageOrder.includes(job.stage)) {
+                stageOrder.push(job.stage);
+              }
 
-        const pipelineStages = stageOrder.map(stageName => ({
-          name: stageName,
-          status: stageMap.get(stageName) || 'unknown'
-        }));
+              const currentStageStatus = stageMap.get(job.stage);
+              if (currentStageStatus === 'failed') return;
+              if (currentStageStatus === 'running' && job.status !== 'failed') return;
 
-        setStages(pipelineStages);
-      })
-      .catch(err => {
-        console.error('Failed to load jobs for pipeline', pipelineGitlabId, err);
-      })
-      .finally(() => {
-        if (mounted) setLoading(false);
+              stageMap.set(job.stage, job.status);
+            });
+
+            const pipelineStages = stageOrder.map(stageName => ({
+              name: stageName,
+              status: stageMap.get(stageName) || 'unknown'
+            }));
+
+            stagesCache[cacheKey] = pipelineStages;
+            return pipelineStages;
+          })
+          .catch(err => {
+            console.error('Failed to load jobs for pipeline', pipelineGitlabId, err);
+            return [];
+          });
+      }
+
+      pendingRequests[cacheKey].then(pipelineStages => {
+        if (mounted) {
+          setStages(pipelineStages);
+          setLoading(false);
+        }
       });
+    };
+
+    // Lazy load when the stages display comes into view
+    const observer = new IntersectionObserver((entries) => {
+      if (entries[0].isIntersecting) {
+        loadData();
+        observer.disconnect();
+      }
+    }, { rootMargin: '100px' });
+
+    if (containerRef.current) {
+      observer.observe(containerRef.current);
+    }
 
     return () => {
       mounted = false;
+      observer.disconnect();
     };
   }, [projectId, pipelineGitlabId]);
 
   if (loading) {
     return (
-      <div className="gl-stages gl-stages-loading">
+      <div ref={containerRef} className="gl-stages gl-stages-loading">
         <i className="bi bi-arrow-repeat stage-spin text-muted" />
       </div>
     );
