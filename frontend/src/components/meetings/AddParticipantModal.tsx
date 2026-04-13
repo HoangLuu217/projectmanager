@@ -27,6 +27,7 @@ const AddParticipantModal: React.FC<AddParticipantModalProps> = ({
 }) => {
   const [selectedUserId, setSelectedUserId] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
+  const [removingParticipantId, setRemovingParticipantId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [openDropdown, setOpenDropdown] = useState(false);
 
@@ -38,7 +39,7 @@ const AddParticipantModal: React.FC<AddParticipantModalProps> = ({
 
   const handleAdd = async () => {
     if (!selectedUserId) {
-      setError('Vui lòng chọn người dùng');
+      setError('Please select a user');
       return;
     }
 
@@ -51,15 +52,29 @@ const AddParticipantModal: React.FC<AddParticipantModalProps> = ({
       await onSuccess();
       onClose();
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Lỗi thêm người tham gia';
+      const message = err instanceof Error ? err.message : 'Error adding participant';
       setError(message);
     } finally {
       setLoading(false);
     }
   };
 
+  const handleRemoveParticipant = async (participantId: number) => {
+    try {
+      setRemovingParticipantId(participantId);
+      setError(null);
+      await meetingAPI.removeParticipant(meetingId, participantId);
+      await onSuccess();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Error removing participant';
+      setError(message);
+    } finally {
+      setRemovingParticipantId(null);
+    }
+  };
+
   const getSelectedUserName = () => {
-    if (!selectedUserId) return '-- Chọn người --';
+    if (!selectedUserId) return '-- Select a user --';
     const user = availableUsers.find(u => u.id === selectedUserId);
     return user ? user.full_name || user.username || 'Unknown' : 'Unknown';
   };
@@ -102,7 +117,7 @@ const AddParticipantModal: React.FC<AddParticipantModalProps> = ({
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
           <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 600, color: '#1f2937' }}>
-            Thêm Người Tham Gia
+            Add Participant
           </h2>
           <button
             onClick={handleClose}
@@ -115,19 +130,36 @@ const AddParticipantModal: React.FC<AddParticipantModalProps> = ({
         {/* Current Participants */}
         <div style={{ marginBottom: '20px' }}>
           <h3 style={{ fontSize: '13px', fontWeight: 600, marginBottom: '8px', color: '#374151' }}>
-            Người Tham Gia Hiện Tại ({currentParticipants?.length || 0})
+            Current Participants ({currentParticipants?.length || 0})
           </h3>
           {currentParticipants && currentParticipants.length > 0 ? (
-            <div style={{ maxHeight: '150px', overflowY: 'auto', border: '1px solid #d1d5db', borderRadius: '8px', padding: '8px' }}>
+            <div style={{ maxHeight: '200px', overflowY: 'auto', border: '1px solid #d1d5db', borderRadius: '8px' }}>
               {currentParticipants.map((p: any) => (
-                <div key={p.id} style={{ padding: '8px', fontSize: '13px', color: '#1f2937', borderBottom: '1px solid #e5e7eb' }}>
-                  {p.user?.full_name || p.full_name || p.username || 'Unknown'}
+                <div key={p.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', fontSize: '13px', color: '#1f2937', borderBottom: '1px solid #e5e7eb' }}>
+                  <span>{p.user?.full_name || p.full_name || p.username || 'Unknown'}</span>
+                  <button
+                    onClick={() => handleRemoveParticipant(p.id)}
+                    disabled={removingParticipantId === p.id}
+                    style={{
+                      padding: '4px 8px',
+                      fontSize: '11px',
+                      background: '#ef4444',
+                      color: '#fff',
+                      border: 'none',
+                      borderRadius: '4px',
+                      cursor: removingParticipantId === p.id ? 'not-allowed' : 'pointer',
+                      opacity: removingParticipantId === p.id ? 0.6 : 1,
+                    }}
+                    title="Remove participant"
+                  >
+                    {removingParticipantId === p.id ? 'Removing...' : '✕'}
+                  </button>
                 </div>
               ))}
             </div>
           ) : (
             <div style={{ padding: '8px', fontSize: '13px', color: '#9ca3af', background: '#f9fafb', borderRadius: '6px' }}>
-              Chưa có người tham gia
+              No participants yet
             </div>
           )}
         </div>
@@ -138,7 +170,7 @@ const AddParticipantModal: React.FC<AddParticipantModalProps> = ({
         {/* User Selector - Dropdown Button */}
         <div style={{ position: 'relative', marginBottom: '20px' }}>
           <label style={{ display: 'block', marginBottom: '6px', fontWeight: 600, fontSize: '13px', color: '#1f2937' }}>
-            Chọn Người Dùng
+            Select User
           </label>
           <button
             type="button"
@@ -211,7 +243,7 @@ const AddParticipantModal: React.FC<AddParticipantModalProps> = ({
 
         {unaddedUsers.length === 0 && (
           <div style={{ padding: '12px', background: '#f0f9ff', border: '1px solid #bfdbfe', borderRadius: '6px', color: '#0369a1', fontSize: '13px', marginBottom: '20px' }}>
-            Tất cả thành viên dự án đã được thêm vào cuộc họp
+            All project members have been added to this meeting
           </div>
         )}
 
@@ -231,7 +263,7 @@ const AddParticipantModal: React.FC<AddParticipantModalProps> = ({
               fontWeight: 600,
             }}
           >
-            Hủy
+            Cancel
           </button>
           <button
             onClick={handleAdd}
@@ -240,14 +272,14 @@ const AddParticipantModal: React.FC<AddParticipantModalProps> = ({
               padding: '8px 16px',
               borderRadius: '6px',
               border: 'none',
-              background: selectedUserId && !loading ? '#3b82f6' : '#d1d5db',
+              background: selectedUserId && !loading ? '#0f766e' : '#d1d5db',
               color: '#fff',
               fontSize: '13px',
               cursor: selectedUserId && !loading ? 'pointer' : 'not-allowed',
               fontWeight: 600,
             }}
           >
-            {loading ? 'Đang thêm...' : 'Thêm'}
+            {loading ? 'Adding...' : 'Add'}
           </button>
         </div>
       </div>
