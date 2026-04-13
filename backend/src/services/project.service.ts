@@ -12,10 +12,15 @@ import { AuthProvider, UserProvider } from "../models/user-provider.model";
 import { User } from "../models/user.model";
 import { Sprint, SprintStatus } from "../models/sprint.model";
 import { Task, TaskStatus } from "../models/task.model";
+import { User, UserRole } from "../models/user.model";
+import { Sprint } from "../models/sprint.model";
+import { Task } from "../models/task.model";
 import { TaskComment } from "../models/task-comment.model";
 import { TaskHistory } from "../models/task-history.model";
 import { QualityScore } from "../models/quality-score.model";
 import { ProjectFavorite } from "../models/project-favorite.model";
+import { Team } from "../models/team.model";
+import { TeamMember, TeamMemberStatus } from "../models/team-member.model";
 import { gitlabService } from "./gitlab.service";
 import {
   CreateProjectDto,
@@ -51,6 +56,8 @@ export class ProjectService {
   private gitlabMrRepo = AppDataSource.getRepository(GitlabMergeRequest);
   private vulnerabilityRepo = AppDataSource.getRepository(Vulnerability);
   private projectFavoriteRepo = AppDataSource.getRepository(ProjectFavorite);
+  private teamRepo = AppDataSource.getRepository(Team);
+  private teamMemberRepo = AppDataSource.getRepository(TeamMember);
 
   // ------------------- PROJECTS -------------------
 
@@ -869,20 +876,39 @@ export class ProjectService {
       return [];
     }
 
-    const isAdmin = String(userRole || "").toLowerCase() === "admin";
-
+    // Check if user is admin: first check token role (fast), then verify with database (accurate)
+    let isAdmin = String(userRole || "").toLowerCase() === "admin";
+    
     if (isAdmin) {
-      const projects = await this.projectRepo.find({
-        order: { id: "DESC" },
-      });
-      return projects.map((project) => ({
+      // Verify admin status with database to ensure consistency
+      const user = await this.userRepo.findOneBy({ id: userId });
+      isAdmin = user?.role === UserRole.ADMIN;
+    }
+
+    // If admin, return all projects with GitLab visibility info
+    if (isAdmin) {
+      const allProjects = await this.projectRepo.find();
+      let visibilityByRepoId = new Map<string, string>();
+      try {
+        const gitlabAccessToken = await this.getGitlabAccessTokenForUser(userId);
+        const gitlabProjects = await gitlabService.listUserProjects(gitlabAccessToken);
+        visibilityByRepoId = new Map(
+          gitlabProjects.map((repo) => [String(repo.id), String(repo.visibility ?? '').toLowerCase()]),
+        );
+      } catch {
+        // Keep project listing resilient if GitLab visibility cannot be fetched.
+      }
+
+      return allProjects.map((project) => ({
         ...project,
-        memberRole: "admin",
-        gitlabVisibility: null,
+        memberRole: "admin" as const,
+        gitlabVisibility: project.gitlabProjectId
+          ? visibilityByRepoId.get(String(project.gitlabProjectId)) ?? null
+          : null,
       }));
     }
 
-    // For logged-in users, show all projects where they are members
+    // For non-admin users, show all projects where they are members
     const userMemberships = await this.projectMemberRepo.find({
       where: { userId },
       relations: ['project'],
@@ -985,13 +1011,20 @@ export class ProjectService {
     const project = await this.projectRepo.findOneBy({ id });
     if (!project) return null;
 
-    // If userId provided, check if they are a member
+    // If userId provided, check permissions
     if (userId) {
-      const membership = await this.projectMemberRepo.findOne({
-        where: { projectId: project.id, userId },
-      });
-      if (!membership) {
-        throw new Error("You don't have permission to view this project");
+      // Check if user is admin
+      const user = await this.userRepo.findOneBy({ id: userId });
+      const isAdmin = user?.role === UserRole.ADMIN;
+
+      // If not admin, check if they are a member
+      if (!isAdmin) {
+        const membership = await this.projectMemberRepo.findOne({
+          where: { projectId: project.id, userId },
+        });
+        if (!membership) {
+          throw new Error("You don't have permission to view this project");
+        }
       }
     }
 
@@ -1258,7 +1291,32 @@ export class ProjectService {
     return member;
   }
 
+  private async removeUserFromAllProjectTeams(projectId: number, userId: number) {
+    const projectTeams = await this.teamRepo.find({
+      where: { project_id: projectId },
+      select: ['id'],
+    });
+
+    const teamIds = projectTeams.map((team) => team.id);
+    if (teamIds.length === 0) {
+      return;
+    }
+
+    await this.teamMemberRepo
+      .createQueryBuilder()
+      .update(TeamMember)
+      .set({
+        status: TeamMemberStatus.REMOVED,
+        left_at: new Date(),
+      })
+      .where('user_id = :userId', { userId })
+      .andWhere('status = :activeStatus', { activeStatus: TeamMemberStatus.ACTIVE })
+      .andWhere('team_id IN (:...teamIds)', { teamIds })
+      .execute();
+  }
+
   private async removeMemberEntity(member: ProjectMember) {
+    await this.removeUserFromAllProjectTeams(member.projectId, member.userId);
     await this.projectMemberPermissionRepo.delete({ project_member_id: member.id });
     await this.projectFavoriteRepo.delete({
       user_id: member.userId,

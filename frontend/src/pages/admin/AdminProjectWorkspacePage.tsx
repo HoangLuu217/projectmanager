@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { projectService, type Project, type ProjectMember } from '../../services/project.service';
+import { AdminBreadcrumb } from '../../components/admin/AdminBreadcrumb';
 
 type ApiErrorResponse = {
   response?: {
@@ -64,21 +65,12 @@ export const AdminProjectWorkspacePage = () => {
   const memberPreview = useMemo(() => members.slice(0, 6), [members]);
   const membersRoute = `/admin/projects/${parsedProjectId}/members`;
 
-  const renderBreadcrumb = (currentLabel: string) => (
-    <nav className="admin-breadcrumb admin-breadcrumb--shell" aria-label="Breadcrumb">
-      <Link to="/admin">Admin</Link>
-      <span className="admin-breadcrumb__sep">/</span>
-      <Link to="/admin/projects">Projects</Link>
-      <span className="admin-breadcrumb__sep">/</span>
-      <strong>{currentLabel}</strong>
-    </nav>
-  );
-
   if (loading) {
     return (
+      <>
+      <AdminBreadcrumb />
       <section className="admin-section-page admin-project-workspace">
         <article className="admin-project-workspace__board admin-project-workspace__hero--glass">
-          <div className="admin-project-workspace__hero-breadcrumb">{renderBreadcrumb('Workspace')}</div>
 
           <header className="admin-project-workspace__hero">
             <span className="admin-project-workspace__skeleton-line admin-project-workspace__skeleton-line--sm" />
@@ -110,13 +102,15 @@ export const AdminProjectWorkspacePage = () => {
           </div>
         </article>
       </section>
+      </>
     );
   }
 
   if (error || !project) {
     return (
+      <>
+      <AdminBreadcrumb />
       <section className="admin-section-page admin-project-workspace">
-        {renderBreadcrumb('Workspace')}
         <div className="admin-project-workspace__empty admin-project-workspace__empty--error">
           <p>{error || 'Project not found.'}</p>
           <Link className="btn btn-secondary btn-sm" to="/admin/projects">
@@ -124,14 +118,15 @@ export const AdminProjectWorkspacePage = () => {
           </Link>
         </div>
       </section>
+      </>
     );
   }
 
   return (
+    <>
+    <AdminBreadcrumb />
     <section className="admin-section-page admin-project-workspace">
       <article className="admin-project-workspace__board admin-project-workspace__hero--glass">
-        <div className="admin-project-workspace__hero-breadcrumb">{renderBreadcrumb(project.name)}</div>
-
         <header className="admin-project-workspace__hero">
           <p className="admin-project-workspace__eyebrow">Admin Project Workspace</p>
 
@@ -201,5 +196,6 @@ export const AdminProjectWorkspacePage = () => {
         </div>
       </article>
     </section>
+    </>
   );
 };

@@ -10,6 +10,11 @@ import { AdminProjectWorkspacePage } from './pages/admin/AdminProjectWorkspacePa
 import { AdminSecurityPage } from './pages/admin/AdminSecurityPage';
 import { AdminAuditPage } from './pages/admin/AdminAuditPage';
 import { AdminSettingsPage } from './pages/admin/AdminSettingsPage';
+import { AdminSprintAnalyticsPage } from './pages/admin/AdminSprintAnalyticsPage';
+import { AdminSprintManagementPage } from './pages/admin/AdminSprintManagementPage';
+import { AdminTaskManagementPage } from './pages/admin/AdminTaskManagementPage';
+import { AdminGitlabIssueManagementPage } from './pages/admin/AdminGitlabIssueManagementPage';
+// import { AdminMeetingManagementPage } from './pages/admin/AdminMeetingManagementPage';
 import { MyProjectsPage } from './pages/MyProjectsPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { UserProfileViewPage } from './pages/UserProfileViewPage.tsx';
@@ -146,15 +151,20 @@ function App() {
         <Route path="users" element={<AdminUsersPage />} />
         <Route path="users/:userId/profile" element={<UserProfileViewPage />} />
         <Route path="projects" element={<AdminProjectsPage />} />
+        <Route path="security" element={<AdminSecurityPage />} />
+        <Route path="audit" element={<AdminAuditPage />} />
+        <Route path="settings" element={<AdminSettingsPage />} />
+        <Route path="profile" element={<ProfilePage />} />
         <Route path="projects/:projectId" element={<AdminProjectWorkspacePage />} />
         <Route path="projects/:projectId/members" element={<ProjectMembersPage />} />
         <Route path="projects/:projectId/activity" element={<AdminProjectActivityPage />} />
         <Route path="projects/:projectId/webhook" element={<ProjectWebhookPage />} />
         <Route path="projects/:projectId/teams" element={<AdminProjectTeamsPage />} />
-        <Route path="security" element={<AdminSecurityPage />} />
-        <Route path="audit" element={<AdminAuditPage />} />
-        <Route path="settings" element={<AdminSettingsPage />} />
-        <Route path="profile" element={<ProfilePage />} />
+        <Route path="projects/:projectId/sprints" element={<AdminSprintManagementPage />} />
+        <Route path="projects/:projectId/sprints/:sprintId/analytics" element={<AdminSprintAnalyticsPage />} />
+        <Route path="projects/:projectId/sprints/:sprintId/tasks" element={<AdminTaskManagementPage />} />
+        <Route path="projects/:projectId/gitlab-issues" element={<AdminGitlabIssueManagementPage />} />
+        {/* <Route path="projects/:projectId/meetings" element={<AdminMeetingManagementPage />} /> */}
       </Route>
       <Route path="*" element={<Navigate to="/home" replace />} />
     </Routes>
