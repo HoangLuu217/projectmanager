@@ -164,15 +164,20 @@ export default function GitlabCommits() {
                             </div>
                           );
                         })()}
-                        <div className="gl-commit-info">
-                          <p className="gl-commit-message">{commit.message}</p>
-                          <div className="gl-commit-meta">
-                            <span className="gl-commit-author">
-                              {commit.author?.full_name || commit.author_name || `User ${commit.author_id ?? 'Unknown'}`}
-                            </span>
-                            <span>authored {getTimeAgo(commit.committed_at)}</span>
+                        <Link
+                          to={`/projects/${projectId}/gitlab/commits/${encodeURIComponent(commit.commit_hash)}/changes`}
+                          className="gl-commit-info-link"
+                        >
+                          <div className="gl-commit-info">
+                            <p className="gl-commit-message">{commit.message}</p>
+                            <div className="gl-commit-meta">
+                              <span className="gl-commit-author">
+                                {commit.author?.full_name || commit.author_name || `User ${commit.author_id ?? 'Unknown'}`}
+                              </span>
+                              <span>authored {getTimeAgo(commit.committed_at)}</span>
+                            </div>
                           </div>
-                        </div>
+                        </Link>
                       </div>
                       <div className="gl-commit-right">
                         {commit.web_url ? (
@@ -188,12 +193,6 @@ export default function GitlabCommits() {
                         >
                           {loadingCommitSha === commit.commit_hash ? 'Loading...' : 'Details'}
                         </button>
-                        <Link
-                          to={`/projects/${projectId}/gitlab/commits/${encodeURIComponent(commit.commit_hash)}/changes`}
-                          className="gl-commit-detail-btn"
-                        >
-                          Changes
-                        </Link>
                       </div>
                     </div>
                   ))}

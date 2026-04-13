@@ -24,6 +24,7 @@ export const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
   const [isFavoriteLoading, setIsFavoriteLoading] = useState(false);
   const [favoriteActionProjectId, setFavoriteActionProjectId] = useState<number | null>(null);
   const [projectMemberCount, setProjectMemberCount] = useState<number | null>(null);
+  const [currentProjectName, setCurrentProjectName] = useState<string>('');
 
   const loadFavoriteProjects = useCallback(async () => {
     try {
@@ -83,6 +84,41 @@ export const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
   }, [isProjectWorkspace, projectId, location.pathname]);
 
   useEffect(() => {
+    if (!isProjectWorkspace || !projectId) {
+      setCurrentProjectName('');
+      return;
+    }
+
+    const cachedProjectName = favoriteProjects.find((project) => project.id === projectId)?.name;
+    if (cachedProjectName) {
+      setCurrentProjectName(cachedProjectName);
+    }
+
+    let isMounted = true;
+    void projectService
+      .getProjectById(projectId)
+      .then((project) => {
+        if (!isMounted) {
+          return;
+        }
+        setCurrentProjectName(project.name?.trim() || `Project #${projectId}`);
+      })
+      .catch(() => {
+        if (isMounted && !cachedProjectName) {
+          setCurrentProjectName(`Project #${projectId}`);
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [favoriteProjects, isProjectWorkspace, projectId]);
+
+  const sidebarSubtitle = isProjectWorkspace
+    ? currentProjectName || `Project #${projectId}`
+    : 'Workspace';
+
+  useEffect(() => {
     const handleFavoriteProjectsUpdated = (event: Event) => {
       const customEvent = event as CustomEvent<FavoriteProjectsUpdatedDetail>;
       setFavoriteProjects(customEvent.detail.favorites as Project[]);
@@ -123,7 +159,7 @@ export const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
           <Link to="/home" className="brand-title sidebar-brand__title-link">
             Project Hub
           </Link>
-          <p className="brand-subtitle">Workspace</p>
+          <p className="brand-subtitle">{sidebarSubtitle}</p>
         </div>
       </div>
 
@@ -295,7 +331,7 @@ export const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
                   onClick={() => setSettingsPinned(true)}
                 >
                   <i className="bi bi-key sidebar-sub-link__icon" aria-hidden="true" />
-                  <span>Project Access Token</span>
+                  <span>GitLab Access Token</span>
                 </Link>
                 <Link
                   to={`/projects/${projectId}?settings=repository#project-settings`}
@@ -322,7 +358,7 @@ export const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
                   onClick={() => setSettingsPinned(true)}
                 >
                   <i className="bi bi-broadcast-pin sidebar-sub-link__icon" aria-hidden="true" />
-                  <span>Webhook</span>
+                  <span>Gitlab Webhook</span>
                 </NavLink>
                 {projectMemberCount === 1 ? null : (
                   <Link

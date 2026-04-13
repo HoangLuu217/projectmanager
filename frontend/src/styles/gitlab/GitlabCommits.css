@@ -522,6 +522,17 @@ a.gl-commit-list-item:hover {
 	align-items: flex-start;
 }
 
+.gl-commit-info-link {
+	text-decoration: none;
+	color: inherit;
+	display: block;
+	min-width: 0;
+}
+
+.gl-commit-info-link:hover .gl-commit-message {
+	color: #0f766e;
+}
+
 .gl-commit-avatar {
 	width: 28px;
 	height: 28px;

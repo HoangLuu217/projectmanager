@@ -14,6 +14,9 @@ userRoutes.get('/me', authenticateAccessToken, (req, res) => userController.getC
 // Lấy các hoạt động của user
 userRoutes.get('/me/activities', authenticateAccessToken, (req, res) => userController.getUserActivities(req as any, res));
 
+// Lấy thông tin profile của user khác
+userRoutes.get('/:id/profile', authenticateAccessToken, (req, res) => userController.getUserProfileById(req as any, res));
+
 // Cập nhật thông tin profile
 userRoutes.put('/me/profile', authenticateAccessToken, (req, res) => userController.updateProfile(req as any, res));
 

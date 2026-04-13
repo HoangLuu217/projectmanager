@@ -43,6 +43,30 @@ export interface UserSearchResult {
   avatar_url: string | null;
 }
 
+export interface UserPublicProfile {
+  user: {
+    id: number;
+    email: string;
+    full_name: string;
+    avatar_url: string | null;
+    role: string;
+    is_active: boolean;
+    created_at: string;
+    gitlab_username: string | null;
+  };
+  joined_projects: Array<{
+    id: number;
+    name: string;
+    description?: string | null;
+    status?: string | null;
+    memberRole?: string;
+    joinedAt?: string;
+    gitlabProjectId?: string | null;
+    gitlabProjectUrl?: string | null;
+  }>;
+  activities: UserActivity[];
+}
+
 export type SystemUserRole = 'admin' | 'member';
 
 export interface AdminUserProjectMembership {
@@ -74,6 +98,13 @@ class UserService {
 
   async getUserActivities(limit: number = 50): Promise<UserActivity[]> {
     const response = await axiosInstance.get<UserActivity[]>('/users/me/activities', {
+      params: { limit },
+    });
+    return response.data;
+  }
+
+  async getUserProfileById(userId: number, limit: number = 20): Promise<UserPublicProfile> {
+    const response = await axiosInstance.get<UserPublicProfile>(`/users/${userId}/profile`, {
       params: { limit },
     });
     return response.data;

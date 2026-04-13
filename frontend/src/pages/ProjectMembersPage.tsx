@@ -777,7 +777,11 @@ export const ProjectMembersPage = () => {
                         <span className="project-member-avatar">{getMemberName(member).trim().charAt(0).toUpperCase() || '?'}</span>
                       )}
                       <div>
-                        <strong>{getMemberName(member)}</strong>
+                        <strong>
+                          <Link to={`/users/${member.userId}/profile`} className="activity-link">
+                            {getMemberName(member)}
+                          </Link>
+                        </strong>
                         {getMemberEmail(member) ? <p>{getMemberEmail(member)}</p> : null}
                       </div>
                     </div>

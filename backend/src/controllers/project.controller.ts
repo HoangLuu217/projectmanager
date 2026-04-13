@@ -326,7 +326,8 @@ export class ProjectController {
   async getAllProjects(req: Request, res: Response) {
     try {
       const userId = req.user!.sub;
-      const projects = await projectService.getAllProjects(userId);
+      const userRole = req.user?.role;
+      const projects = await projectService.getAllProjects(userId, userRole);
       res.json(projects);
     } catch (err: any) {
       res.status(500).json({ error: err.message });
