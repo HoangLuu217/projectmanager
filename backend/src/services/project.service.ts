@@ -46,6 +46,7 @@ export class ProjectService {
   private gitlabConfigRepo = AppDataSource.getRepository(GitlabConfig);
   private userProviderRepo = AppDataSource.getRepository(UserProvider);
   private userRepo = AppDataSource.getRepository(User);
+  private gitlabIssueRepo = AppDataSource.getRepository(GitlabIssue);
   private sprintRepo = AppDataSource.getRepository(Sprint);
   private taskRepo = AppDataSource.getRepository(Task);
   private taskCommentRepo = AppDataSource.getRepository(TaskComment);
@@ -53,7 +54,6 @@ export class ProjectService {
   private qualityScoreRepo = AppDataSource.getRepository(QualityScore);
   private qualityScoreTableExistsPromise: Promise<boolean> | null = null;
   private gitlabCommitRepo = AppDataSource.getRepository(GitlabCommit);
-  private gitlabIssueRepo = AppDataSource.getRepository(GitlabIssue);
   private gitlabPipelineRepo = AppDataSource.getRepository(GitlabPipeline);
   private gitlabMrRepo = AppDataSource.getRepository(GitlabMergeRequest);
   private vulnerabilityRepo = AppDataSource.getRepository(Vulnerability);
@@ -677,12 +677,12 @@ export class ProjectService {
               .andWhere('mr.merged_at IS NOT NULL')
               .andWhere('mr.author_id = :userId', { userId: member.userId })
               .getRawOne(),
-            this.taskRepo.count({
+            this.gitlabIssueRepo.count({
               where: {
-                project_id: projectId,
-                assigned_to: member.userId,
-                status: Not(TaskStatus.DONE),
-                due_date: LessThan(todayDate.toISOString().slice(0, 10)),
+                gitlab_config_id: configId,
+                assignee_id: member.userId,
+                status: Not('CLOSED'),
+                due_date: LessThan(todayDate.toISOString().slice(0, 10) as any),
               },
             }),
             this.vulnerabilityRepo.count({
