@@ -274,14 +274,19 @@ export default function GitlabCommitChanges() {
   return (
     <section className="gl-changes-container">
       <div className="gl-page-path">
-        Project Hub / Projects / Gitlab / Commits / <strong>Changes</strong>
+        <Link to="/projects" className="gl-breadcrumb-item">Project Hub</Link>
+        <span className="gl-sec-breadcrumb-sep" style={{ margin: '0 6px' }}>/</span>
+        <Link to={`/projects/${projectId}`} className="gl-breadcrumb-item">Projects</Link>
+        <span className="gl-sec-breadcrumb-sep" style={{ margin: '0 6px' }}>/</span>
+        <Link to={`/projects/${projectId}/gitlab/overview`} className="gl-breadcrumb-item">Gitlab</Link>
+        <span className="gl-sec-breadcrumb-sep" style={{ margin: '0 6px' }}>/</span>
+        <Link to={`/projects/${projectId}/gitlab/commits`} className="gl-breadcrumb-item">Commits</Link>
+        <span className="gl-sec-breadcrumb-sep" style={{ margin: '0 6px' }}>/</span>
+        <strong className="text-body gl-breadcrumb-item">Changes</strong>
       </div>
 
       <div className="gl-changes-toolbar">
         <div className="gl-changes-toolbar-left">
-          <Link to={`/projects/${projectId}/gitlab/commits`} className="gl-control-btn">
-            Back to Commits
-          </Link>
           <span className="gl-changes-summary" title={commitLabel}>
             Commit: {commitLabel}
           </span>
