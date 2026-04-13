@@ -77,7 +77,8 @@ export class MeetingService {
                 title: notificationTitle,
                 content: notificationContent,
                 refId: meeting.id.toString(),
-                actionUrl: `/projects/${meeting.project_id}/meetings`,
+                actionUrl: meeting.jitsi_room_url,
+                actionLabel: 'Join Meeting',
               });
             } catch (err) {
               // Log but continue if notification for one member fails
@@ -283,7 +284,8 @@ export class MeetingService {
           title: notificationTitle,
           content: notificationContent,
           refId: meetingId.toString(),
-          actionUrl: `/projects/${meeting.project_id}/meetings`,
+          actionUrl: meeting.jitsi_room_url,
+          actionLabel: 'Join Meeting',
         });
       }
     } catch (err) {

@@ -19,6 +19,7 @@ type CreateNotificationInput = {
   refId?: string | null;
   refTable?: NotificationRefTable | null;
   actionUrl?: string | null;
+  actionLabel?: string | null;
 };
 
 type CreateNotificationDbInput = {
@@ -30,6 +31,7 @@ type CreateNotificationDbInput = {
   refId?: string | null;
   refTable?: NotificationRefTable | null;
   actionUrl?: string | null;
+  actionLabel?: string | null;
 };
 
 type SendAndSaveByUserIdInput = {
@@ -41,6 +43,7 @@ type SendAndSaveByUserIdInput = {
   refId?: string | null;
   refTable?: NotificationRefTable | null;
   actionUrl?: string | null;
+  actionLabel?: string | null;
 };
 
 class NotificationService {
@@ -232,6 +235,7 @@ class NotificationService {
             refId: input.refId,
             refTable: input.refTable,
             actionUrl: input.actionUrl,
+            actionLabel: input.actionLabel,
           },
           user
         );
@@ -319,6 +323,8 @@ class NotificationService {
       return { subject, text: otpText, html: otpHtml };
     }
 
+    const actionLabel = input.actionLabel?.trim() || 'View Details';
+
     const html = `
       <div style="font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background-color: #f5f5f7; padding: 24px;">
         <div style="max-width: 640px; margin: 0 auto; background: #ffffff; border-radius: 12px; box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08); overflow: hidden;">
@@ -339,7 +345,7 @@ class NotificationService {
                 ? `
                 <div style="margin: 20px 0 16px 0;">
                   <a href="${this.buildFullUrl(input.actionUrl)}" style="display: inline-block; padding: 12px 24px; background: #0f766e; color: #ffffff; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 14px;">
-                    View Details
+                    ${actionLabel}
                   </a>
                 </div>
                 `
