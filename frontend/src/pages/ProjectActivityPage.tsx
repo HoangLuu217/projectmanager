@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { useAuth } from '../auth/AuthContext';
 import { projectService, type Project, type ProjectActivity, type ProjectMember } from '../services/project.service';
 import { gitlabService } from '../services/gitlab.service';
+import { userService } from '../services/user.service';
 import {
   connectTeamRealtimeSocket,
   disconnectTeamRealtimeSocket,
@@ -24,6 +25,7 @@ export const ProjectActivityPage = () => {
   const [eventFilter, setEventFilter] = useState<string>('all');
   const [syncing, setSyncing] = useState(false);
   const [nowTick, setNowTick] = useState(() => Date.now());
+  const [currentUserId, setCurrentUserId] = useState<number | null>(null);
 
   useEffect(() => {
     void loadData();
@@ -70,6 +72,26 @@ export const ProjectActivityPage = () => {
     }, 60000);
     return () => {
       window.clearInterval(timerId);
+    };
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    void userService
+      .getCurrentUser()
+      .then((currentUser) => {
+        if (mounted) {
+          setCurrentUserId(currentUser.id);
+        }
+      })
+      .catch(() => {
+        if (mounted) {
+          setCurrentUserId(null);
+        }
+      });
+
+    return () => {
+      mounted = false;
     };
   }, []);
 
@@ -207,8 +229,25 @@ export const ProjectActivityPage = () => {
     setEventFilter('all');
   }, [sourceFilter]);
 
+  const canSyncGitlab = useMemo(() => {
+    if (String(project?.memberRole || '').toLowerCase() === 'owner') {
+      return true;
+    }
+
+    if (!project || !currentUserId) {
+      return false;
+    }
+
+    if (project.created_by === currentUserId) {
+      return true;
+    }
+
+    const currentMembership = projectMembers.find((member) => member.userId === currentUserId);
+    return String(currentMembership?.role || '').toLowerCase() === 'owner';
+  }, [project, projectMembers, currentUserId]);
+
   const syncGitlabActivity = async () => {
-    if (!Number.isFinite(projectId) || syncing) {
+    if (!Number.isFinite(projectId) || syncing || !canSyncGitlab) {
       return;
     }
     try {
@@ -487,21 +526,23 @@ export const ProjectActivityPage = () => {
               </button>
             </li>
           ))}
-          <div className="d-none d-sm-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 activity-sync-actions">
-            <button type="button" className="btn btn-outline-primary" onClick={() => void syncGitlabActivity()} disabled={syncing}>
-              {syncing ? (
-                <>
-                  <span className="spinner-border spinner-border-sm me-2" aria-hidden="true" />
-                  Syncing...
-                </>
-              ) : (
-                <>
-                  <i className="bi bi-arrow-clockwise me-2" aria-hidden="true" />
-                  Sync GitLab
-                </>
-              )}
-            </button>
-          </div>
+          {canSyncGitlab ? (
+            <div className="d-none d-sm-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 activity-sync-actions">
+              <button type="button" className="btn btn-outline-primary" onClick={() => void syncGitlabActivity()} disabled={syncing}>
+                {syncing ? (
+                  <>
+                    <span className="spinner-border spinner-border-sm me-2" aria-hidden="true" />
+                    Syncing...
+                  </>
+                ) : (
+                  <>
+                    <i className="bi bi-arrow-clockwise me-2" aria-hidden="true" />
+                    Sync GitLab
+                  </>
+                )}
+              </button>
+            </div>
+          ) : null}
         </ul>
 
         <div className="project-activity-mobile-row d-sm-none mb-2">
@@ -520,19 +561,21 @@ export const ProjectActivityPage = () => {
               ))}
             </select>
           </div>
-          <button type="button" className="btn btn-outline-primary" onClick={() => void syncGitlabActivity()} disabled={syncing}>
-            {syncing ? (
-              <>
-                <span className="spinner-border spinner-border-sm me-2" aria-hidden="true" />
-                Syncing...
-              </>
-            ) : (
-              <>
-                <i className="bi bi-arrow-clockwise me-2" aria-hidden="true" />
-                Sync GitLab
-              </>
-            )}
-          </button>
+          {canSyncGitlab ? (
+            <button type="button" className="btn btn-outline-primary" onClick={() => void syncGitlabActivity()} disabled={syncing}>
+              {syncing ? (
+                <>
+                  <span className="spinner-border spinner-border-sm me-2" aria-hidden="true" />
+                  Syncing...
+                </>
+              ) : (
+                <>
+                  <i className="bi bi-arrow-clockwise me-2" aria-hidden="true" />
+                  Sync GitLab
+                </>
+              )}
+            </button>
+          ) : null}
         </div>
 
         <ul className="nav nav-tabs flex-wrap mb-3 activity-event-tabs">
