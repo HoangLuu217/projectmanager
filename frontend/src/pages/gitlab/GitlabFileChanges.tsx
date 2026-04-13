@@ -400,9 +400,8 @@ export default function GitlabFileChanges() {
       return;
     }
 
+    const loadingToastId = toast.loading('Đang gửi comment lên GitLab...');
     try {
-      const loadingToastId = toast.loading('Đang gửi comment lên GitLab...');
-      
       const newComment = await gitlabService.addMergeRequestComment(numericProjectId, mrId as string, trimmed);
       
       setReviewComments((prev) => [
@@ -418,7 +417,8 @@ export default function GitlabFileChanges() {
       setCommentDraft('');
       toast.success('Đã gửi comment thành công! (GitLab sẽ tự động thông báo qua Email/Notification nội bộ)', { id: loadingToastId });
     } catch (err: any) {
-      toast.error('Lỗi khi gửi comment!');
+      console.error('Lỗi khi gửi comment:', err);
+      toast.error(err?.response?.data?.message || 'Lỗi khi gửi comment!', { id: loadingToastId }); // Cập nhật ID để tắt alert xoay
     }
   };
 
@@ -428,8 +428,8 @@ export default function GitlabFileChanges() {
       toast.error('Vui lòng nhập nội dung cần sửa');
       return;
     }
+    const loadingToastId = toast.loading('Đang cập nhật comment...');
     try {
-      const loadingToastId = toast.loading('Đang cập nhật comment...');
       await gitlabService.updateMergeRequestComment(numericProjectId, mrId as string, commentId, trimmed);
       setReviewComments((prev) =>
         prev.map((c) => (c.id === commentId ? { ...c, body: trimmed } : c))
@@ -437,20 +437,22 @@ export default function GitlabFileChanges() {
       setEditingCommentId(null);
       setEditingCommentBody('');
       toast.success('Cập nhật thành công!', { id: loadingToastId });
-    } catch (err) {
-      toast.error('Lỗi khi sửa comment!');
+    } catch (err: any) {
+      console.error('Lỗi khi cập nhật comment:', err);
+      toast.error('Lỗi khi sửa comment!', { id: loadingToastId });
     }
   };
 
   const handleDeleteComment = async (commentId: number) => {
     if (!window.confirm('Bạn có chắc chắn muốn xoá comment này?')) return;
+    const loadingToastId = toast.loading('Đang xóa comment...');
     try {
-      const loadingToastId = toast.loading('Đang xóa comment...');
       await gitlabService.deleteMergeRequestComment(numericProjectId, mrId as string, commentId);
       setReviewComments((prev) => prev.filter((c) => c.id !== commentId));
       toast.success('Đã xóa comment!', { id: loadingToastId });
-    } catch (err) {
-      toast.error('Lỗi khi xóa comment!');
+    } catch (err: any) {
+      console.error('Lỗi khi xóa comment:', err);
+      toast.error('Lỗi khi xóa comment!', { id: loadingToastId });
     }
   };
 
@@ -460,8 +462,8 @@ export default function GitlabFileChanges() {
       toast.error('Vui lòng nhập nội dung reply');
       return;
     }
+    const loadingToastId = toast.loading('Đang gửi reply...');
     try {
-      const loadingToastId = toast.loading('Đang gửi reply...');
       const newComment = await gitlabService.addMergeRequestComment(numericProjectId, mrId as string, trimmed);
       setReviewComments((prev) => [
         {
@@ -476,8 +478,9 @@ export default function GitlabFileChanges() {
       setActiveReplyId(null);
       setReplyBody('');
       toast.success('Đã reply thành công!', { id: loadingToastId });
-    } catch (err) {
-      toast.error('Lỗi khi reply!');
+    } catch (err: any) {
+      console.error('Lỗi khi gửi reply:', err);
+      toast.error('Lỗi khi reply!', { id: loadingToastId });
     }
   };
 

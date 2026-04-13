@@ -73,8 +73,8 @@ export default function GitlabMembers() {
                   <th>MR merged</th>
                   <th>MR 48h</th>
                   <th>Vuln open</th>
-                  <th>Critical</th>
-                  <th>Task overdue</th>
+                  <th>Crit / High</th>
+                  <th>Issues overdue</th>
                 </tr>
               </thead>
               <tbody>
