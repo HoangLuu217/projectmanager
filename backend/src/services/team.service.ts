@@ -17,6 +17,8 @@ import {
 } from '../socket/team-realtime.socket';
 import { In, ILike } from 'typeorm';
 import { ProjectActivityService } from './project-activity.service';
+import { notificationService } from './notification.service';
+import { NotificationType } from '../models/notification.model';
 
 type AdminProjectMemberView = {
   id: number;
@@ -101,6 +103,56 @@ export class TeamService {
       });
     } catch (error) {
       console.error('[team] Failed to send removed-from-team email', error);
+    }
+  }
+
+  private async createRemovedFromTeamNotification(input: {
+    removedUserId: number;
+    actorUserId: number;
+    teamName: string;
+    projectId: number;
+  }): Promise<void> {
+    if (input.actorUserId === input.removedUserId) {
+      return;
+    }
+
+    const actorUser = await this.userRepository.findOne({ where: { id: input.actorUserId } });
+    const actorName = actorUser?.full_name || actorUser?.email || `User #${input.actorUserId}`;
+
+    await notificationService.createNotification({
+      userId: input.removedUserId,
+      type: NotificationType.JOIN_REQUEST_REJECTED,
+      title: `Removed from team: ${input.teamName}`,
+      content: `You were removed from team "${input.teamName}" by ${actorName}.`,
+      refId: `team-remove:${input.projectId}:${input.removedUserId}`,
+      refTable: null,
+    });
+  }
+
+  private async createAddedToTeamNotification(input: {
+    addedUserId: number;
+    actorUserId: number;
+    teamName: string;
+    projectId: number;
+  }): Promise<void> {
+    if (input.actorUserId === input.addedUserId) {
+      return;
+    }
+
+    try {
+      const actorUser = await this.userRepository.findOne({ where: { id: input.actorUserId } });
+      const actorName = actorUser?.full_name || actorUser?.email || `User #${input.actorUserId}`;
+
+      await notificationService.createNotification({
+        userId: input.addedUserId,
+        type: NotificationType.JOIN_REQUEST_APPROVED,
+        title: `Added to team: ${input.teamName}`,
+        content: `You were added to team "${input.teamName}" by ${actorName}.`,
+        refId: `team-add:${input.projectId}:${input.addedUserId}`,
+        refTable: null,
+      });
+    } catch (error) {
+      console.error('[team] Failed to create added-to-team notification', error);
     }
   }
 
@@ -567,6 +619,13 @@ export class TeamService {
       }),
     });
 
+    await this.createAddedToTeamNotification({
+      addedUserId: data.user_id,
+      actorUserId,
+      teamName: team.name,
+      projectId: team.project_id,
+    });
+
     return created;
   }
 
@@ -634,6 +693,13 @@ export class TeamService {
         team_name: team.name,
         source: 'admin',
       }),
+    });
+
+    await this.createRemovedFromTeamNotification({
+      removedUserId: userId,
+      actorUserId,
+      teamName: team.name,
+      projectId: team.project_id,
     });
 
     if (actorUserId !== userId) {
@@ -771,6 +837,13 @@ export class TeamService {
           email: targetEmail,
         },
       }),
+    });
+
+    await this.createAddedToTeamNotification({
+      addedUserId: data.user_id,
+      actorUserId,
+      teamName: team.name,
+      projectId: team.project_id,
     });
 
     emitProjectActivityChanged({
@@ -935,6 +1008,13 @@ export class TeamService {
         previous_status: TeamMemberStatus.ACTIVE,
         next_status: TeamMemberStatus.REMOVED,
       }),
+    });
+
+    await this.createRemovedFromTeamNotification({
+      removedUserId: userId,
+      actorUserId,
+      teamName: team.name,
+      projectId: team.project_id,
     });
 
     if (actorUserId !== userId) {
