@@ -331,7 +331,7 @@ export const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
                   onClick={() => setSettingsPinned(true)}
                 >
                   <i className="bi bi-key sidebar-sub-link__icon" aria-hidden="true" />
-                  <span>Project Access Token</span>
+                  <span>GitLab Access Token</span>
                 </Link>
                 <Link
                   to={`/projects/${projectId}?settings=repository#project-settings`}
@@ -358,7 +358,7 @@ export const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
                   onClick={() => setSettingsPinned(true)}
                 >
                   <i className="bi bi-broadcast-pin sidebar-sub-link__icon" aria-hidden="true" />
-                  <span>Webhook</span>
+                  <span>Gitlab Webhook</span>
                 </NavLink>
                 {projectMemberCount === 1 ? null : (
                   <Link
