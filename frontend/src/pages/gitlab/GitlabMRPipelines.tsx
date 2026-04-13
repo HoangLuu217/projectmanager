@@ -32,6 +32,7 @@ function GitlabMRPipelines() {
   const [pipelines, setPipelines] = useState<GitlabPipeline[]>([]);
   const [summary, setSummary] = useState<GitlabMergeRequestSummary | null>(null);
   const [loading, setLoading] = useState(false);
+  const [selectedAuthor, setSelectedAuthor] = useState<{ name: string; avatarUrl: string | null } | null>(null);
 
   const numericProjectId = Number(projectId);
   const selectedMergeRequest = useMemo(
@@ -152,14 +153,19 @@ function GitlabMRPipelines() {
                                 <span style={{ color: '#0052cc', fontFamily: 'monospace' }}><i className="bi bi-usb-drive" style={{marginRight: '4px'}}></i>{(pipeline.sha || '').substring(0,8)}</span>
                               </div>
                             </div>
-                            <div className="gl-created-by">
+                            <button
+                              type="button"
+                              className="gl-created-by gl-created-by--button"
+                              onClick={() => setSelectedAuthor({ name: authorName, avatarUrl })}
+                              title="View user profile"
+                            >
                               {avatarUrl ? (
                                 <img className="gl-pipeline-avatar" src={avatarUrl} alt={authorName} />
                               ) : (
                                 <div className="gl-pipeline-avatar gl-avatar-fallback">{getAvatarInitials(authorName)}</div>
                               )}
                               <span style={{fontWeight: 500, color: '#24292e'}}>{authorName}</span>
-                            </div>
+                            </button>
                             <PipelineStagesDisplay projectId={numericProjectId} pipelineGitlabId={pipelineGitlabId} />
                             <div className="gl-row-actions">
                               {pipeline.web_url ? (
@@ -175,6 +181,22 @@ function GitlabMRPipelines() {
                </>
             )}
           </div>
+
+          {selectedAuthor ? (
+            <div className="gl-user-modal-backdrop" role="presentation" onClick={() => setSelectedAuthor(null)}>
+              <div className="gl-user-modal" role="dialog" aria-modal="true" aria-label="User profile" onClick={(e) => e.stopPropagation()}>
+                <button type="button" className="gl-user-modal-close" onClick={() => setSelectedAuthor(null)} aria-label="Close">
+                  <i className="bi bi-x-lg" />
+                </button>
+                {selectedAuthor.avatarUrl ? (
+                  <img className="gl-user-modal-avatar" src={selectedAuthor.avatarUrl} alt={selectedAuthor.name} />
+                ) : (
+                  <div className="gl-user-modal-avatar gl-avatar-fallback">{getAvatarInitials(selectedAuthor.name)}</div>
+                )}
+                <h4>{selectedAuthor.name}</h4>
+              </div>
+            </div>
+          ) : null}
         </section>
       </div>
     </div>

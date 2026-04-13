@@ -226,9 +226,33 @@
 	align-items: center;
 	gap: 10px;
 	min-width: 0;
+	overflow: hidden;
 	font-size: 13px;
 	color: #405652;
 	font-weight: 600;
+}
+
+.gl-created-by span {
+	min-width: 0;
+	flex: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gl-created-by--button {
+	border: 0;
+	background: transparent;
+	padding: 0;
+	width: 100%;
+	text-align: left;
+	cursor: pointer;
+}
+
+.gl-created-by--button:focus-visible {
+	outline: 2px solid #0f766e;
+	outline-offset: 3px;
+	border-radius: 8px;
 }
 
 .gl-pipeline-avatar {
@@ -251,19 +275,78 @@
 	gap: 8px;
 	color: #16a34a;
 	justify-content: flex-start;
+	min-width: 0;
 }
 
 .gl-stage-row {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
+	display: grid;
+	grid-template-columns: repeat(4, max-content);
+	align-items: start;
 	gap: 4px;
+	max-width: 100%;
+	overflow: visible;
 }
 
 .gl-stage-entry {
 	display: flex;
 	align-items: center;
 	gap: 4px;
+}
+
+.gl-user-modal-backdrop {
+	position: fixed;
+	inset: 0;
+	background: rgba(15, 23, 42, 0.45);
+	display: grid;
+	place-items: center;
+	z-index: 1200;
+	padding: 16px;
+}
+
+.gl-user-modal {
+	width: min(360px, 100%);
+	background: #fff;
+	border: 1px solid #dbe7e1;
+	border-radius: 16px;
+	padding: 18px 16px 16px;
+	box-shadow: 0 24px 60px rgba(15, 23, 42, 0.22);
+	display: grid;
+	justify-items: center;
+	gap: 10px;
+	position: relative;
+}
+
+.gl-user-modal-close {
+	position: absolute;
+	top: 8px;
+	right: 8px;
+	width: 30px;
+	height: 30px;
+	border: 1px solid #d0ddd7;
+	border-radius: 999px;
+	background: #fff;
+	color: #4d635d;
+	cursor: pointer;
+}
+
+.gl-user-modal-avatar {
+	width: 82px;
+	height: 82px;
+	border-radius: 999px;
+	object-fit: cover;
+	display: grid;
+	place-items: center;
+	font-size: 26px;
+	font-weight: 700;
+}
+
+.gl-user-modal h4 {
+	margin: 0;
+	font-size: 18px;
+	font-weight: 700;
+	color: #1f2937;
+	text-align: center;
+	word-break: break-word;
 }
 
 .gl-stage-separator {
@@ -280,6 +363,8 @@
 .gl-row-actions {
 	display: flex;
 	gap: 6px;
+	justify-content: flex-end;
+	margin-left: auto;
 }
 
 .gl-row-actions button {
