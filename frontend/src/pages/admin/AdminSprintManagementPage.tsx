@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import { sprintService } from '../../services/sprint.service';
+import { adminTaskService } from '../../services/adminTask.service';
+import { AdminBreadcrumb } from '../../components/admin/AdminBreadcrumb';
 
 type StatusFilter = 'ALL' | 'planning' | 'active' | 'completed';
 
@@ -19,7 +22,6 @@ const STATUS_OPTIONS: Array<{ value: StatusFilter; label: string }> = [
 
 const TABLE_COLUMNS = [
   'Sprint',
-  'Project',
   'Status',
   'Tasks',
   'Duration',
@@ -53,6 +55,8 @@ const calculateDuration = (start?: string, end?: string) => {
 };
 
 export const AdminSprintManagementPage = () => {
+  const { projectId } = useParams();
+  const navigate = useNavigate();
   const [sprints, setSprints] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -60,17 +64,34 @@ export const AdminSprintManagementPage = () => {
   const [keyword, setKeyword] = useState('');
 
   const loadSprints = useCallback(async () => {
+    if (!projectId) return;
     try {
       setLoading(true);
       setError(null);
-      // Fetch all sprints - would need a backend endpoint for admin
-      setSprints([]);
+      const response = await sprintService.getByProject(Number(projectId));
+      const sprintsData = response.data || [];
+
+      // Load tasks for each sprint
+      const sprintsWithTasks = await Promise.all(
+        sprintsData.map(async (sprint: any) => {
+          try {
+            const tasksRes = await adminTaskService.getBySprint(sprint.id);
+            const tasks = Array.isArray(tasksRes.data) ? tasksRes.data : [];
+            return { ...sprint, tasks };
+          } catch (err) {
+            console.error(`Error loading tasks for sprint ${sprint.id}:`, err);
+            return { ...sprint, tasks: [] };
+          }
+        })
+      );
+
+      setSprints(sprintsWithTasks);
     } catch (err: unknown) {
       setError('Unable to load sprints');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [projectId]);
 
   useEffect(() => {
     void loadSprints();
@@ -84,7 +105,7 @@ export const AdminSprintManagementPage = () => {
         return false;
       }
       if (!q) return true;
-      const haystack = normalizeText(`${sprint.name || ''} ${sprint.project?.name || ''}`);
+      const haystack = normalizeText(`${sprint.name || ''}`);
       return haystack.includes(q);
     });
   }, [sprints, statusFilter, keyword]);
@@ -113,12 +134,13 @@ export const AdminSprintManagementPage = () => {
   }, [filteredSprints]);
 
   return (
-    <section className="admin-section-page admin-sprints-page">
-      <header className="admin-sprints-hero">
+    <>
+      <AdminBreadcrumb />
+      <section className="admin-section-page admin-sprints-page">
+        <header className="admin-sprints-hero">
         <div className="admin-sprints-hero__copy">
-          <h2>Sprint Management Center</h2>
+          <h2>Project Sprints</h2>
           <div className="admin-sprints-hero__badges">
-            <span className="admin-sprints-hero__badge">Active Tracking</span>
             <span className="admin-sprints-hero__badge admin-sprints-hero__badge--soft">
               {summary.active} ongoing
             </span>
@@ -259,16 +281,13 @@ export const AdminSprintManagementPage = () => {
                           </div>
                         </td>
                         <td>
-                          <span className="admin-sprints-project">{sprint.project?.name || 'N/A'}</span>
+                          <span className={`admin-sprints-status ${getStatusTone(sprint.status)}`}>{formatStatus(sprint.status)}</span>
                         </td>
                         <td>
-                          <span className={`admin-sprints-status ${getStatusTone(sprint.status)}`}>{status}</span>
+                          <span className="admin-sprints-count">{sprint.tasks?.length || 0}</span>
                         </td>
                         <td>
-                          <span className="admin-sprints-count">{taskCount}</span>
-                        </td>
-                        <td>
-                          <span className="admin-sprints-duration">{duration}</span>
+                          <span className="admin-sprints-duration">{calculateDuration(sprint.start_date, sprint.end_date)}</span>
                         </td>
                         <td>
                           <span className="admin-sprints-date">{formatDateText(sprint.start_date)}</span>
@@ -277,9 +296,22 @@ export const AdminSprintManagementPage = () => {
                           <span className="admin-sprints-date">{formatDateText(sprint.end_date)}</span>
                         </td>
                         <td className="text-end">
-                          <button className="btn btn-secondary btn-sm admin-sprints-action-btn">
-                            View
-                          </button>
+                          <div className="d-flex gap-2 justify-content-end">
+                            <button 
+                              type="button"
+                              className="btn btn-secondary btn-sm admin-sprints-action-btn"
+                              onClick={() => navigate(`/admin/projects/${projectId}/sprints/${sprint.id}/analytics`)}
+                            >
+                              Analytics
+                            </button>
+                            <button 
+                              type="button"
+                              className="btn btn-primary btn-sm admin-sprints-action-btn"
+                              onClick={() => navigate(`/admin/projects/${projectId}/sprints/${sprint.id}/tasks`)}
+                            >
+                              Show Tasks
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -291,5 +323,6 @@ export const AdminSprintManagementPage = () => {
         )}
       </article>
     </section>
+    </>
   );
 };

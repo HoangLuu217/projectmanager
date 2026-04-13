@@ -126,13 +126,16 @@ export const deleteTask = async (req: AuthenticatedRequest, res: Response) => {
  */
 export const getTasksBySprint = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const tasks = await taskService.getBySprint(
-      Number(req.params.sprintId),
-      req.user.sub
-    );
+    const sprintId = Number(req.params.sprintId);
+    if (isNaN(sprintId)) {
+      return res.status(400).json({ message: "Invalid sprint ID" });
+    }
+
+    const tasks = await taskService.getBySprint(sprintId, req.user.sub);
     res.json(tasks);
   } catch (err: any) {
-    res.status(400).json({ message: err.message });
+    console.error("Error getting tasks by sprint:", err);
+    res.status(500).json({ message: err.message || "Failed to load tasks" });
   }
 };
 
@@ -142,13 +145,16 @@ export const getTasksBySprint = async (req: AuthenticatedRequest, res: Response)
  */
 export const getTasksByProject = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const tasks = await taskService.getByProject(
-      Number(req.params.projectId),
-      req.user.sub
-    );
+    const projectId = Number(req.params.projectId);
+    if (isNaN(projectId)) {
+      return res.status(400).json({ message: "Invalid project ID" });
+    }
+
+    const tasks = await taskService.getByProject(projectId, req.user.sub);
     res.json(tasks);
   } catch (err: any) {
-    res.status(400).json({ message: err.message });
+    console.error("Error getting tasks by project:", err);
+    res.status(500).json({ message: err.message || "Failed to load tasks" });
   }
 };
 

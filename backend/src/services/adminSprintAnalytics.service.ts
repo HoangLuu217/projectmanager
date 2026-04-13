@@ -18,163 +18,252 @@ export class AdminSprintAnalyticsService {
    * Returns daily actual vs ideal burndown for a sprint
    */
   async calculateBurndownData(sprintId: number) {
-    const sprint = await this.sprintRepo.findOne({ where: { id: sprintId } });
-    if (!sprint) throw new Error("Sprint not found");
+    try {
+      const sprint = await this.sprintRepo.findOne({ where: { id: sprintId } });
+      if (!sprint) {
+        return {
+          sprint_id: sprintId,
+          total_tasks: 0,
+          sprint_days: 0,
+          data: [],
+          error: "Sprint not found"
+        };
+      }
 
-    const tasks = await this.taskRepo.find({
-      where: { sprint_id: sprintId },
-      relations: ["taskHistory"],
-    });
+      // Load tasks WITHOUT taskHistory relation to avoid potential issues
+      const tasks = await this.taskRepo.find({
+        where: { sprint_id: sprintId },
+      });
 
-    const totalTasks = tasks.length;
-    if (totalTasks === 0) {
+      const totalTasks = tasks.length;
+      if (totalTasks === 0) {
+        return {
+          sprint_id: sprintId,
+          total_tasks: 0,
+          sprint_days: 0,
+          data: [],
+        };
+      }
+
+      // Safely parse dates
+      let startDate: Date;
+      let endDate: Date;
+      
+      try {
+        startDate = new Date(sprint.start_date);
+        endDate = new Date(sprint.end_date);
+        
+        if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) {
+          throw new Error("Invalid date format");
+        }
+      } catch (error) {
+        console.error(`[Service] Invalid date in sprint ${sprintId}:`, error);
+        return {
+          sprint_id: sprintId,
+          total_tasks: totalTasks,
+          sprint_days: 0,
+          data: [],
+          error: "Invalid sprint dates"
+        };
+      }
+
+      const sprintDays = Math.ceil(
+        (endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)
+      );
+
+      if (sprintDays <= 0) {
+        return {
+          sprint_id: sprintId,
+          total_tasks: totalTasks,
+          sprint_days: 0,
+          data: [],
+          error: "Invalid sprint duration"
+        };
+      }
+
+      const burndownData: any[] = [];
+
+      for (let day = 0; day <= sprintDays; day++) {
+        const currentDate = new Date(startDate);
+        currentDate.setDate(currentDate.getDate() + day);
+
+        const completedTasksByDate = tasks.filter((task) => {
+          try {
+            // Use updated_at for determining completion
+            const completedDate = new Date(task.updated_at);
+            return (
+              task.status === TaskStatus.DONE &&
+              completedDate <= currentDate
+            );
+          } catch {
+            return false;
+          }
+        }).length;
+
+        const remainingTasks = totalTasks - completedTasksByDate;
+        const idealRemaining = Math.max(0, totalTasks - (totalTasks / sprintDays) * day);
+
+        burndownData.push({
+          day,
+          date: currentDate.toISOString().split("T")[0],
+          remaining: remainingTasks,
+          ideal: Math.round(idealRemaining * 100) / 100,
+          completed: completedTasksByDate,
+        });
+      }
+
       return {
         sprint_id: sprintId,
-        total_tasks: 0,
-        data: [],
+        total_tasks: totalTasks,
+        sprint_days: sprintDays,
+        data: burndownData,
       };
+    } catch (error: any) {
+      console.error(`[Service] Error in calculateBurndownData for sprint ${sprintId}:`, error);
+      throw error;
     }
-
-    const startDate = new Date(sprint.start_date);
-    const endDate = new Date(sprint.end_date);
-    const sprintDays = Math.ceil(
-      (endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)
-    );
-
-    const burndownData: any[] = [];
-
-    for (let day = 0; day <= sprintDays; day++) {
-      const currentDate = new Date(startDate);
-      currentDate.setDate(currentDate.getDate() + day);
-
-      const completedTasksByDate = tasks.filter((task) => {
-        const completedDate = task.updated_at;
-        return (
-          task.status === TaskStatus.DONE &&
-          completedDate <= currentDate
-        );
-      }).length;
-
-      const remainingTasks = totalTasks - completedTasksByDate;
-      const idealRemaining = Math.max(0, totalTasks - (totalTasks / sprintDays) * day);
-
-      burndownData.push({
-        day,
-        date: currentDate.toISOString().split("T")[0],
-        remaining: remainingTasks,
-        ideal: Math.round(idealRemaining * 100) / 100,
-        completed: completedTasksByDate,
-      });
-    }
-
-    return {
-      sprint_id: sprintId,
-      total_tasks: totalTasks,
-      sprint_days: sprintDays,
-      data: burndownData,
-    };
   }
 
   /**
    * Calculate team workload distribution
    */
   async calculateTeamWorkload(sprintId: number) {
-    const tasks = await this.taskRepo.find({
-      where: { sprint_id: sprintId },
-      relations: ["assignee"],
-    });
+    try {
+      const tasks = await this.taskRepo.find({
+        where: { sprint_id: sprintId },
+        relations: ["assignee"],
+      });
 
-    const workloadMap = new Map<
-      number,
-      {
-        user_id: number;
-        user_name: string;
-        total: number;
-        not_started: number;
-        in_progress: number;
-        in_code_review: number;
-        in_test: number;
-        ready_for_demo: number;
-        done: number;
-      }
-    >();
+      const workloadMap = new Map<
+        number,
+        {
+          user_id: number;
+          user_name: string;
+          total: number;
+          not_started: number;
+          in_progress: number;
+          in_code_review: number;
+          in_test: number;
+          ready_for_demo: number;
+          done: number;
+        }
+      >();
 
-    tasks.forEach((task) => {
-      const userId = task.assigned_to || 0;
-      const userName = task.assignee?.full_name || "Unassigned";
+      tasks.forEach((task) => {
+        try {
+          const userId = task.assigned_to || 0;
+          const userName = task.assignee?.full_name || "Unassigned";
 
-      if (!workloadMap.has(userId)) {
-        workloadMap.set(userId, {
-          user_id: userId,
-          user_name: userName,
-          total: 0,
-          not_started: 0,
-          in_progress: 0,
-          in_code_review: 0,
-          in_test: 0,
-          ready_for_demo: 0,
-          done: 0,
-        });
-      }
+          if (!workloadMap.has(userId)) {
+            workloadMap.set(userId, {
+              user_id: userId,
+              user_name: userName,
+              total: 0,
+              not_started: 0,
+              in_progress: 0,
+              in_code_review: 0,
+              in_test: 0,
+              ready_for_demo: 0,
+              done: 0,
+            });
+          }
 
-      const workload = workloadMap.get(userId)!;
-      workload.total++;
+          const workload = workloadMap.get(userId)!;
+          workload.total++;
 
-      switch (task.status) {
-        case TaskStatus.NOT_STARTED:
-          workload.not_started++;
-          break;
-        case TaskStatus.IN_PROGRESS:
-          workload.in_progress++;
-          break;
-        case TaskStatus.IN_CODE_REVIEW:
-          workload.in_code_review++;
-          break;
-        case TaskStatus.IN_TEST:
-          workload.in_test++;
-          break;
-        case TaskStatus.READY_FOR_DEMO:
-          workload.ready_for_demo++;
-          break;
-        case TaskStatus.DONE:
-          workload.done++;
-          break;
-      }
-    });
+          // Safely check task status
+          if (task.status === TaskStatus.NOT_STARTED) {
+            workload.not_started++;
+          } else if (task.status === TaskStatus.IN_PROGRESS) {
+            workload.in_progress++;
+          } else if (task.status === TaskStatus.IN_CODE_REVIEW) {
+            workload.in_code_review++;
+          } else if (task.status === TaskStatus.IN_TEST) {
+            workload.in_test++;
+          } else if (task.status === TaskStatus.READY_FOR_DEMO) {
+            workload.ready_for_demo++;
+          } else if (task.status === TaskStatus.DONE) {
+            workload.done++;
+          }
+        } catch (error) {
+          console.error(`[Service] Error processing task in calculateTeamWorkload:`, error);
+        }
+      });
 
-    return {
-      sprint_id: sprintId,
-      workload: Array.from(workloadMap.values()),
-      total_tasks: tasks.length,
-    };
+      return {
+        sprint_id: sprintId,
+        workload: Array.from(workloadMap.values()),
+        total_tasks: tasks.length,
+      };
+    } catch (error: any) {
+      console.error(`[Service] Error in calculateTeamWorkload for sprint ${sprintId}:`, error);
+      throw error;
+    }
   }
 
   /**
    * Calculate task status overview
    */
   async calculateTaskStatusBreakdown(sprintId: number) {
-    const tasks = await this.taskRepo.find({
-      where: { sprint_id: sprintId },
-    });
+    try {
+      const tasks = await this.taskRepo.find({
+        where: { sprint_id: sprintId },
+      });
 
-    const breakdown = {
-      total: tasks.length,
-      not_started: tasks.filter((t) => t.status === TaskStatus.NOT_STARTED)
-        .length,
-      in_progress: tasks.filter((t) => t.status === TaskStatus.IN_PROGRESS)
-        .length,
-      in_code_review: tasks.filter((t) => t.status === TaskStatus.IN_CODE_REVIEW)
-        .length,
-      in_test: tasks.filter((t) => t.status === TaskStatus.IN_TEST).length,
-      ready_for_demo: tasks.filter((t) => t.status === TaskStatus.READY_FOR_DEMO)
-        .length,
-      done: tasks.filter((t) => t.status === TaskStatus.DONE).length,
-    };
+      if (!tasks || tasks.length === 0) {
+        return {
+          sprint_id: sprintId,
+          breakdown: {
+            total: 0,
+            not_started: 0,
+            in_progress: 0,
+            in_code_review: 0,
+            in_test: 0,
+            ready_for_demo: 0,
+            done: 0,
+          },
+        };
+      }
 
-    return {
-      sprint_id: sprintId,
-      breakdown,
-    };
+      const breakdown = {
+        total: tasks.length,
+        not_started: 0,
+        in_progress: 0,
+        in_code_review: 0,
+        in_test: 0,
+        ready_for_demo: 0,
+        done: 0,
+      };
+
+      // Safely count tasks by status
+      tasks.forEach((task) => {
+        try {
+          if (task.status === TaskStatus.NOT_STARTED) {
+            breakdown.not_started++;
+          } else if (task.status === TaskStatus.IN_PROGRESS) {
+            breakdown.in_progress++;
+          } else if (task.status === TaskStatus.IN_CODE_REVIEW) {
+            breakdown.in_code_review++;
+          } else if (task.status === TaskStatus.IN_TEST) {
+            breakdown.in_test++;
+          } else if (task.status === TaskStatus.READY_FOR_DEMO) {
+            breakdown.ready_for_demo++;
+          } else if (task.status === TaskStatus.DONE) {
+            breakdown.done++;
+          }
+        } catch (error) {
+          console.error(`[Service] Error processing task status in calculateTaskStatusBreakdown:`, error);
+        }
+      });
+
+      return {
+        sprint_id: sprintId,
+        breakdown,
+      };
+    } catch (error: any) {
+      console.error(`[Service] Error in calculateTaskStatusBreakdown for sprint ${sprintId}:`, error);
+      throw error;
+    }
   }
 
   /**
@@ -227,128 +316,187 @@ export class AdminSprintAnalyticsService {
    * Calculate risk factors for a sprint
    */
   async calculateRiskFactors(sprintId: number) {
-    const sprint = await this.sprintRepo.findOne({ where: { id: sprintId } });
-    if (!sprint) throw new Error("Sprint not found");
+    try {
+      const sprint = await this.sprintRepo.findOne({ where: { id: sprintId } });
+      if (!sprint) {
+        return {
+          sprint_id: sprintId,
+          risks: [],
+          risk_level: "LOW",
+          total_risks: 0,
+          error: "Sprint not found"
+        };
+      }
 
-    const tasks = await this.taskRepo.find({
-      where: { sprint_id: sprintId },
-      relations: ["assignee"],
-    });
-
-    const risks: any[] = [];
-
-    const today = new Date().toISOString().split("T")[0];
-    const overdueTasks = tasks.filter(
-      (t) =>
-        t.due_date &&
-        t.due_date < today &&
-        t.status !== TaskStatus.DONE
-    );
-
-    if (overdueTasks.length > 0) {
-      risks.push({
-        type: "OVERDUE_TASKS",
-        severity: overdueTasks.length > 3 ? "HIGH" : "MEDIUM",
-        count: overdueTasks.length,
-        message: `${overdueTasks.length} tasks are overdue`,
-        details: overdueTasks.map((t) => ({
-          id: t.id,
-          title: t.title,
-          due_date: t.due_date,
-          assigned_to: t.assignee?.full_name || "Unassigned",
-        })),
+      const tasks = await this.taskRepo.find({
+        where: { sprint_id: sprintId },
+        relations: ["assignee"],
       });
+
+      const risks: any[] = [];
+
+      // Check for overdue tasks
+      const today = new Date().toISOString().split("T")[0];
+      const overdueTasks = tasks.filter(
+        (t) =>
+          t.due_date &&
+          t.due_date < today &&
+          t.status !== TaskStatus.DONE
+      );
+
+      if (overdueTasks.length > 0) {
+        risks.push({
+          type: "OVERDUE_TASKS",
+          severity: overdueTasks.length > 3 ? "HIGH" : "MEDIUM",
+          count: overdueTasks.length,
+          message: `${overdueTasks.length} tasks are overdue`,
+          details: overdueTasks.map((t) => ({
+            id: t.id,
+            title: t.title,
+            due_date: t.due_date,
+            assigned_to: t.assignee?.full_name || "Unassigned",
+          })),
+        });
+      }
+
+      // Check for unassigned tasks
+      const unassignedTasks = tasks.filter(
+        (t) =>
+          !t.assigned_to &&
+          t.status !== TaskStatus.DONE &&
+          t.status !== TaskStatus.READY_FOR_DEMO
+      );
+
+      if (unassignedTasks.length > 0) {
+        risks.push({
+          type: "UNASSIGNED_TASKS",
+          severity: unassignedTasks.length > 5 ? "HIGH" : "MEDIUM",
+          count: unassignedTasks.length,
+          message: `${unassignedTasks.length} tasks are unassigned`,
+          details: unassignedTasks.map((t) => ({
+            id: t.id,
+            title: t.title,
+          })),
+        });
+      }
+
+      // Check for overloaded members
+      try {
+        const workload = await this.calculateTeamWorkload(sprintId);
+        if (workload && workload.workload && workload.workload.length > 0) {
+          const avgTasks = workload.total_tasks / Math.max(workload.workload.length, 1);
+          const overloadedMembers = workload.workload.filter(
+            (w) => w.total > avgTasks * 1.5 && w.not_started + w.in_progress > 3
+          );
+
+          if (overloadedMembers.length > 0) {
+            risks.push({
+              type: "OVERLOADED_MEMBERS",
+              severity: "MEDIUM",
+              count: overloadedMembers.length,
+              message: `${overloadedMembers.length} team members are overloaded`,
+              details: overloadedMembers.map((m) => ({
+                user_id: m.user_id,
+                user_name: m.user_name,
+                task_count: m.total,
+                average: Math.round(avgTasks),
+              })),
+            });
+          }
+        }
+      } catch (error) {
+        console.error(`[Service] Error calculating overloaded members for sprint ${sprintId}:`, error);
+      }
+
+      // Check sprint completion likelihood
+      const doneTasksCount = tasks.filter((t) => t.status === TaskStatus.DONE).length;
+      const totalTasksCount = tasks.length;
+      const completionPercentage = totalTasksCount > 0 
+        ? Math.round((doneTasksCount / totalTasksCount) * 100)
+        : 0;
+
+      // Safely calculate days remaining
+      let daysRemaining = 0;
+      try {
+        const endDate = new Date(sprint.end_date);
+        if (!isNaN(endDate.getTime())) {
+          const currentDate = new Date();
+          daysRemaining = Math.ceil(
+            (endDate.getTime() - currentDate.getTime()) / (1000 * 60 * 60 * 24)
+          );
+        }
+      } catch (error) {
+        console.error(`[Service] Error calculating days remaining for sprint ${sprintId}:`, error);
+        daysRemaining = 0;
+      }
+
+      if (daysRemaining > 0 && completionPercentage < 50) {
+        risks.push({
+          type: "LOW_COMPLETION_RATE",
+          severity: daysRemaining < 5 ? "HIGH" : "MEDIUM",
+          completion_percentage: completionPercentage,
+          days_remaining: daysRemaining,
+          message: `Only ${completionPercentage}% completed with ${daysRemaining} days left`,
+        });
+      }
+
+      return {
+        sprint_id: sprintId,
+        risk_level: risks.length > 2 ? "HIGH" : risks.length > 0 ? "MEDIUM" : "LOW",
+        total_risks: risks.length,
+        risks,
+      };
+    } catch (error: any) {
+      console.error(`[Service] Error in calculateRiskFactors for sprint ${sprintId}:`, error);
+      throw error;
     }
-
-    const unassignedTasks = tasks.filter(
-      (t) =>
-        !t.assigned_to &&
-        t.status !== TaskStatus.DONE &&
-        t.status !== TaskStatus.READY_FOR_DEMO
-    );
-
-    if (unassignedTasks.length > 0) {
-      risks.push({
-        type: "UNASSIGNED_TASKS",
-        severity: unassignedTasks.length > 5 ? "HIGH" : "MEDIUM",
-        count: unassignedTasks.length,
-        message: `${unassignedTasks.length} tasks are unassigned`,
-        details: unassignedTasks.map((t) => ({
-          id: t.id,
-          title: t.title,
-        })),
-      });
-    }
-
-    const workload = await this.calculateTeamWorkload(sprintId);
-    const avgTasks = workload.total_tasks / Math.max(workload.workload.length, 1);
-    const overloadedMembers = workload.workload.filter(
-      (w) => w.total > avgTasks * 1.5 && w.not_started + w.in_progress > 3
-    );
-
-    if (overloadedMembers.length > 0) {
-      risks.push({
-        type: "OVERLOADED_MEMBERS",
-        severity: "MEDIUM",
-        count: overloadedMembers.length,
-        message: `${overloadedMembers.length} team members are overloaded`,
-        details: overloadedMembers.map((m) => ({
-          user_id: m.user_id,
-          user_name: m.user_name,
-          task_count: m.total,
-          average: Math.round(avgTasks),
-        })),
-      });
-    }
-
-    const completionPercentage =
-      Math.round(
-        (tasks.filter((t) => t.status === TaskStatus.DONE).length /
-          Math.max(tasks.length, 1)) *
-          100
-      ) * 100 / 100;
-
-    const daysRemaining = Math.ceil(
-      (new Date(sprint.end_date).getTime() - new Date().getTime()) /
-        (1000 * 60 * 60 * 24)
-    );
-
-    if (daysRemaining > 0 && completionPercentage < 50) {
-      risks.push({
-        type: "LOW_COMPLETION_RATE",
-        severity: daysRemaining < 5 ? "HIGH" : "MEDIUM",
-        completion_percentage: completionPercentage,
-        days_remaining: daysRemaining,
-        message: `Only ${completionPercentage}% completed with ${daysRemaining} days left`,
-      });
-    }
-
-    return {
-      sprint_id: sprintId,
-      risk_level: risks.length > 2 ? "HIGH" : risks.length > 0 ? "MEDIUM" : "LOW",
-      total_risks: risks.length,
-      risks,
-    };
   }
 
   /**
    * Get sprint dashboard summary
    */
   async getSprintDashboardSummary(sprintId: number) {
-    const [burndown, workload, breakdown, risks] = await Promise.all([
-      this.calculateBurndownData(sprintId),
-      this.calculateTeamWorkload(sprintId),
-      this.calculateTaskStatusBreakdown(sprintId),
-      this.calculateRiskFactors(sprintId),
-    ]);
+    try {
+      const sprint = await this.sprintRepo.findOne({ where: { id: sprintId } });
+      if (!sprint) {
+        return {
+          sprint_id: sprintId,
+          error: "Sprint not found",
+          burndown: { sprint_id: sprintId, total_tasks: 0, sprint_days: 0, data: [] },
+          workload: { sprint_id: sprintId, workload: [], total_tasks: 0 },
+          breakdown: { sprint_id: sprintId, breakdown: { total: 0, not_started: 0, in_progress: 0, in_code_review: 0, in_test: 0, ready_for_demo: 0, done: 0 } },
+          risks: { sprint_id: sprintId, risks: [] },
+        };
+      }
 
-    return {
-      sprint_id: sprintId,
-      burndown,
-      workload,
-      breakdown,
-      risks,
-    };
+      console.log(`[Service] Computing burndown for sprint ${sprintId}`);
+      const burndown = await this.calculateBurndownData(sprintId);
+      console.log(`[Service] Burndown computed successfully`);
+
+      console.log(`[Service] Computing team workload for sprint ${sprintId}`);
+      const workload = await this.calculateTeamWorkload(sprintId);
+      console.log(`[Service] Team workload computed successfully`);
+
+      console.log(`[Service] Computing task breakdown for sprint ${sprintId}`);
+      const breakdown = await this.calculateTaskStatusBreakdown(sprintId);
+      console.log(`[Service] Task breakdown computed successfully`);
+
+      console.log(`[Service] Computing risk factors for sprint ${sprintId}`);
+      const risks = await this.calculateRiskFactors(sprintId);
+      console.log(`[Service] Risk factors computed successfully`);
+
+      return {
+        sprint_id: sprintId,
+        burndown,
+        workload,
+        breakdown,
+        risks,
+      };
+    } catch (error: any) {
+      console.error(`[Service] Error in getSprintDashboardSummary for sprint ${sprintId}:`, error);
+      console.error(`[Service] Error stack:`, error?.stack);
+      throw error;
+    }
   }
 }
 
@@ -369,7 +517,16 @@ export class AdminSprintTimelineService {
       where: { id: sprintId },
     });
 
-    if (!sprint) throw new Error("Sprint not found");
+    if (!sprint) {
+      return {
+        sprint_id: sprintId,
+        sprint_name: 'Unknown',
+        sprint_start: new Date(),
+        sprint_end: new Date(),
+        tasks: [],
+        error: "Sprint not found"
+      };
+    }
 
     const tasks = await this.taskRepo.find({
       where: { sprint_id: sprintId },

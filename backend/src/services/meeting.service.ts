@@ -100,7 +100,7 @@ export class MeetingService {
   async getMeetingById(meetingId: number): Promise<MeetingResponseDto> {
     const meeting = await this.meetingRepository.findOne({
       where: { id: meetingId },
-      relations: ['participants', 'participants.user'],
+      relations: ['creator', 'participants', 'participants.user'],
     });
 
     if (!meeting) {
@@ -116,7 +116,7 @@ export class MeetingService {
   async getMeetingsByProject(projectId: number): Promise<MeetingResponseDto[]> {
     const meetings = await this.meetingRepository.find({
       where: { project_id: projectId },
-      relations: ['participants', 'participants.user'],
+      relations: ['creator', 'participants', 'participants.user'],
       order: { start_time: 'DESC' },
     });
 
@@ -134,7 +134,7 @@ export class MeetingService {
   async getMeetingsBySprint(sprintId: number): Promise<MeetingResponseDto[]> {
     const meetings = await this.meetingRepository.find({
       where: { sprint_id: sprintId },
-      relations: ['participants', 'participants.user'],
+      relations: ['creator', 'participants', 'participants.user'],
       order: { start_time: 'DESC' },
     });
 
@@ -432,6 +432,13 @@ export class MeetingService {
       project_id: meeting.project_id,
       sprint_id: meeting.sprint_id,
       created_by: meeting.created_by,
+      organizer: meeting.creator
+        ? {
+            id: meeting.creator.id,
+            full_name: meeting.creator.full_name ?? null,
+            email: meeting.creator.email ?? null,
+          }
+        : null,
       title: meeting.title,
       description: meeting.description,
       meeting_type: meeting.meeting_type,

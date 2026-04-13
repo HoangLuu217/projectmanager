@@ -21,11 +21,23 @@ export const getSprintAnalyticsDashboard = async (
 ) => {
   try {
     const sprintId = parseInt(req.params.id as string, 10);
-    const data =
-      await analyticsService.getSprintDashboardSummary(sprintId);
-    res.json(data);
+    
+    if (isNaN(sprintId) || sprintId <= 0) {
+      return res.status(400).json({ message: "Invalid sprint ID" });
+    }
+
+    console.log(`[Analytics] Fetching dashboard for sprint ${sprintId}`);
+    const data = await analyticsService.getSprintDashboardSummary(sprintId);
+    console.log(`[Analytics] Successfully fetched dashboard for sprint ${sprintId}`);
+    return res.status(200).json(data);
   } catch (error: any) {
-    res.status(400).json({ message: error.message });
+    console.error(`[Analytics] Error fetching dashboard for sprint ${req.params.id}:`, error);
+    console.error(`[Analytics] Error stack:`, error?.stack);
+    return res.status(500).json({ 
+      message: "Failed to fetch dashboard", 
+      error: error?.message,
+      details: error?.stack?.split('\n')[0]
+    });
   }
 };
 
@@ -36,10 +48,16 @@ export const getSprintAnalyticsDashboard = async (
 export const getSprintBurndown = async (req: Request, res: Response) => {
   try {
     const sprintId = parseInt(req.params.id as string, 10);
+    
+    if (isNaN(sprintId) || sprintId <= 0) {
+      return res.status(400).json({ message: "Invalid sprint ID" });
+    }
+
     const data = await analyticsService.calculateBurndownData(sprintId);
-    res.json(data);
+    return res.status(200).json(data);
   } catch (error: any) {
-    res.status(400).json({ message: error.message });
+    console.error("Error fetching burndown:", error);
+    return res.status(500).json({ message: "Failed to fetch burndown", error: error?.message });
   }
 };
 
@@ -50,10 +68,16 @@ export const getSprintBurndown = async (req: Request, res: Response) => {
 export const getSprintWorkload = async (req: Request, res: Response) => {
   try {
     const sprintId = parseInt(req.params.id as string, 10);
+    
+    if (isNaN(sprintId) || sprintId <= 0) {
+      return res.status(400).json({ message: "Invalid sprint ID" });
+    }
+
     const data = await analyticsService.calculateTeamWorkload(sprintId);
-    res.json(data);
+    return res.status(200).json(data);
   } catch (error: any) {
-    res.status(400).json({ message: error.message });
+    console.error("Error fetching workload:", error);
+    return res.status(500).json({ message: "Failed to fetch workload", error: error?.message });
   }
 };
 
@@ -67,10 +91,16 @@ export const getSprintStatusBreakdown = async (
 ) => {
   try {
     const sprintId = parseInt(req.params.id as string, 10);
+    
+    if (isNaN(sprintId) || sprintId <= 0) {
+      return res.status(400).json({ message: "Invalid sprint ID" });
+    }
+
     const data = await analyticsService.calculateTaskStatusBreakdown(sprintId);
-    res.json(data);
+    return res.status(200).json(data);
   } catch (error: any) {
-    res.status(400).json({ message: error.message });
+    console.error("Error fetching status breakdown:", error);
+    return res.status(500).json({ message: "Failed to fetch status breakdown", error: error?.message });
   }
 };
 
@@ -81,10 +111,16 @@ export const getSprintStatusBreakdown = async (
 export const getSprintRisks = async (req: Request, res: Response) => {
   try {
     const sprintId = parseInt(req.params.id as string, 10);
+    
+    if (isNaN(sprintId) || sprintId <= 0) {
+      return res.status(400).json({ message: "Invalid sprint ID" });
+    }
+
     const data = await analyticsService.calculateRiskFactors(sprintId);
-    res.json(data);
+    return res.status(200).json(data);
   } catch (error: any) {
-    res.status(400).json({ message: error.message });
+    console.error("Error fetching risks:", error);
+    return res.status(500).json({ message: "Failed to fetch risks", error: error?.message });
   }
 };
 

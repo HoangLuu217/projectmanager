@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useParams } from 'react-router-dom';
+import { AdminBreadcrumb } from '../../components/admin/AdminBreadcrumb';
+import { adminCommentService } from '../../services/adminTask.service';
 
 const normalizeText = (value: string | null | undefined) => String(value || '').trim().toLowerCase();
 const DATE_FORMATTER = new Intl.DateTimeFormat(undefined, {
@@ -9,7 +12,7 @@ const DATE_FORMATTER = new Intl.DateTimeFormat(undefined, {
   minute: '2-digit',
 });
 
-const TABLE_COLUMNS = ['Author', 'Comment', 'Task', 'Project', 'Date', 'Action'] as const;
+const TABLE_COLUMNS = ['Author', 'Comment', 'Task', 'Date', 'Action'] as const;
 
 const formatDateText = (value?: string) => {
   if (!value) return '-';
@@ -25,22 +28,26 @@ const truncateText = (text: string, maxLength: number = 100) => {
 };
 
 export const AdminCommentManagementPage = () => {
+  const { projectId } = useParams();
   const [comments, setComments] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [keyword, setKeyword] = useState('');
+  const [selectedCommentDetail, setSelectedCommentDetail] = useState<any | null>(null);
 
   const loadComments = useCallback(async () => {
+    if (!projectId) return;
     try {
       setLoading(true);
       setError(null);
-      setComments([]);
+      const response = await adminCommentService.getByProject(Number(projectId));
+      setComments(response.data || []);
     } catch (err: unknown) {
       setError('Unable to load comments');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [projectId]);
 
   useEffect(() => {
     void loadComments();
@@ -85,12 +92,13 @@ export const AdminCommentManagementPage = () => {
   }, [filteredComments]);
 
   return (
-    <section className="admin-section-page admin-comments-page">
-      <header className="admin-comments-hero">
+    <>
+      <AdminBreadcrumb />
+      <section className="admin-section-page admin-comments-page">
+        <header className="admin-comments-hero">
         <div className="admin-comments-hero__copy">
-          <h2>Comment Management Center</h2>
+          <h2>Project Comments</h2>
           <div className="admin-comments-hero__badges">
-            <span className="admin-comments-hero__badge">Discussion Hub</span>
             <span className="admin-comments-hero__badge admin-comments-hero__badge--soft">
               {summary.recentCount} today
             </span>
@@ -221,14 +229,14 @@ export const AdminCommentManagementPage = () => {
                         <span className="admin-comments-task">{comment.task?.title || 'N/A'}</span>
                       </td>
                       <td>
-                        <span className="admin-comments-project">{comment.task?.project?.name || 'N/A'}</span>
-                      </td>
-                      <td>
                         <span className="admin-comments-date">{formatDateText(comment.createdAt)}</span>
                       </td>
                       <td className="text-end">
-                        <button className="btn btn-secondary btn-sm admin-comments-action-btn">
-                          View
+                        <button
+                          className="btn btn-primary btn-sm admin-comments-action-btn"
+                          onClick={() => setSelectedCommentDetail(comment)}
+                        >
+                          View Details
                         </button>
                       </td>
                     </tr>
@@ -240,5 +248,64 @@ export const AdminCommentManagementPage = () => {
         )}
       </article>
     </section>
+
+    {selectedCommentDetail && (
+      <div className="modal-overlay" onClick={() => setSelectedCommentDetail(null)}>
+        <div style={{ padding: '24px', maxWidth: '600px', backgroundColor: '#ffffff', borderRadius: '8px' }} onClick={(e) => e.stopPropagation()}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', borderBottom: '1px solid #e5e7eb', paddingBottom: '16px' }}>
+            <h2 style={{ margin: 0, fontSize: '18px', fontWeight: '700' }}>Comment Details</h2>
+            <button onClick={() => setSelectedCommentDetail(null)} style={{ background: 'none', border: 'none', fontSize: '24px', cursor: 'pointer', color: '#6b7280', padding: 0 }}>
+              ×
+            </button>
+          </div>
+
+          <div style={{ display: 'grid', gap: '16px' }}>
+            <div>
+              <label style={{ fontSize: '12px', fontWeight: '600', color: '#6b7280', display: 'block', marginBottom: '6px' }}>Author</label>
+              <p style={{ margin: 0, fontSize: '14px', fontWeight: '600', color: '#1f2937' }}>{selectedCommentDetail.author?.full_name || 'Unknown'}</p>
+              {selectedCommentDetail.author?.email && (
+                <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: '#6b7280' }}>{selectedCommentDetail.author.email}</p>
+              )}
+            </div>
+
+            <div>
+              <label style={{ fontSize: '12px', fontWeight: '600', color: '#6b7280', display: 'block', marginBottom: '6px' }}>Task</label>
+              <p style={{ margin: 0, fontSize: '14px', color: '#374151' }}>{selectedCommentDetail.task?.title || 'N/A'}</p>
+            </div>
+
+            <div>
+              <label style={{ fontSize: '12px', fontWeight: '600', color: '#6b7280', display: 'block', marginBottom: '6px' }}>Content</label>
+              <p style={{ margin: 0, fontSize: '14px', color: '#374151', lineHeight: '1.5', wordBreak: 'break-word' }}>{selectedCommentDetail.content}</p>
+            </div>
+
+            <div>
+              <label style={{ fontSize: '12px', fontWeight: '600', color: '#6b7280', display: 'block', marginBottom: '6px' }}>Created</label>
+              <p style={{ margin: 0, fontSize: '14px', color: '#374151' }}>{formatDateText(selectedCommentDetail.createdAt)}</p>
+            </div>
+
+            {selectedCommentDetail.reply_to && (
+              <div style={{ padding: '12px', borderLeft: '3px solid #0369a1', backgroundColor: '#eff6ff', borderRadius: '4px' }}>
+                <p style={{ margin: 0, fontSize: '12px', color: '#6b7280', marginBottom: '4px' }}>Reply to</p>
+                <p style={{ margin: 0, fontSize: '13px', color: '#1f2937', fontWeight: '600' }}>Comment #{selectedCommentDetail.reply_to}</p>
+              </div>
+            )}
+
+            {selectedCommentDetail.task && (
+              <div style={{ padding: '12px', backgroundColor: '#fef2f2', borderRadius: '4px', borderLeft: '3px solid #dc2626' }}>
+                <p style={{ margin: 0, fontSize: '12px', color: '#6b7280', marginBottom: '4px' }}>Related Task</p>
+                <p style={{ margin: 0, fontSize: '13px', color: '#1f2937', fontWeight: '600' }}>#{selectedCommentDetail.task.id} - {selectedCommentDetail.task.title}</p>
+              </div>
+            )}
+          </div>
+
+          <div style={{ display: 'flex', gap: '8px', marginTop: '24px', justifyContent: 'flex-end' }}>
+            <button onClick={() => setSelectedCommentDetail(null)} className="btn btn-secondary btn-sm">
+              Close
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
+    </>
   );
 };

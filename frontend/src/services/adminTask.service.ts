@@ -47,6 +47,10 @@ export const adminCommentService = {
     return api.get(`/comments/task/${taskId}`);
   },
 
+  getByProject(projectId: number) {
+    return api.get(`/comments/project/${projectId}`);
+  },
+
   create(data: any) {
     return api.post('/comments', data);
   },

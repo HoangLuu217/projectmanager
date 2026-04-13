@@ -1,21 +1,19 @@
 import { useState, useEffect } from 'react';
+import { useParams } from 'react-router-dom';
 import { analyticsService, type SprintDashboard } from '../../services/analytics.service';
 import { timelineService, type SprintTimeline, type TimelineStats } from '../../services/timeline.service';
-import { projectService, type Project } from '../../services/project.service';
 import { sprintService } from '../../services/sprint.service';
 import toast from 'react-hot-toast';
+import '../../styles/admin-analytics.css';
 
 type ViewMode = 'analytics' | 'gantt';
 
 export const AdminSprintAnalyticsPage = () => {
+  const { projectId, sprintId } = useParams<{ projectId: string; sprintId: string }>();
+  const sprintIdNum = sprintId ? parseInt(sprintId, 10) : null;
+
   // View state
   const [viewMode, setViewMode] = useState<ViewMode>('analytics');
-
-  // Project/Sprint selection
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [sprints, setSprints] = useState<any[]>([]);
-  const [selectedProjectId, setSelectedProjectId] = useState<number | null>(null);
-  const [selectedSprintId, setSelectedSprintId] = useState<number | null>(null);
 
   // Analytics data
   const [dashboard, setDashboard] = useState<SprintDashboard | null>(null);
@@ -27,44 +25,9 @@ export const AdminSprintAnalyticsPage = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Load projects on mount
-  useEffect(() => {
-    const loadProjects = async () => {
-      try {
-        const data = await projectService.getProjects();
-        setProjects(data);
-        if (data.length > 0) {
-          setSelectedProjectId(data[0].id);
-        }
-      } catch (err) {
-        toast.error('Failed to load projects');
-      }
-    };
-    loadProjects();
-  }, []);
-
-  // Load sprints when project changes
-  useEffect(() => {
-    if (!selectedProjectId) return;
-
-    const loadSprints = async () => {
-      try {
-        const response = await sprintService.getByProject(selectedProjectId);
-        const data = response.data;
-        setSprints(data);
-        if (data.length > 0) {
-          setSelectedSprintId(data[0].id);
-        }
-      } catch (err) {
-        toast.error('Failed to load sprints');
-      }
-    };
-    loadSprints();
-  }, [selectedProjectId]);
-
   // Load data when sprint changes
   useEffect(() => {
-    if (!selectedSprintId) return;
+    if (!sprintIdNum) return;
 
     const loadData = async () => {
       try {
@@ -72,12 +35,12 @@ export const AdminSprintAnalyticsPage = () => {
         setError(null);
 
         if (viewMode === 'analytics') {
-          const data = await analyticsService.getSprintDashboard(selectedSprintId);
+          const data = await analyticsService.getSprintDashboard(sprintIdNum);
           setDashboard(data);
         } else {
           const [timelineData, statsData] = await Promise.all([
-            timelineService.getSprintTimeline(selectedSprintId),
-            timelineService.getTimelineStats(selectedSprintId),
+            timelineService.getSprintTimeline(sprintIdNum),
+            timelineService.getTimelineStats(sprintIdNum),
           ]);
           setTimeline(timelineData);
           setStats(statsData);
@@ -91,7 +54,7 @@ export const AdminSprintAnalyticsPage = () => {
     };
 
     loadData();
-  }, [selectedSprintId, viewMode]);
+  }, [sprintIdNum, viewMode]);
 
   // ========== ANALYTICS VIEW HELPERS ==========
   const getRiskColor = (severity: string) => {
@@ -145,75 +108,59 @@ export const AdminSprintAnalyticsPage = () => {
   };
 
   return (
-    <div className="container-fluid py-4">
-      <div className="d-flex justify-content-between align-items-center mb-4">
-        <h1>Sprint Analytics & Timeline</h1>
-        <div className="btn-group btn-group-sm" role="group">
-          <button
-            type="button"
-            className={`btn btn-outline-primary ${viewMode === 'analytics' ? 'active' : ''}`}
-            onClick={() => setViewMode('analytics')}
-          >
-            Analytics
-          </button>
-          <button
-            type="button"
-            className={`btn btn-outline-primary ${viewMode === 'gantt' ? 'active' : ''}`}
-            onClick={() => setViewMode('gantt')}
-          >
-            Timeline
-          </button>
-        </div>
-      </div>
+    <>
+      <div className="admin-section-page admin-analytics-page">
+        {/* ===== HEADER HERO ===== */}
+        <header className="admin-analytics-hero">
+          <div className="admin-analytics-hero__content">
+            <div className="admin-analytics-hero__copy">
+              <h2>Sprint Analytics</h2>
+              <p className="admin-analytics-hero__subtitle">
+                Monitor sprint progress, track team workload, and identify risks.
+              </p>
+            </div>
 
-      {/* Project & Sprint Selection */}
-      <div className="row mb-4">
-        <div className="col-md-6">
-          <label className="form-label">Select Project</label>
-          <select
-            className="form-select"
-            value={selectedProjectId || ''}
-            onChange={(e) => setSelectedProjectId(parseInt(e.target.value, 10))}
-          >
-            <option value="">Choose a project...</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="col-md-6">
-          <label className="form-label">Select Sprint</label>
-          <select
-            className="form-select"
-            value={selectedSprintId || ''}
-            onChange={(e) => setSelectedSprintId(parseInt(e.target.value, 10))}
-          >
-            <option value="">Choose a sprint...</option>
-            {sprints.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
+            <div className="admin-analytics-controls">
+              <div className="admin-analytics-controls__group">
+                <label className="admin-analytics-label">View Mode</label>
+                <div className="btn-group btn-group-sm" role="group">
+                  <button
+                    type="button"
+                    className={`btn btn-outline-primary ${viewMode === 'analytics' ? 'active' : ''}`}
+                    onClick={() => setViewMode('analytics')}
+                  >
+                    Analytics
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn btn-outline-primary ${viewMode === 'gantt' ? 'active' : ''}`}
+                    onClick={() => setViewMode('gantt')}
+                  >
+                    Timeline
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </header>
 
       {error && (
-        <div className="alert alert-danger" role="alert">
-          {error}
+        <div className="admin-analytics-alert admin-analytics-alert--error">
+          <strong>Error:</strong> {error}
         </div>
       )}
 
       {loading ? (
-        <div className="text-center">
-          <div className="spinner-border" role="status">
-            <span className="visually-hidden">Loading...</span>
-          </div>
+        <div className="admin-analytics-loading">
+          <div className="admin-analytics-loading__spinner" />
+          <p>Loading analytics...</p>
         </div>
-      ) : (
+      ) : !sprintIdNum ? (
+        <div className="admin-analytics-empty">
+          <h3>No Sprint Selected</h3>
+          <p>Navigate to a sprint to view analytics.</p>
+        </div>
+        ) : (
         <>
           {/* ========== ANALYTICS VIEW ========== */}
           {viewMode === 'analytics' && dashboard ? (
@@ -401,7 +348,7 @@ export const AdminSprintAnalyticsPage = () => {
 
               {dashboard.risks && dashboard.risks.total_risks === 0 && (
                 <div className="alert alert-success">
-                  ✅ No risks detected! Sprint is on track.
+                  No risks detected. Sprint is on track.
                 </div>
               )}
             </>
@@ -618,21 +565,10 @@ export const AdminSprintAnalyticsPage = () => {
               </div>
             </>
           ) : null}
-
-          {viewMode === 'gantt' && !timeline && !stats && (
-            <div className="alert alert-info">
-              Select a project and sprint to view timeline.
-            </div>
-          )}
-
-          {viewMode === 'analytics' && !dashboard && (
-            <div className="alert alert-info">
-              Select a project and sprint to view analytics.
-            </div>
-          )}
         </>
       )}
-    </div>
+      </div>
+    </>
   );
 };
 

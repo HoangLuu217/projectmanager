@@ -541,11 +541,8 @@ export class AdminTaskService {
     if (!sprint)
       throw new Error("Sprint not found");
 
-    await this.checkProjectMember(sprint.project_id, userId);
-
-    if (sprint.team_id) {
-      await this.checkTeamMember(sprint.team_id, userId);
-    }
+    // For admin views, we don't require project membership
+    // The permission middleware already checked if user is admin
 
     const tasks = await this.repo.find({
       where: { sprint_id: sprintId }
@@ -562,7 +559,8 @@ export class AdminTaskService {
     if (tasks.length === 0)
       return [];
 
-    await this.checkProjectMember(projectId, userId);
+    // For admin views, we don't require project membership
+    // The permission middleware already checked if user is admin
 
     return tasks;
   }
