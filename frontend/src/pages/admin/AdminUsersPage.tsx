@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { userService, type AdminUserItem, type SystemUserRole } from '../../services/user.service';
 import { resolveAvatarUrl, getAvatarInitials } from '../../utils/avatar';
@@ -83,9 +84,9 @@ export const AdminUsersPage = () => {
   const [bulkAction, setBulkAction] = useState<BulkAction>('activate');
   const [bulkRole, setBulkRole] = useState<SystemUserRole>('member');
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialog | null>(null);
-  const [profilePreviewUser, setProfilePreviewUser] = useState<AdminUserItem | null>(null);
   const [expandedRoleUserId, setExpandedRoleUserId] = useState<number | null>(null);
   const [isSearchFocused, setIsSearchFocused] = useState(false);
+  const navigate = useNavigate();
 
   const setUpdatingState = (userIds: number[], isUpdating: boolean) => {
     setUpdatingUserIds((prev) => {
@@ -349,7 +350,7 @@ export const AdminUsersPage = () => {
   };
 
   const openProfilePreview = (user: AdminUserItem) => {
-    setProfilePreviewUser(user);
+    navigate(`/admin/users/${user.id}/profile`);
   };
 
   const handleSelectSuggestion = (user: AdminUserItem) => {
@@ -547,7 +548,7 @@ export const AdminUsersPage = () => {
                       />
                     </label>
 
-                    <div className="admin-users-v2__identity">
+                    <Link to={`/admin/users/${user.id}/profile`} className="admin-users-v2__identity">
                       {avatarUrl ? (
                         <img className="admin-user-avatar" src={avatarUrl} alt={displayName} />
                       ) : (
@@ -559,7 +560,7 @@ export const AdminUsersPage = () => {
                         <strong>{displayName}</strong>
                         <span>{user.email}</span>
                       </div>
-                    </div>
+                    </Link>
 
                     <div className="admin-users-v2__middle">
                       <div className="admin-users-v2__project-row">
@@ -681,15 +682,6 @@ export const AdminUsersPage = () => {
           confirmLabel={confirmDialog.confirmLabel}
           cancelLabel="Cancel"
           tone="danger"
-        />
-      ) : null}
-
-      {profilePreviewUser ? (
-        <Modal
-          title={`Profile: ${profilePreviewUser.full_name || profilePreviewUser.email}`}
-          message={`Email: ${profilePreviewUser.email} | Role: ${profilePreviewUser.role} | Status: ${getUserDisplayStatus(profilePreviewUser)} | Projects: ${profilePreviewUser.project_count}`}
-          onClose={() => setProfilePreviewUser(null)}
-          actionLabel="Close"
         />
       ) : null}
 

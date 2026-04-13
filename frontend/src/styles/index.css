@@ -3955,14 +3955,23 @@ body::before {
   min-width: 160px;
 }
 
-.dropdown-menu button {
+.dropdown-menu__item {
   background: transparent;
   border: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   text-align: left;
   padding: 6px 8px;
   font-weight: 500;
   color: var(--ink);
   cursor: pointer;
+  text-decoration: none;
+  border-radius: 8px;
+}
+
+.dropdown-menu__item:hover {
+  background: rgba(15, 23, 42, 0.05);
 }
 
 .notification-shell {
@@ -5069,6 +5078,19 @@ body::before {
   gap: 14px;
 }
 
+.profile-back-button {
+  width: fit-content;
+}
+
+.admin-users-v2__identity {
+  color: inherit;
+  text-decoration: none;
+}
+
+.admin-users-v2__identity:hover strong {
+  text-decoration: underline;
+}
+
 .profile-section {
   background: rgba(255, 255, 255, 0.78);
   border: 1px solid rgba(15, 23, 42, 0.08);
@@ -5354,6 +5376,83 @@ body::before {
   color: #0f172a;
 }
 
+.profile-section--joined-projects {
+  padding: 16px;
+}
+
+.profile-joined-projects-empty {
+  margin-top: 10px;
+}
+
+.profile-joined-projects-grid {
+  margin-top: 10px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.profile-joined-project-card {
+  display: block;
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  border-radius: 14px;
+  padding: 12px;
+  background: #ffffff;
+  color: inherit;
+  text-decoration: none;
+  box-shadow: 0 8px 14px rgba(15, 23, 42, 0.05);
+}
+
+.profile-joined-project-card:hover {
+  border-color: rgba(15, 118, 110, 0.35);
+  box-shadow: 0 10px 18px rgba(15, 23, 42, 0.08);
+}
+
+.profile-joined-project-card__name {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.profile-joined-project-card__meta {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: #64748b;
+}
+
+.profile-joined-project-card__gitlab-badge {
+  display: inline-flex;
+  margin-top: 8px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.profile-joined-project-card__gitlab-badge.is-linked {
+  background: rgba(5, 150, 105, 0.14);
+  color: #047857;
+}
+
+.profile-joined-project-card__gitlab-badge.is-unlinked {
+  background: rgba(100, 116, 139, 0.16);
+  color: #475569;
+}
+
+.profile-activity-table-shell .activity-source-tabs,
+.profile-activity-table-shell .activity-event-tabs {
+  display: none !important;
+}
+
+.profile-activity-table-shell .project-overview-page > .small.text-muted.mb-2 {
+  display: none;
+}
+
+.profile-activity-table-shell .project-overview-page {
+  margin-top: 0;
+}
+
 @media (max-width: 980px) {
   .profile-hero {
     align-items: flex-start;
@@ -5372,6 +5471,10 @@ body::before {
   .profile-hero__name-row {
     width: 100%;
     gap: 8px;
+  }
+
+  .profile-joined-projects-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .profile-hero__actions {
@@ -5400,6 +5503,12 @@ body::before {
   .gitlab-meta-tile--sync,
   .gitlab-summary-actions--full {
     grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 640px) {
+  .profile-joined-projects-grid {
+    grid-template-columns: 1fr;
   }
 }
 
