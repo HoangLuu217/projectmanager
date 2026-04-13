@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ProfileHeader } from '../components/profile/ProfileHeader';
 import { ProfileInfo } from '../components/profile/ProfileInfo';
 import { ProfileEditForm } from '../components/profile/ProfileEditForm';
 import { userService, type UserInfo, type UserActivity } from '../services/user.service';
-import { projectService } from '../services/project.service';
+import { projectService, type Project } from '../services/project.service';
 import { authService } from '../auth/authService';
 import { Modal } from '../components/ui/Modal';
 
 type ProfileCache = {
   user: UserInfo | null;
   activities: UserActivity[];
+  joinedProjects: Project[];
   gitlabRepositoryCount: number;
   savedAt: number;
 };
@@ -22,6 +23,7 @@ export const ProfilePage = () => {
   const navigate = useNavigate();
   const [user, setUser] = useState<UserInfo | null>(profileCache?.user ?? null);
   const [, setActivities] = useState<UserActivity[]>(profileCache?.activities ?? []);
+  const [joinedProjects, setJoinedProjects] = useState<Project[]>(profileCache?.joinedProjects ?? []);
   const [gitlabRepositoryCount, setGitlabRepositoryCount] = useState<number>(profileCache?.gitlabRepositoryCount ?? 0);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(profileCache?.savedAt ?? null);
@@ -119,12 +121,14 @@ export const ProfilePage = () => {
 
       setUser(currentUser);
       setActivities(userActivities);
+      setJoinedProjects(projects);
       setGitlabRepositoryCount(uniqueGitlabRepositoryIds.size);
       setLastSyncedAt(Date.now());
 
       profileCache = {
         user: currentUser,
         activities: userActivities,
+        joinedProjects: projects,
         gitlabRepositoryCount: uniqueGitlabRepositoryIds.size,
         savedAt: Date.now(),
       };
@@ -139,6 +143,10 @@ export const ProfilePage = () => {
   const gitlabProvider = useMemo(() => {
     return user?.providers?.find((provider) => provider.provider === 'gitlab') ?? null;
   }, [user]);
+
+  const syncRepositoryCount = useMemo(() => {
+    return gitlabProvider ? gitlabRepositoryCount : 0;
+  }, [gitlabProvider, gitlabRepositoryCount]);
 
   const lastSyncLabel = useMemo(() => {
     if (!lastSyncedAt) {
@@ -307,11 +315,45 @@ export const ProfilePage = () => {
 
               <div className="gitlab-meta-tile gitlab-meta-tile--sync">
                 <p className="label">Sync summary</p>
-                <p className="gitlab-meta-value">{gitlabRepositoryCount} repositories</p>
+                <p className="gitlab-meta-value">{syncRepositoryCount} repositories</p>
                 <p className="helper-text">Last sync: {lastSyncLabel}</p>
               </div>
 
             </div>
+          </section>
+
+          <section className="dashboard-section profile-section profile-section--joined-projects">
+            <div className="section-header">
+              <div>
+                <h2>Joined Projects</h2>
+                <p>Projects you are currently participating in.</p>
+              </div>
+            </div>
+
+            {joinedProjects.length === 0 ? (
+              <div className="empty-card profile-joined-projects-empty">
+                <p>You have not joined any project yet.</p>
+              </div>
+            ) : (
+              <div className="profile-joined-projects-grid">
+                {joinedProjects.map((project) => (
+                  <Link
+                    key={project.id}
+                    to={`/projects/${project.id}`}
+                    state={{ project }}
+                    className="profile-joined-project-card"
+                  >
+                    <p className="profile-joined-project-card__name">{project.name}</p>
+                    <p className="profile-joined-project-card__meta">Role: {project.memberRole ?? 'Member'}</p>
+                    <span
+                      className={`profile-joined-project-card__gitlab-badge${project.gitlabProjectId || project.gitlabProjectUrl ? ' is-linked' : ' is-unlinked'}`}
+                    >
+                      {project.gitlabProjectId || project.gitlabProjectUrl ? 'GitLab linked' : 'No GitLab'}
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            )}
           </section>
         </>
       ) : null}

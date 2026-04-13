@@ -7,6 +7,7 @@ import { Project } from '../models/project.model';
 import { ProjectMember, ProjectRole } from '../models/project-member.model';
 import { ProjectMemberPermission, ProjectPermission } from '../models/project-member-permission.model';
 import { User } from '../models/user.model';
+import { UserRole } from '../models/user.model';
 import { notificationService } from './notification.service';
 import { NotificationType } from '../models/notification.model';
 import { ProjectActivityService } from './project-activity.service';
@@ -26,6 +27,12 @@ export class InvitationService {
 
   private normalizeEmail(email: string): string {
     return email.normalize('NFKC').trim().toLowerCase();
+  }
+
+  private ensureMemberRoleForProjectJoin(user: User) {
+    if (user.role === UserRole.ADMIN) {
+      throw new Error('Admin accounts cannot join projects');
+    }
   }
 
   private async getUserSummaryForActivity(userId: number) {
@@ -122,6 +129,11 @@ export class InvitationService {
       .createQueryBuilder('user')
       .where('LOWER(TRIM(user.email)) = :email', { email })
       .getOne();
+
+    if (existingUser) {
+      this.ensureMemberRoleForProjectJoin(existingUser);
+    }
+
     if (existingUser) {
       const existingMember = await this.projectMemberRepo.findOne({
         where: { projectId, userId: existingUser.id },
@@ -246,6 +258,8 @@ export class InvitationService {
       throw new Error('User not found');
     }
 
+    this.ensureMemberRoleForProjectJoin(user);
+
     const normalizedUserEmail = this.normalizeEmail(user.email);
     const normalizedInvitationEmail = this.normalizeEmail(invitation.email);
 
@@ -335,6 +349,8 @@ export class InvitationService {
     if (!user) {
       throw new Error('User not found');
     }
+
+    this.ensureMemberRoleForProjectJoin(user);
 
     await this.ensureUniqueGitlabAccount(user);
 
@@ -436,6 +452,8 @@ export class InvitationService {
     if (!user) {
       throw new Error('User not found');
     }
+
+    this.ensureMemberRoleForProjectJoin(user);
 
     const existingMember = await this.projectMemberRepo.findOne({
       where: { projectId, userId },
