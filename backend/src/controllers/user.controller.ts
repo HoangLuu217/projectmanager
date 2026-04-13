@@ -326,6 +326,31 @@ class UserController {
 			return res.status(500).json({ message: 'Failed to update user status' });
 		}
 	}
+
+	async getAllUsers(req: AuthenticatedRequest, res: Response): Promise<Response> {
+		try {
+			const limit = Math.min(parseInt(req.query.limit as string) || 100, 500);
+			const userRepo = AppDataSource.getRepository(User);
+			
+			const users = await userRepo.find({
+				where: { is_active: true, role: UserRole.MEMBER },
+				order: { full_name: 'ASC' },
+				take: limit,
+			});
+
+			return res.status(200).json(
+				users.map((user) => ({
+					id: user.id,
+					email: user.email,
+					full_name: user.full_name,
+					avatar_url: this.buildAvatarUrl(req, user.avatar_url),
+				})),
+			);
+		} catch (error) {
+			console.error('Get all users error:', error);
+			return res.status(500).json({ message: 'Failed to get users' });
+		}
+	}
 }
 
 export const userController = new UserController();
