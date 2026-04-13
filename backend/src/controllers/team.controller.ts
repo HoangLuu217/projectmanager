@@ -143,6 +143,10 @@ export class TeamController {
         res.status(404).json({ error: error.message });
         return;
       }
+      if (error.message === 'User not found') {
+        res.status(404).json({ error: error.message });
+        return;
+      }
       if (error.message.includes('must be') || error.message.includes('already a member')) {
         res.status(400).json({ error: error.message });
         return;

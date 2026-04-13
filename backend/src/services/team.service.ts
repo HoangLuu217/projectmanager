@@ -3,6 +3,7 @@ import { Team } from '../models/team.model';
 import { TeamMember, TeamMemberStatus } from '../models/team-member.model';
 import { ProjectMember, ProjectRole } from '../models/project-member.model';
 import { Project } from '../models/project.model';
+import { User, UserRole } from '../models/user.model';
 import { 
   CreateTeamDto, 
   UpdateTeamDto, 
@@ -16,11 +17,21 @@ import {
 import { In, ILike } from 'typeorm';
 import { ProjectActivityService } from './project-activity.service';
 
+type AdminProjectMemberView = {
+  id: number;
+  projectId: number;
+  userId: number;
+  role: ProjectRole | 'admin';
+  joinedAt: Date;
+  user: User;
+};
+
 export class TeamService {
   private teamRepository = AppDataSource.getRepository(Team);
   private teamMemberRepository = AppDataSource.getRepository(TeamMember);
   private projectMemberRepository = AppDataSource.getRepository(ProjectMember);
   private projectRepository = AppDataSource.getRepository(Project);
+  private userRepository = AppDataSource.getRepository(User);
 
   private async ensureProjectExists(projectId: number): Promise<void> {
     const project = await this.projectRepository.findOne({ where: { id: projectId } });
@@ -177,16 +188,41 @@ export class TeamService {
     return await this.teamRepository.findOne({ where: { id: teamId } });
   }
 
-  async getAdminProjectMembers(projectId: number): Promise<ProjectMember[]> {
+  async getAdminProjectMembers(projectId: number): Promise<AdminProjectMemberView[]> {
     await this.ensureProjectExists(projectId);
 
-    return await this.projectMemberRepository.find({
+    const projectMembers = await this.projectMemberRepository.find({
       where: { projectId },
       relations: ['user'],
       order: {
         joinedAt: 'ASC',
       },
     });
+
+    const existingUserIds = new Set(projectMembers.map((member) => member.userId));
+
+    const adminUsers = await this.userRepository.find({
+      where: {
+        role: UserRole.ADMIN,
+        is_active: true,
+      },
+      order: {
+        full_name: 'ASC',
+      },
+    });
+
+    const adminsOutsideProject = adminUsers
+      .filter((user) => !existingUserIds.has(user.id))
+      .map((user) => ({
+        id: -user.id,
+        projectId,
+        userId: user.id,
+        role: 'admin' as const,
+        joinedAt: user.created_at,
+        user,
+      }));
+
+    return [...projectMembers, ...adminsOutsideProject];
   }
 
   async getAdminTeamsByProject(projectId: number): Promise<Team[]> {
@@ -345,12 +381,29 @@ export class TeamService {
       throw new Error('Team does not belong to this project');
     }
 
-    const projectMember = await this.projectMemberRepository.findOne({
+    const targetUser = await this.userRepository.findOne({
+      where: { id: data.user_id },
+    });
+
+    if (!targetUser) {
+      throw new Error('User not found');
+    }
+
+    let projectMember = await this.projectMemberRepository.findOne({
       where: {
         projectId,
         userId: data.user_id,
       },
     });
+
+    if (!projectMember && targetUser.role === UserRole.ADMIN) {
+      projectMember = this.projectMemberRepository.create({
+        projectId,
+        userId: data.user_id,
+        role: ProjectRole.VIEWER,
+      });
+      await this.projectMemberRepository.save(projectMember);
+    }
 
     if (!projectMember) {
       throw new Error('User must be a project member before joining team');
