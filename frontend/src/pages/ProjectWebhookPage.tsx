@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Link, useLocation, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { projectService } from '../services/project.service';
+import { userService } from '../services/user.service';
 import { gitlabService, type GitlabProjectWebhook, type ProjectWebhookInfo } from '../services/gitlab.service';
 
 const TRIGGER_OPTIONS: Array<{ key: string; label: string; description: string }> = [
@@ -47,6 +48,7 @@ export const ProjectWebhookPage = () => {
   const projectIdRaw = projectIdParam ?? id;
   const projectId = Number(projectIdRaw);
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const isAdminView = pathname.startsWith('/admin/');
 
   const [webhookInfo, setWebhookInfo] = useState<ProjectWebhookInfo | null>(null);
@@ -61,10 +63,21 @@ export const ProjectWebhookPage = () => {
   const [webhookName, setWebhookName] = useState('');
   const [webhookDescription, setWebhookDescription] = useState('');
   const [triggers, setTriggers] = useState<Record<string, boolean>>({ ...DEFAULT_TRIGGER_STATE });
+  const [canManageWebhooks, setCanManageWebhooks] = useState(false);
 
   useEffect(() => {
     void loadWebhookData();
   }, [projectId]);
+
+  useEffect(() => {
+    if (isAdminView || loading || !Number.isFinite(projectId)) {
+      return;
+    }
+
+    if (!canManageWebhooks) {
+      navigate(`/projects/${projectId}`, { replace: true });
+    }
+  }, [canManageWebhooks, isAdminView, loading, navigate, projectId]);
 
   const loadWebhookData = async () => {
     if (!Number.isFinite(projectId)) {
@@ -76,10 +89,24 @@ export const ProjectWebhookPage = () => {
     try {
       setLoading(true);
       setError(null);
-      const [projectData, webhookData] = await Promise.all([
+      const [projectData, webhookData, memberData, currentUser] = await Promise.all([
         projectService.getProjectById(projectId),
         gitlabService.getProjectWebhooks(projectId),
+        isAdminView ? Promise.resolve([]) : projectService.getProjectMembers(projectId).catch(() => []),
+        isAdminView ? Promise.resolve(null) : userService.getCurrentUser().catch(() => null),
       ]);
+
+      if (isAdminView) {
+        setCanManageWebhooks(false);
+      } else {
+        const ownerByRole = String(projectData.memberRole || '').toLowerCase() === 'owner';
+        const ownerByCreator = Number.isFinite(currentUser?.id ?? NaN) && projectData.created_by === currentUser?.id;
+        const ownerByMembership = (memberData || []).some(
+          (member) => member.userId === currentUser?.id && String(member.role || '').toLowerCase() === 'owner',
+        );
+        setCanManageWebhooks(ownerByRole || ownerByCreator || ownerByMembership);
+      }
+
       setProjectName(projectData.name);
       setWebhookInfo(webhookData);
       if (!webhookName) setWebhookName(`${projectData.name}-webhook`);
@@ -88,6 +115,7 @@ export const ProjectWebhookPage = () => {
       const message = err?.response?.data?.message || err?.response?.data?.error || 'Unable to load webhooks.';
       setError(message);
       setWebhookInfo(null);
+      setCanManageWebhooks(false);
     } finally {
       setLoading(false);
     }
@@ -117,7 +145,7 @@ export const ProjectWebhookPage = () => {
   };
 
   const handleSaveWebhook = async () => {
-    if (!Number.isFinite(projectId)) return;
+    if (!Number.isFinite(projectId) || !canManageWebhooks) return;
     try {
       setCreating(true);
       setError(null);
@@ -152,7 +180,7 @@ export const ProjectWebhookPage = () => {
   };
 
   const handleDeleteWebhook = async (hookId: number) => {
-    if (!Number.isFinite(projectId)) return;
+    if (!Number.isFinite(projectId) || !canManageWebhooks) return;
     if (!window.confirm('Delete this webhook?')) return;
     try {
       await gitlabService.deleteProjectWebhook(projectId, hookId);
@@ -166,7 +194,7 @@ export const ProjectWebhookPage = () => {
   };
 
   const handleTestWebhook = async (hookId: number) => {
-    if (!Number.isFinite(projectId)) return;
+    if (!Number.isFinite(projectId) || !canManageWebhooks) return;
     try {
       setTestingHookId(hookId);
       const result = await gitlabService.testProjectWebhook(projectId, hookId, 'push_events');
@@ -242,7 +270,7 @@ export const ProjectWebhookPage = () => {
             <button type="button" className="btn btn-secondary" onClick={() => void loadWebhookData()}>
               Refresh
             </button>
-            {!isAdminView && !showCreateForm ? (
+            {canManageWebhooks && !showCreateForm ? (
               <button type="button" className="btn btn-secondary" onClick={openCreateWebhookForm}>
                 Add new webhook
               </button>
@@ -250,7 +278,7 @@ export const ProjectWebhookPage = () => {
           </div>
         </div>
 
-        {!isAdminView && showCreateForm ? (
+        {canManageWebhooks && showCreateForm ? (
           <div className="token-options-form project-webhook-form">
             <label className="form-field">
               <span>Name (optional)</span>
@@ -303,7 +331,7 @@ export const ProjectWebhookPage = () => {
               <article className="project-webhook-row" key={hook.id}>
                 <div className="project-webhook-row__top">
                   <strong>{hook.url}</strong>
-                  {!isAdminView ? (
+                  {canManageWebhooks ? (
                     <div className="project-webhook-row__actions">
                       <button type="button" className="btn btn-secondary" onClick={() => void handleTestWebhook(hook.id)} disabled={testingHookId === hook.id}>
                         {testingHookId === hook.id ? 'Testing...' : 'Test'}
