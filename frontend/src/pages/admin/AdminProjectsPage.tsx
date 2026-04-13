@@ -146,7 +146,6 @@ export const AdminProjectsPage = () => {
         <div className="admin-projects-hero__copy">
           <h2>Project Command Center</h2>
           <div className="admin-projects-hero__badges">
-            <span className="admin-projects-hero__badge">Live oversight</span>
             <span className="admin-projects-hero__badge admin-projects-hero__badge--soft">
               {summary.activeRate}% active
             </span>
@@ -154,24 +153,6 @@ export const AdminProjectsPage = () => {
               {summary.linkedRate}% GitLab linked
             </span>
           </div>
-        </div>
-
-        <div className="admin-projects-kpis admin-projects-kpis--in-hero">
-          <article className="admin-project-kpi admin-project-kpi--total">
-            <span>Total portfolio</span>
-            <strong>{summary.total}</strong>
-            <small>All governed projects</small>
-          </article>
-          <article className="admin-project-kpi admin-project-kpi--active">
-            <span>Active delivery</span>
-            <strong>{summary.active}</strong>
-            <small>{summary.activeRate}% of portfolio</small>
-          </article>
-          <article className="admin-project-kpi admin-project-kpi--gitlab">
-            <span>GitLab linked</span>
-            <strong>{summary.linkedGitlab}</strong>
-            <small>{summary.linkedRate}% of portfolio</small>
-          </article>
         </div>
       </header>
 
@@ -293,7 +274,12 @@ export const AdminProjectsPage = () => {
                           <span className="admin-projects-count">{project.ownerCount}</span>
                         </td>
                         <td>
-                          <span className="admin-projects-creator">{creatorName}</span>
+                          <Link
+                            className="admin-projects-creator admin-projects-creator-link"
+                            to={`/admin/users/${project.created_by}/profile`}
+                          >
+                            {creatorName}
+                          </Link>
                         </td>
                         <td>
                           <span className={`admin-projects-chip ${linkedGitlab ? 'is-linked' : 'is-unlinked'}`}>

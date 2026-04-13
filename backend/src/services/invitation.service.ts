@@ -670,7 +670,7 @@ export class InvitationService {
       return;
     }
 
-    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+    const frontendUrl = process.env.FRONTEND_URL || 'https://projectmanager.hoangluu.id.vn';
     const cleanFrontendUrl = frontendUrl.replace(/\/$/, '');
     const acceptLink = `${cleanFrontendUrl}/invite/${input.invitationToken}`;
 
@@ -806,12 +806,12 @@ export class InvitationService {
   }
 
   private buildInviteLink(token: string): string {
-    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+    const frontendUrl = process.env.FRONTEND_URL || 'https://projectmanager.hoangluu.id.vn';
     return `${frontendUrl.replace(/\/$/, '')}/invite/${token}`;
   }
 
   private buildTokenJoinLink(token: string): string {
-    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+    const frontendUrl = process.env.FRONTEND_URL || 'https://projectmanager.hoangluu.id.vn';
     return `${frontendUrl.replace(/\/$/, '')}/join/${token}`;
   }
 

@@ -2001,12 +2001,26 @@ export async function addMergeRequestComment(
   }
 
   const encodedMrIid = encodeURIComponent(mrIid);
-  const { data } = await axios.post(
-    `${gitlabApiBaseUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}/notes`,
-    { body },
-    { headers }
-  );
-  return data;
+  try {
+    const { data } = await axios.post(
+      `${gitlabApiBaseUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}/notes`,
+      { body },
+      { headers }
+    );
+    return data;
+  } catch (error) {
+    if ((error as any).response?.status === 401 && headers['Authorization']) {
+      console.log('[DEBUG] Token expired. FALLBACK to Project Access Token for user_id:', userId);
+      const fallbackHeaders = { 'PRIVATE-TOKEN': config.access_token };
+      const { data } = await axios.post(
+        `${gitlabApiBaseUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}/notes`,
+        { body },
+        { headers: fallbackHeaders }
+      );
+      return data;
+    }
+    throw new Error(getAxiosErrorMessage(error));
+  }
 }
 
 export async function updateMergeRequestComment(
@@ -2034,12 +2048,26 @@ export async function updateMergeRequestComment(
   }
 
   const encodedMrIid = encodeURIComponent(mrIid);
-  const { data } = await axios.put(
-    `${gitlabApiBaseUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}/notes/${noteId}`,
-    { body },
-    { headers }
-  );
-  return data;
+  try {
+    const { data } = await axios.put(
+      `${gitlabApiBaseUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}/notes/${noteId}`,
+      { body },
+      { headers }
+    );
+    return data;
+  } catch (error) {
+    if ((error as any).response?.status === 401 && headers['Authorization']) {
+      console.log('[DEBUG] Token expired. FALLBACK to Project Access Token for user_id:', userId);
+      const fallbackHeaders = { 'PRIVATE-TOKEN': config.access_token };
+      const { data } = await axios.put(
+        `${gitlabApiBaseUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}/notes/${noteId}`,
+        { body },
+        { headers: fallbackHeaders }
+      );
+      return data;
+    }
+    throw new Error(getAxiosErrorMessage(error));
+  }
 }
 
 export async function deleteMergeRequestComment(
@@ -2066,11 +2094,24 @@ export async function deleteMergeRequestComment(
   }
 
   const encodedMrIid = encodeURIComponent(mrIid);
-  const { data } = await axios.delete(
-    `${gitlabApiBaseUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}/notes/${noteId}`,
-    { headers }
-  );
-  return data;
+  try {
+    const { data } = await axios.delete(
+      `${gitlabApiBaseUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}/notes/${noteId}`,
+      { headers }
+    );
+    return data;
+  } catch (error) {
+    if ((error as any).response?.status === 401 && headers['Authorization']) {
+      console.log('[DEBUG] Token expired. FALLBACK to Project Access Token for user_id:', userId);
+      const fallbackHeaders = { 'PRIVATE-TOKEN': config.access_token };
+      const { data } = await axios.delete(
+        `${gitlabApiBaseUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}/notes/${noteId}`,
+        { headers: fallbackHeaders }
+      );
+      return data;
+    }
+    throw new Error(getAxiosErrorMessage(error));
+  }
 }
 
 export async function getMergeRequestComments(

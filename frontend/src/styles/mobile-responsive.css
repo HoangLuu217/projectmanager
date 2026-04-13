@@ -1,0 +1,795 @@
+/* ========================================================================
+   COMPREHENSIVE MOBILE RESPONSIVE STYLES
+   Optimized for iPhone 12 (390px viewport width)
+   All features: Sprint, Task, GitLab Issues, Meeting
+   ======================================================================== */
+
+:root {
+  --mobile-safe-area-top: env(safe-area-inset-top, 0px);
+  --mobile-safe-area-bottom: env(safe-area-inset-bottom, 0px);
+  --mobile-safe-area-left: env(safe-area-inset-left, 0px);
+  --mobile-safe-area-right: env(safe-area-inset-right, 0px);
+}
+
+/* ========================================================================
+   GENERAL MOBILE STYLES FOR ALL PAGES
+   ======================================================================== */
+
+@media (max-width: 480px) {
+  body {
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  /* Safe area adjustments for notched devices */
+  main,
+  .page-shell,
+  .admin-dashboard {
+    padding-top: max(16px, var(--mobile-safe-area-top));
+    padding-bottom: max(16px, var(--mobile-safe-area-bottom));
+    padding-left: max(12px, var(--mobile-safe-area-left));
+    padding-right: max(12px, var(--mobile-safe-area-right));
+  }
+
+  /* Typography optimization */
+  h1 {
+    font-size: 18px !important;
+    line-height: 1.3;
+  }
+
+  h2 {
+    font-size: 16px !important;
+    line-height: 1.3;
+  }
+
+  h3 {
+    font-size: 14px !important;
+  }
+
+  h4 {
+    font-size: 13px !important;
+  }
+
+  p {
+    font-size: 13px;
+  }
+
+  /* Button sizing for mobile */
+  button,
+  .btn,
+  input[type="button"],
+  input[type="submit"] {
+    min-height: 44px;
+    padding: 10px 12px;
+    font-size: 13px;
+    border-radius: 6px;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
+  /* Touch-friendly form controls */
+  input[type="text"],
+  input[type="email"],
+  input[type="password"],
+  input[type="date"],
+  input[type="time"],
+  select,
+  textarea {
+    min-height: 44px;
+    padding: 10px 12px;
+    font-size: 16px;
+    border-radius: 6px;
+    -webkit-appearance: none;
+    appearance: none;
+    background-color: #fff;
+    border: 1px solid #d1d5db;
+  }
+
+  /* Disable input zoom on focus */
+  input:focus,
+  select:focus,
+  textarea:focus {
+    outline: none;
+    border-color: #3b82f6;
+    font-size: 16px;
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+  }
+
+  /* Remove select dropdown arrow styling */
+  select {
+    background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
+    background-repeat: no-repeat;
+    background-position: right 8px center;
+    background-size: 20px;
+    padding-right: 32px;
+  }
+
+  /* Badge and pill styling */
+  .badge,
+  .pill,
+  span[class*="badge"],
+  span[class*="status"] {
+    display: inline-block;
+    font-size: 11px;
+    padding: 4px 8px;
+    border-radius: 12px;
+    white-space: nowrap;
+  }
+
+  /* Scrollbar styling for mobile */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #cbd5e0;
+    border-radius: 3px;
+  }
+
+  scrollbar-width: thin;
+}
+
+/* ========================================================================
+   SPRINT PAGE - MOBILE RESPONSIVE
+   ======================================================================== */
+
+@media (max-width: 480px) {
+  /* Sprint header */
+  .admin-sprints-hero {
+    flex-direction: column;
+    padding: 16px 12px;
+    gap: 12px;
+  }
+
+  .admin-sprints-hero__copy {
+    flex: 1;
+  }
+
+  .admin-sprints-hero h2 {
+    font-size: 18px;
+  }
+
+  .admin-sprints-hero__badges {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .admin-sprints-hero__badge {
+    font-size: 11px;
+    padding: 4px 8px;
+  }
+
+  /* Sprint KPIs */
+  .admin-sprints-kpis {
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  .admin-sprint-kpi {
+    padding: 12px;
+    border-radius: 8px;
+  }
+
+  .admin-sprint-kpi span {
+    font-size: 12px;
+  }
+
+  .admin-sprint-kpi strong {
+    font-size: 18px;
+  }
+
+  .admin-sprint-kpi small {
+    font-size: 10px;
+  }
+
+  /* Sprint workbench */
+  .admin-sprints-workbench {
+    padding: 12px 0;
+  }
+
+  .admin-sprints-workbench__toolbar {
+    padding: 12px 12px;
+    gap: 8px;
+    flex-direction: column;
+  }
+
+  .admin-sprints-workbench__filters {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .admin-sprints-select,
+  .admin-sprints-search {
+    width: 100%;
+  }
+
+  .admin-sprints-search-wrap {
+    flex: 1;
+    min-width: auto;
+  }
+
+  /* Sprint table */
+  .admin-sprint-table-head tr,
+  .admin-sprint-table-body tr {
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 12px;
+    border-radius: 8px;
+    overflow: hidden;
+  }
+
+  .admin-sprint-table-head {
+    display: none;
+  }
+
+  .admin-sprint-table-body tr {
+    background: white;
+    border: 1px solid #e5e7eb;
+  }
+
+  .admin-sprint-table-body td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 12px;
+    border: none;
+    border-bottom: 1px solid #e5e7eb;
+    font-size: 12px;
+  }
+
+  .admin-sprint-table-body td:last-child {
+    border-bottom: none;
+  }
+
+  .admin-sprint-table-body td::before {
+    content: attr(data-label);
+    font-weight: 600;
+    color: #6b7280;
+    margin-right: 8px;
+    min-width: 80px;
+  }
+
+  /* Sprint actions */
+  .admin-sprint-actions {
+    display: flex;
+    gap: 6px;
+  }
+
+  .admin-sprint-actions button {
+    padding: 6px 10px;
+    font-size: 11px;
+    flex: 1;
+  }
+}
+
+/* ========================================================================
+   TASK / KANBAN PAGE - MOBILE RESPONSIVE
+   ======================================================================== */
+
+@media (max-width: 480px) {
+  /* Task header */
+  .tasks-header {
+    padding: 12px;
+    gap: 12px;
+    flex-direction: column;
+  }
+
+  .tasks-header h2 {
+    font-size: 16px;
+  }
+
+  .task-view-toggle {
+    display: flex;
+    gap: 6px;
+  }
+
+  .task-view-toggle button {
+    flex: 1;
+    padding: 8px;
+    font-size: 12px;
+  }
+
+  /* Kanban board */
+  .kanban-board-notion {
+    padding: 8px;
+    gap: 8px;
+    height: calc(100vh - 120px);
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .kanban-column-notion {
+    flex: 0 0 160px;
+    min-width: 160px;
+    max-height: calc(100vh - 140px);
+    border-radius: 6px;
+  }
+
+  .kanban-column-notion-title {
+    font-size: 12px;
+    padding: 8px 6px;
+    font-weight: 600;
+  }
+
+  .task-card-notion {
+    padding: 8px;
+    margin-bottom: 6px;
+    font-size: 12px;
+    border-radius: 4px;
+    line-height: 1.3;
+  }
+
+  .task-card-notion h4 {
+    font-size: 11px;
+    margin: 0 0 4px 0;
+    line-height: 1.2;
+  }
+
+  .task-card-notion p {
+    font-size: 10px;
+    margin: 2px 0;
+    line-height: 1.2;
+  }
+
+  .task-card-notion .priority-badge,
+  .task-card-notion .status-badge {
+    font-size: 9px;
+    padding: 2px 4px;
+    margin-top: 4px;
+  }
+
+  /* Calendar view */
+  .calendar-view {
+    font-size: 12px;
+  }
+
+  .calendar-header {
+    font-size: 14px;
+    padding: 8px;
+  }
+
+  .calendar-grid {
+    grid-template-columns: repeat(7, 1fr);
+    gap: 4px;
+  }
+
+  .calendar-cell {
+    aspect-ratio: 1;
+    padding: 4px;
+    font-size: 10px;
+  }
+
+  /* Task modal */
+  .task-modal-overlay {
+    padding: 12px;
+  }
+
+  .task-modal-content {
+    max-width: 100%;
+    max-height: 90vh;
+    border-radius: 8px;
+  }
+
+  .task-modal-header {
+    padding: 12px;
+    font-size: 14px;
+  }
+
+  .task-modal-body {
+    padding: 12px;
+    font-size: 13px;
+  }
+
+  .task-form-group {
+    margin-bottom: 10px;
+  }
+
+  .task-form-group label {
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .task-form-group input,
+  .task-form-group select,
+  .task-form-group textarea {
+    font-size: 14px;
+    width: 100%;
+  }
+
+  /* Task comments */
+  .task-comments {
+    max-height: 200px;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .task-comment {
+    padding: 8px;
+    margin-bottom: 8px;
+    font-size: 12px;
+    border-radius: 4px;
+  }
+
+  .task-comment-author {
+    font-weight: 600;
+    font-size: 11px;
+  }
+
+  .task-comment-text {
+    font-size: 12px;
+    margin-top: 4px;
+    line-height: 1.4;
+  }
+}
+
+/* ========================================================================
+   GITLAB ISSUES PAGE - MOBILE RESPONSIVE
+   ======================================================================== */
+
+@media (max-width: 480px) {
+  /* GitLab header */
+  .gitlab-page-header {
+    padding: 12px;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .gitlab-page-header h2 {
+    font-size: 16px;
+  }
+
+  /* GitLab filters */
+  .gitlab-filters {
+    padding: 12px;
+    gap: 8px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .gitlab-filter-btn {
+    padding: 6px 10px;
+    font-size: 12px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  /* Issues list */
+  .gitlab-issues-list {
+    padding: 0;
+  }
+
+  .gitlab-issue-row {
+    padding: 12px;
+    margin-bottom: 8px;
+    flex-direction: column;
+    gap: 8px;
+    border-radius: 6px;
+  }
+
+  .gitlab-issue-title {
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .gitlab-issue-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 11px;
+  }
+
+  .gitlab-issue-meta-item {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    white-space: nowrap;
+  }
+
+  .gitlab-issue-status {
+    display: inline-block;
+    padding: 3px 6px;
+    border-radius: 10px;
+    font-size: 10px;
+    font-weight: 500;
+  }
+
+  .gitlab-issue-priority {
+    display: inline-block;
+    padding: 3px 6px;
+    border-radius: 10px;
+    font-size: 10px;
+    font-weight: 500;
+  }
+
+  .gitlab-issue-labels {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .gitlab-issue-label {
+    display: inline-block;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 10px;
+    background: #e5e7eb;
+    color: #374151;
+  }
+
+  .gitlab-issue-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+
+  .gitlab-issue-actions button {
+    padding: 8px 6px;
+    font-size: 11px;
+    width: 100%;
+  }
+
+  /* Issue form modal */
+  .gitlab-form-modal {
+    padding: 12px;
+  }
+
+  .gitlab-form-modal-header {
+    font-size: 14px;
+    padding: 12px;
+  }
+
+  .gitlab-form-modal-body {
+    padding: 12px;
+  }
+
+  .gitlab-form-group {
+    margin-bottom: 12px;
+  }
+
+  .gitlab-form-group label {
+    font-size: 12px;
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+
+  .gitlab-form-group input,
+  .gitlab-form-group select,
+  .gitlab-form-group textarea {
+    font-size: 14px;
+    width: 100%;
+    padding: 10px;
+  }
+}
+
+/* ========================================================================
+   MEETING PAGE - MOBILE RESPONSIVE (Already Handled)
+   Extra optimizations for consistency
+   ======================================================================== */
+
+@media (max-width: 480px) {
+  /* Additional meeting page optimizations */
+  .meeting-card {
+    flex-direction: column;
+    padding: 12px;
+    gap: 8px;
+  }
+
+  .meeting-card-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .meeting-card-title {
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .meeting-card-time {
+    font-size: 11px;
+    color: #6b7280;
+  }
+
+  .meeting-card-participants {
+    font-size: 11px;
+  }
+
+  .meeting-card-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    width: 100%;
+  }
+
+  .meeting-card-actions button {
+    padding: 8px;
+    font-size: 11px;
+  }
+}
+
+/* ========================================================================
+   UTILITY CLASSES FOR MOBILE
+   ======================================================================== */
+
+@media (max-width: 480px) {
+  /* Display utilities */
+  .hide-on-mobile {
+    display: none !important;
+  }
+
+  .show-on-mobile {
+    display: block !important;
+  }
+
+  /* Spacing utilities */
+  .m-mobile {
+    margin: 8px !important;
+  }
+
+  .mt-mobile {
+    margin-top: 8px !important;
+  }
+
+  .mb-mobile {
+    margin-bottom: 8px !important;
+  }
+
+  .p-mobile {
+    padding: 8px !important;
+  }
+
+  /* Flex utilities */
+  .flex-column-mobile {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .w-full-mobile {
+    width: 100%;
+  }
+
+  /* Grid utilities */
+  .grid-cols-1-mobile {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .grid-cols-2-mobile {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  /* Text utilities */
+  .text-xs-mobile {
+    font-size: 11px;
+  }
+
+  .text-sm-mobile {
+    font-size: 12px;
+  }
+
+  .text-base-mobile {
+    font-size: 13px;
+  }
+
+  /* Touch target utilities */
+  .touch-target {
+    min-width: 44px;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Tap feedback */
+  .tap-highlight {
+    -webkit-tap-highlight-color: rgba(59, 130, 246, 0.1);
+    tap-highlight-color: rgba(59, 130, 246, 0.1);
+  }
+}
+
+/* ========================================================================
+   ACCESSIBILITY & PERFORMANCE OPTIMIZATIONS
+   ======================================================================== */
+
+@media (max-width: 480px) {
+  /* Reduce motion for users who prefer it */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+
+  /* High contrast mode support */
+  @media (prefers-contrast: more) {
+    button,
+    input,
+    select,
+    textarea {
+      border-width: 2px;
+    }
+
+    .badge,
+    .status-badge {
+      border-width: 1px;
+    }
+  }
+
+  /* Focus visible for keyboard navigation */
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  a:focus-visible {
+    outline: 2px solid #3b82f6;
+    outline-offset: 2px;
+  }
+
+  /* Optimize for portrait orientation primarily */
+  @media (orientation: landscape) and (max-height: 500px) {
+    main,
+    .page-shell {
+      padding-top: 8px;
+      padding-bottom: 8px;
+    }
+
+    button,
+    input {
+      min-height: 36px;
+      font-size: 12px;
+      padding: 6px 10px;
+    }
+
+    h1,
+    h2 {
+      margin-bottom: 8px;
+    }
+  }
+}
+
+/* ========================================================================
+   LANDSCAPE MODE OPTIMIZATIONS
+   ======================================================================== */
+
+@media (max-width: 600px) and (orientation: landscape) {
+  body {
+    font-size: 12px;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    min-height: 36px;
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+
+  .kanban-column-notion {
+    flex: 0 0 140px;
+    max-height: calc(100vh - 100px);
+  }
+
+  .task-card-notion {
+    padding: 6px;
+    font-size: 11px;
+  }
+
+  .meeting-row-actions {
+    gap: 4px;
+  }
+
+  .meeting-row-actions button {
+    padding: 6px 8px;
+    font-size: 10px;
+  }
+}
