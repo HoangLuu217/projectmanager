@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { UserInfo } from '../../services/user.service';
 import { userService } from '../../services/user.service';
@@ -37,6 +38,8 @@ export const TopBar = ({ user, notificationsCount, onToggleSidebar }: TopBarProp
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [liveAvatarUrl, setLiveAvatarUrl] = useState<string | null>(null);
+  const [notificationPopoverStyle, setNotificationPopoverStyle] = useState<CSSProperties | undefined>(undefined);
+  const notificationButtonRef = useRef<HTMLButtonElement | null>(null);
   const [joinBusy, setJoinBusy] = useState<{ invitationId: number; action: 'approve' | 'reject' } | null>(
     null
   );
@@ -155,6 +158,45 @@ export const TopBar = ({ user, notificationsCount, onToggleSidebar }: TopBarProp
       window.clearTimeout(timer);
     };
   }, [toastMessage]);
+
+  useEffect(() => {
+    if (!isNotificationOpen) {
+      setNotificationPopoverStyle(undefined);
+      return;
+    }
+
+    const updateNotificationPopoverPosition = () => {
+      const buttonRect = notificationButtonRef.current?.getBoundingClientRect();
+      if (!buttonRect) return;
+
+      const viewportPadding = window.innerWidth <= 560 ? 12 : 16;
+      const preferredWidth = 420;
+      const isNarrowScreen = window.innerWidth <= 560;
+      const width = Math.min(preferredWidth, Math.max(260, window.innerWidth - viewportPadding * 2));
+      const top = buttonRect.bottom + 10;
+      const maxHeight = Math.max(220, window.innerHeight - top - viewportPadding);
+
+      setNotificationPopoverStyle({
+        position: 'fixed',
+        top: `${Math.round(top)}px`,
+        right: `${viewportPadding}px`,
+        left: isNarrowScreen ? `${viewportPadding}px` : 'auto',
+        width: isNarrowScreen ? 'auto' : `${Math.round(width)}px`,
+        maxWidth: `calc(100vw - ${viewportPadding * 2}px)`,
+        maxHeight: `${Math.round(maxHeight)}px`,
+      });
+    };
+
+    const rafId = window.requestAnimationFrame(updateNotificationPopoverPosition);
+    window.addEventListener('resize', updateNotificationPopoverPosition);
+    window.addEventListener('scroll', updateNotificationPopoverPosition, true);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', updateNotificationPopoverPosition);
+      window.removeEventListener('scroll', updateNotificationPopoverPosition, true);
+    };
+  }, [isNotificationOpen]);
 
   const loadNotifications = async () => {
     if (!user?.id) return;
@@ -344,12 +386,13 @@ export const TopBar = ({ user, notificationsCount, onToggleSidebar }: TopBarProp
             className={`notification-button${isNotificationOpen ? ' active' : ''}${displayCount > 0 ? ' has-unread' : ' is-empty'}`}
             onClick={() => void handleOpenNotifications()}
             aria-label="Open notifications"
+            ref={notificationButtonRef}
           >
             <i className="bi bi-bell-fill bell" aria-hidden="true" />
             {displayCount > 0 && <span className="badge">{displayCount}</span>}
           </button>
           {isNotificationOpen && (
-            <div className="notification-popover">
+            <div className="notification-popover" style={notificationPopoverStyle}>
               <div className="notification-popover__header">
                 <p className="notification-title">Notifications</p>
                 <div className="notification-popover__actions">

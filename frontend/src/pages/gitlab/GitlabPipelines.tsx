@@ -3,7 +3,8 @@ import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useGitlabContext } from './GitlabContext.ts';
 import { gitlabService, type GitlabPipelineJob } from '../../services/gitlab.service';
 import '../../styles/gitlab/GitlabPipelines.css';
-import { getAvatarInitials, resolveAvatarUrl } from '../../utils/avatar';import { PipelineStagesDisplay } from './PipelineStagesDisplay';
+import { getAvatarInitials, resolveAvatarUrl } from '../../utils/avatar';
+import { PipelineStagesDisplay } from './PipelineStagesDisplay';
 export default function GitlabPipelines() {
   const { pipelines, commits, configMissing } = useGitlabContext();
   const { projectId } = useParams();
@@ -20,6 +21,7 @@ export default function GitlabPipelines() {
   const [expandedPipelineId, setExpandedPipelineId] = useState<number | null>(null);
   const [jobsByPipelineId, setJobsByPipelineId] = useState<Record<number, GitlabPipelineJob[]>>({});
   const [loadingJobsByPipelineId, setLoadingJobsByPipelineId] = useState<Record<number, boolean>>({});
+  const [selectedAuthor, setSelectedAuthor] = useState<{ name: string; avatarUrl: string | null } | null>(null);
 
   const commitsByHash = useMemo(() => {
     const map = new Map<string, (typeof commits)[number]>();
@@ -212,14 +214,19 @@ export default function GitlabPipelines() {
                   </div>
                   {failureReason ? <div className="gl-pipeline-reason">{failureReason}</div> : null}
                 </div>
-                <div className="gl-created-by">
+                <button
+                  type="button"
+                  className="gl-created-by gl-created-by--button"
+                  onClick={() => setSelectedAuthor({ name: authorName, avatarUrl })}
+                  title="View user profile"
+                >
                   {avatarUrl ? (
                     <img className="gl-pipeline-avatar" src={avatarUrl} alt={authorName} />
                   ) : (
                     <div className="gl-pipeline-avatar gl-avatar-fallback">{getAvatarInitials(authorName)}</div>
                   )}
                   <span>{authorName}</span>
-                </div>
+                </button>
                 <PipelineStagesDisplay projectId={Number(projectId)} pipelineGitlabId={pipelineGitlabId} />
                 <div className="gl-row-actions">
                   {pipeline.web_url ? (
@@ -263,6 +270,22 @@ export default function GitlabPipelines() {
         })}
         {filtered.length === 0 ? <div className="gl-empty-state">No pipelines found</div> : null}
       </div>
+
+      {selectedAuthor ? (
+        <div className="gl-user-modal-backdrop" role="presentation" onClick={() => setSelectedAuthor(null)}>
+          <div className="gl-user-modal" role="dialog" aria-modal="true" aria-label="User profile" onClick={(e) => e.stopPropagation()}>
+            <button type="button" className="gl-user-modal-close" onClick={() => setSelectedAuthor(null)} aria-label="Close">
+              <i className="bi bi-x-lg" />
+            </button>
+            {selectedAuthor.avatarUrl ? (
+              <img className="gl-user-modal-avatar" src={selectedAuthor.avatarUrl} alt={selectedAuthor.name} />
+            ) : (
+              <div className="gl-user-modal-avatar gl-avatar-fallback">{getAvatarInitials(selectedAuthor.name)}</div>
+            )}
+            <h4>{selectedAuthor.name}</h4>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -22,6 +22,7 @@ const MeetingsPage: React.FC = () => {
   const [editingMeeting, setEditingMeeting] = useState<Meeting | null>(null);
   const [filter, setFilter] = useState<'ALL' | 'SCHEDULED' | 'ONGOING' | 'COMPLETED'>('ALL');
   const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
   const [showAddParticipantModal, setShowAddParticipantModal] = useState(false);
   const [selectedMeetingForParticipants, setSelectedMeetingForParticipants] = useState<Meeting | null>(null);
   const [showPasswordModal, setShowPasswordModal] = useState(false);
@@ -272,6 +273,9 @@ const MeetingsPage: React.FC = () => {
           console.log('Confirming delete for meeting:', id);
           await meetingAPI.deleteMeeting(id);
           setConfirmModal({ isOpen: false, title: '', message: '', onConfirm: () => {} });
+          setSuccess('Meeting deleted successfully');
+          setTimeout(() => setSuccess(null), 3000);
+          await new Promise(resolve => setTimeout(resolve, 500));
           await loadMeetings();
         } catch (err) {
           const message = err instanceof Error ? err.message : 'Failed to delete meeting';
@@ -393,7 +397,30 @@ const MeetingsPage: React.FC = () => {
       </div>
 
       {/* ERROR MESSAGE */}
-      {error && <div className="error-message">{error}</div>}
+      {error && (
+        <div className="error-message">
+          {error}
+          <button onClick={() => setError(null)} style={{ marginLeft: '8px', cursor: 'pointer', background: 'none', border: 'none', color: 'inherit' }}>✕</button>
+        </div>
+      )}
+
+      {/* SUCCESS MESSAGE */}
+      {success && (
+        <div style={{ 
+          padding: '12px 16px', 
+          marginBottom: '16px', 
+          borderRadius: '6px', 
+          background: '#dcfce7', 
+          color: '#166534', 
+          fontSize: '14px',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center'
+        }}>
+          {success}
+          <button onClick={() => setSuccess(null)} style={{ marginLeft: '8px', cursor: 'pointer', background: 'none', border: 'none', color: 'inherit' }}>✕</button>
+        </div>
+      )}
 
       {/* FILTERS */}
       <div className="meetings-filters">
@@ -477,22 +504,25 @@ const MeetingsPage: React.FC = () => {
                   <button
                     onClick={() => handleRecordingLinkClick(meeting.recording_link)}
                     className="btn-action btn-recording-link"
-                    title="Xem record"
+                    title="View recording"
                   >
-                    Record
+                    Recording
                   </button>
                 )}
-                <button
-                  onClick={() => {
-                    setSelectedMeetingForParticipants(meeting);
-                    setShowAddParticipantModal(true);
-                  }}
-                  className="btn-action"
-                  title="Add participant"
-                >
-                  + Participants ({meeting.participant_list?.length || 0})
-                </button>
                 {(meeting.status === 'SCHEDULED' || meeting.status === 'ONGOING') && (
+                  <button
+                    onClick={() => {
+                      setSelectedMeetingForParticipants(meeting);
+                      setShowAddParticipantModal(true);
+                    }}
+                    className="btn-action"
+                    title="Manage participants"
+                    style={{ fontSize: '12px' }}
+                  >
+                    Members ({meeting.participant_list?.length || 0})
+                  </button>
+                )}
+                {meeting.status === 'ONGOING' && (
                   <button
                     onClick={() => handleEndMeeting(meeting.id)}
                     className="btn-action"
@@ -599,7 +629,7 @@ const MeetingsPage: React.FC = () => {
                   padding: '8px 16px',
                   borderRadius: '6px',
                   border: 'none',
-                  background: '#3b82f6',
+                  background: '#0f766e',
                   color: '#fff',
                   fontSize: '13px',
                   cursor: 'pointer',
@@ -642,7 +672,11 @@ const MeetingsPage: React.FC = () => {
           setShowAddParticipantModal(false);
           setSelectedMeetingForParticipants(null);
         }}
-        onSuccess={loadMeetings}
+        onSuccess={async () => {
+          await loadMeetings();
+          setSuccess('Participant added successfully');
+          setTimeout(() => setSuccess(null), 3000);
+        }}
       />
 
       {/* CONFIRM MODAL */}

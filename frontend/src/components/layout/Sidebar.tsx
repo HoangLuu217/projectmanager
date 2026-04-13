@@ -438,10 +438,6 @@ export const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
           </>
         ) : (
           <>
-            <NavLink to="/home" className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
-              <i className="bi bi-house-door sidebar-link__icon" aria-hidden="true" />
-              <span>Dashboard</span>
-            </NavLink>
             <NavLink to="/my-projects" className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
               <i className="bi bi-kanban sidebar-link__icon" aria-hidden="true" />
               <span>My Projects</span>
