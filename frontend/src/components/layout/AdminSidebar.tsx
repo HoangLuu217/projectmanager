@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { NavLink, useLocation } from 'react-router-dom';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import { ADMIN_NAV_ITEMS } from './adminNav';
 import { projectService } from '../../services/project.service';
 
@@ -15,6 +15,7 @@ export const AdminSidebar = ({ isOpen, onToggle, onAfterNavigate }: AdminSidebar
   const projectId = projectScopeMatch?.[1] ?? null;
   const parsedProjectId = Number(projectId);
   const [gitlabOpen, setGitlabOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [currentProjectName, setCurrentProjectName] = useState<string>('');
 
   useEffect(() => {
@@ -52,15 +53,13 @@ export const AdminSidebar = ({ isOpen, onToggle, onAfterNavigate }: AdminSidebar
         { to: `/admin/projects/${projectId}/teams`, label: 'Teams', icon: 'bi-diagram-3' },
         { to: `/admin/projects/${projectId}/activity`, label: 'Activity', icon: 'bi-activity' },
         { to: `/admin/projects/${projectId}/webhook`, label: 'Webhook', icon: 'bi-link-45deg' },
-        { to: '/admin/projects', label: 'Back to projects', icon: 'bi-arrow-left-circle' }
       ]
     : [];
 
   return (
     <aside id="admin-sidebar" className={`admin-shell__sidebar${isOpen ? ' is-open' : ''}`} aria-label="Admin sidebar">
       <div className="admin-shell__sidebar-head">
-        <div className="admin-shell__brand">
-          <span className="admin-shell__badge">Admin</span>
+        <div className="admin-shell__brand">        
           <h2 className="admin-shell__brand-title">Project Hub</h2>
         </div>
 
@@ -94,6 +93,39 @@ export const AdminSidebar = ({ isOpen, onToggle, onAfterNavigate }: AdminSidebar
                 <span>{item.label}</span>
               </NavLink>
             ))}
+
+            <div className="admin-shell__dropdown">
+              <button
+                type="button"
+                className="admin-shell__dropdown-toggle"
+                onClick={() => setSettingsOpen(!settingsOpen)}
+                aria-expanded={settingsOpen}
+              >
+                <i className="bi bi-gear" aria-hidden="true" />
+                <span>Settings</span>
+                <i className={`bi bi-chevron-down${settingsOpen ? ' is-open' : ''}`} aria-hidden="true" />
+              </button>
+              {settingsOpen && (
+                <div className="admin-shell__dropdown-menu">
+                  <Link
+                    to={`/admin/projects/${projectId}?settings=repository#settings`}
+                    className="admin-shell__dropdown-link"
+                    onClick={onAfterNavigate}
+                  >
+                    <i className="bi bi-link-45deg" aria-hidden="true" />
+                    <span>Repository GitLab</span>
+                  </Link>
+                  <Link
+                    to={`/admin/projects/${projectId}?settings=delete#settings`}
+                    className="admin-shell__dropdown-link"
+                    onClick={onAfterNavigate}
+                  >
+                    <i className="bi bi-trash" aria-hidden="true" />
+                    <span>Delete project</span>
+                  </Link>
+                </div>
+              )}
+            </div>
             
             <div className="admin-shell__dropdown">
               <button
@@ -120,14 +152,14 @@ export const AdminSidebar = ({ isOpen, onToggle, onAfterNavigate }: AdminSidebar
               )}
             </div>
 
-            <NavLink
+            <Link
               to="/admin/projects"
-              className={({ isActive }) => `admin-shell__link${isActive ? ' active' : ''}`}
+              className="admin-shell__link admin-shell__link--bottom"
               onClick={onAfterNavigate}
             >
               <i className="bi bi-arrow-left-circle" aria-hidden="true" />
               <span>Back to Projects</span>
-            </NavLink>
+            </Link>
           </>
         ) : (
           ADMIN_NAV_ITEMS.map((item) => (
