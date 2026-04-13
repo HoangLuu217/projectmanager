@@ -3,18 +3,43 @@ import { Outlet, useLocation } from 'react-router-dom';
 import { AdminHeader } from './AdminHeader';
 import { AdminSidebar } from './AdminSidebar';
 
-const isWideViewport = () =>
-  typeof window !== 'undefined' && window.matchMedia('(min-width: 992px)').matches;
+const DESKTOP_QUERY = '(min-width: 992px)';
+
+const isDesktopViewport = () =>
+  typeof window !== 'undefined' && window.matchMedia(DESKTOP_QUERY).matches;
 
 export const AdminLayout = () => {
-  const [isSidebarOpen, setIsSidebarOpen] = useState(isWideViewport);
+  const [isDesktop, setIsDesktop] = useState(isDesktopViewport);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(isDesktopViewport);
   const { pathname } = useLocation();
 
   useEffect(() => {
-    if (!isWideViewport()) {
+    if (typeof window === 'undefined') {
+      return;
+    }
+
+    const mediaQuery = window.matchMedia(DESKTOP_QUERY);
+    const handleViewportChange = (event: MediaQueryListEvent) => {
+      setIsDesktop(event.matches);
+      if (!event.matches) {
+        setIsSidebarOpen(false);
+      }
+    };
+
+    setIsDesktop(mediaQuery.matches);
+    if (!mediaQuery.matches) {
       setIsSidebarOpen(false);
     }
-  }, [pathname]);
+
+    mediaQuery.addEventListener('change', handleViewportChange);
+    return () => mediaQuery.removeEventListener('change', handleViewportChange);
+  }, []);
+
+  useEffect(() => {
+    if (!isDesktop) {
+      setIsSidebarOpen(false);
+    }
+  }, [pathname, isDesktop]);
 
   return (
     <div
@@ -32,7 +57,11 @@ export const AdminLayout = () => {
         />
 
         <div className="admin-shell__main">
-          <AdminHeader sidebarExpanded={isSidebarOpen} />
+          <AdminHeader
+            sidebarExpanded={isSidebarOpen}
+            isMobile={!isDesktop}
+            onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
+          />
           <main className="admin-shell__content">
             <div className="admin-shell__outlet">
               <Outlet />

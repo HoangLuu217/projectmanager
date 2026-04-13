@@ -146,6 +146,7 @@ function App() {
         <Route path="projects/:projectId" element={<AdminProjectWorkspacePage />} />
         <Route path="projects/:projectId/members" element={<ProjectMembersPage />} />
         <Route path="projects/:projectId/activity" element={<AdminProjectActivityPage />} />
+        <Route path="projects/:projectId/webhook" element={<ProjectWebhookPage />} />
         <Route path="security" element={<AdminSecurityPage />} />
         <Route path="audit" element={<AdminAuditPage />} />
         <Route path="settings" element={<AdminSettingsPage />} />

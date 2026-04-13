@@ -21,13 +21,13 @@ export const AdminSidebar = ({ isOpen, onToggle, onAfterNavigate }: AdminSidebar
         { to: `/projects/${projectId}/teams`, label: 'Teams', icon: 'bi-diagram-3' },
         { to: `/projects/${projectId}/gitlab/overview`, label: 'GitLab', icon: 'bi-git' },
         { to: `/admin/projects/${projectId}/activity`, label: 'Activity', icon: 'bi-activity' },
-        { to: `/projects/${projectId}/webhook`, label: 'Webhook', icon: 'bi-link-45deg' },
+        { to: `/admin/projects/${projectId}/webhook`, label: 'Webhook', icon: 'bi-link-45deg' },
         { to: '/admin/projects', label: 'Back to projects', icon: 'bi-arrow-left-circle' }
       ]
     : [];
 
   return (
-    <aside className={`admin-shell__sidebar${isOpen ? ' is-open' : ''}`} aria-label="Admin sidebar">
+    <aside id="admin-sidebar" className={`admin-shell__sidebar${isOpen ? ' is-open' : ''}`} aria-label="Admin sidebar">
       <div className="admin-shell__sidebar-head">
         <div className="admin-shell__brand">
           <span className="admin-shell__badge">Admin</span>

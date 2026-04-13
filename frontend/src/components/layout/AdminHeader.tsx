@@ -5,9 +5,11 @@ import { userService, type UserInfo } from '../../services/user.service';
 
 type AdminHeaderProps = {
   sidebarExpanded: boolean;
+  isMobile: boolean;
+  onToggleSidebar: () => void;
 };
 
-export const AdminHeader = ({ sidebarExpanded }: AdminHeaderProps) => {
+export const AdminHeader = ({ sidebarExpanded, isMobile, onToggleSidebar }: AdminHeaderProps) => {
   const { logout } = useAuth();
   const [user, setUser] = useState<UserInfo | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -95,21 +97,36 @@ export const AdminHeader = ({ sidebarExpanded }: AdminHeaderProps) => {
 
   return (
     <header className="admin-shell__topbar">
-      <div
-        className={`admin-shell__welcome${sidebarExpanded ? '' : ' admin-shell__welcome--sidebar-collapsed'}`}
-      >
-        {sidebarExpanded ? (
-          <span className="admin-shell__welcome-label">Welcome,</span>
-        ) : (
-          <span className="admin-shell__welcome-label admin-shell__welcome-label--with-tag">
-            <span className="admin-shell__welcome-rail-tag">Admin</span>
-            <span className="admin-shell__welcome-rail-sep" aria-hidden="true">
-              ·
+      <div className="admin-shell__topbar-leading">
+        {isMobile ? (
+          <button
+            type="button"
+            className="admin-shell__mobile-menu-btn"
+            onClick={onToggleSidebar}
+            aria-label={sidebarExpanded ? 'Close admin menu' : 'Open admin menu'}
+            aria-expanded={sidebarExpanded}
+            aria-controls="admin-sidebar"
+          >
+            <i className={`bi ${sidebarExpanded ? 'bi-x-lg' : 'bi-list'}`} aria-hidden="true" />
+          </button>
+        ) : null}
+
+        <div
+          className={`admin-shell__welcome${sidebarExpanded ? '' : ' admin-shell__welcome--sidebar-collapsed'}`}
+        >
+          {sidebarExpanded ? (
+            <span className="admin-shell__welcome-label">Welcome,</span>
+          ) : (
+            <span className="admin-shell__welcome-label admin-shell__welcome-label--with-tag">
+              <span className="admin-shell__welcome-rail-tag">Admin</span>
+              <span className="admin-shell__welcome-rail-sep" aria-hidden="true">
+                ·
+              </span>
+              <span>Welcome,</span>
             </span>
-            <span>Welcome,</span>
-          </span>
-        )}
-        <strong className="admin-shell__welcome-name">{displayName}</strong>
+          )}
+          <strong className="admin-shell__welcome-name">{displayName}</strong>
+        </div>
       </div>
 
       <div className="admin-shell__user-menu-wrap" ref={menuWrapRef}>

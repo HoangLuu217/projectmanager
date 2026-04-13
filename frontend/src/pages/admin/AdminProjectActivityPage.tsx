@@ -437,7 +437,7 @@ export const AdminProjectActivityPage = () => {
   };
 
   return (
-    <section className="project-detail-shell project-overview-page">
+    <section className="project-detail-shell project-overview-page project-activity-page">
       <section className="project-detail-panel align-content-start">
         <p className="small text-muted mb-2">
           <Link to="/admin" className="text-muted text-decoration-none">Admin</Link>
@@ -464,7 +464,7 @@ export const AdminProjectActivityPage = () => {
           </div>
         ) : (
           <>
-            <div className="activity-filter-dropdown d-sm-none mb-2">
+            <div className="activity-filter-dropdown activity-filter-dropdown--source d-sm-none mb-2">
               <label htmlFor="admin-project-activity-source-filter" className="form-label small text-muted mb-1">Source</label>
               <select
                 id="admin-project-activity-source-filter"
@@ -492,7 +492,7 @@ export const AdminProjectActivityPage = () => {
                   </button>
                 </li>
               ))}
-              <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 activity-sync-actions">
+              <div className="d-none d-sm-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 activity-sync-actions">
                 <button type="button" className="btn btn-outline-primary" onClick={() => void syncGitlabActivity()} disabled={syncing}>
                   {syncing ? (
                     <>
@@ -509,20 +509,35 @@ export const AdminProjectActivityPage = () => {
               </div>
             </ul>
 
-            <div className="activity-filter-dropdown d-sm-none mb-2">
-              <label htmlFor="admin-project-activity-event-filter" className="form-label small text-muted mb-1">Event type</label>
-              <select
-                id="admin-project-activity-event-filter"
-                className="form-select form-select-sm"
-                value={eventFilter}
-                onChange={(event) => setEventFilter(event.target.value)}
-              >
-                {eventTabs.map((tab) => (
-                  <option key={tab.key} value={tab.key}>
-                    {tab.label}
-                  </option>
-                ))}
-              </select>
+            <div className="project-activity-mobile-row d-sm-none mb-2">
+              <div className="activity-filter-dropdown activity-filter-dropdown--event mb-0">
+                <label htmlFor="admin-project-activity-event-filter" className="form-label small text-muted mb-1">Event type</label>
+                <select
+                  id="admin-project-activity-event-filter"
+                  className="form-select form-select-sm"
+                  value={eventFilter}
+                  onChange={(event) => setEventFilter(event.target.value)}
+                >
+                  {eventTabs.map((tab) => (
+                    <option key={tab.key} value={tab.key}>
+                      {tab.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <button type="button" className="btn btn-outline-primary" onClick={() => void syncGitlabActivity()} disabled={syncing}>
+                {syncing ? (
+                  <>
+                    <span className="spinner-border spinner-border-sm me-2" aria-hidden="true" />
+                    Syncing...
+                  </>
+                ) : (
+                  <>
+                    <i className="bi bi-arrow-clockwise me-2" aria-hidden="true" />
+                    Sync GitLab
+                  </>
+                )}
+              </button>
             </div>
 
             <ul className="nav nav-tabs flex-wrap mb-3 activity-event-tabs">
