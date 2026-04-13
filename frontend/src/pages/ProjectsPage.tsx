@@ -1,0 +1,84 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { userService } from '../services/user.service';
+import { projectService, type Project } from '../services/project.service';
+
+export const ProjectsPage = () => {
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    void loadProjects();
+  }, []);
+
+  const loadProjects = async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      await userService.getCurrentUser();
+
+      const allProjects = await projectService.getProjects();
+      setProjects(allProjects);
+    } catch (err) {
+      console.error('Failed to load projects:', err);
+      setError('Unable to load projects.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="page-shell">
+        <p>Loading projects...</p>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="page-shell">
+        <p className="error-text">{error}</p>
+        <button type="button" className="btn btn-secondary" onClick={loadProjects}>
+          Try again
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <section className="dashboard-section">
+        <div className="section-header">
+          <h2>All Projects</h2>
+          <p>Browse all available projects (PUBLIC and INTERNAL)</p>
+        </div>
+
+        {projects.length === 0 ? (
+          <div className="empty-card">
+            <p>No projects available.</p>
+          </div>
+        ) : (
+          <div className="project-grid">
+            {projects.map((project) => (
+              <div key={project.id} className="project-card">
+                <div>
+                  <h3>
+                    <Link to={`/projects/${project.id}`} state={{ project }}>{project.name}</Link>
+                  </h3>
+                  <p>{project.description || 'No description'}</p>
+                </div>
+                <div className="project-actions">
+                  <Link className="btn btn-secondary" to={`/projects/${project.id}/teams`}>
+                    Teams
+                  </Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    </>
+  );
+};
