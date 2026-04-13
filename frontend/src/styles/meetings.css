@@ -37,10 +37,10 @@
 /* PRIMARY BUTTON */
 .meetings-page .btn-primary {
   padding: 8px 16px;
-  background-color: #3b82f6;
+  background-color: #0f766e;
   color: white;
   border: none;
-  border-radius: 4px;
+  border-radius: 8px;
   cursor: pointer;
   font-size: 14px;
   font-weight: 500;
@@ -48,7 +48,7 @@
 }
 
 .meetings-page .btn-primary:hover {
-  background-color: #2563eb;
+  background-color: #115348;
 }
 
 /* FILTER BUTTONS */
@@ -63,7 +63,7 @@
 .meetings-page .filter-btn {
   padding: 8px 16px;
   border: none;
-  border-radius: 4px;
+  border-radius: 8px;
   background-color: #e5e7eb;
   color: #374151;
   cursor: pointer;
@@ -77,7 +77,7 @@
 }
 
 .meetings-page .filter-btn.active {
-  background-color: #3b82f6;
+  background-color: #0f766e;
   color: white;
 }
 
@@ -120,8 +120,8 @@
 .form-group textarea:focus,
 .form-group select:focus {
   outline: none;
-  border-color: #3b82f6;
-  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+  border-color: #0f766e;
+  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.1);
 }
 
 .form-group textarea {
@@ -144,7 +144,7 @@
 .meetings-page .btn {
   padding: 8px 16px;
   border: none;
-  border-radius: 4px;
+  border-radius: 8px;
   cursor: pointer;
   font-size: 14px;
   font-weight: 500;
@@ -152,12 +152,12 @@
 }
 
 .meetings-page .btn-submit {
-  background-color: #3b82f6;
+  background-color: #0f766e;
   color: white;
 }
 
 .meetings-page .btn-submit:hover {
-  background-color: #2563eb;
+  background-color: #115348;
 }
 
 .meetings-page .btn-cancel {
@@ -258,7 +258,7 @@
 .meetings-page .btn-action {
   padding: 6px 12px;
   border: none;
-  border-radius: 4px;
+  border-radius: 8px;
   cursor: pointer;
   font-size: 12px;
   font-weight: 500;
@@ -272,12 +272,12 @@
 }
 
 .meetings-page .btn-edit {
-  background-color: #3b82f6;
+  background-color: #0f766e;
   color: white;
 }
 
 .meetings-page .btn-edit:hover {
-  background-color: #2563eb;
+  background-color: #115348;
 }
 
 .meetings-page .btn-delete {
@@ -290,21 +290,21 @@
 }
 
 .meetings-page .btn-join {
-  background-color: #3b82f6;
+  background-color: #0f766e;
   color: white;
 }
 
 .meetings-page .btn-join:hover {
-  background-color: #2563eb;
+  background-color: #115348;
 }
 
 .meetings-page .btn-recording-link {
-  background-color: #3b82f6;
+  background-color: #0f766e;
   color: white;
 }
 
 .meetings-page .btn-recording-link:hover {
-  background-color: #2563eb;
+  background-color: #115348;
 }
 
 /* EMPTY STATE */

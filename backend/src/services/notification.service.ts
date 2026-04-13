@@ -257,6 +257,15 @@ class NotificationService {
     return saved;
   }
 
+  private buildFullUrl(url: string): string {
+    if (url.startsWith('http://') || url.startsWith('https://')) {
+      return url;
+    }
+    // If relative path, prepend APP_URL or use default
+    const baseUrl = process.env.APP_URL || process.env.FRONTEND_URL || 'http://localhost:3000';
+    return `${baseUrl}${url}`;
+  }
+
   private buildEmailContent(input: CreateNotificationInput, user: User) {
     const appName = process.env.APP_NAME || "Project Management Platform";
 
@@ -329,7 +338,7 @@ class NotificationService {
               input.actionUrl
                 ? `
                 <div style="margin: 20px 0 16px 0;">
-                  <a href="${input.actionUrl}" style="display: inline-block; padding: 12px 24px; background: linear-gradient(135deg, #0f172a, #1f2937); color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: 600; font-size: 14px;">
+                  <a href="${this.buildFullUrl(input.actionUrl)}" style="display: inline-block; padding: 12px 24px; background: #0f766e; color: #ffffff; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 14px;">
                     View Details
                   </a>
                 </div>

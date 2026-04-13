@@ -287,6 +287,46 @@ export async function getParticipants(req: Request, res: Response) {
 }
 
 /**
+ * Remove participant from meeting
+ */
+export async function removeParticipant(req: Request, res: Response) {
+  try {
+    const userId = req.user?.sub;
+    if (!userId) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+
+    const { id } = req.params as { id: string };
+    const { participant_id } = req.body;
+
+    if (!participant_id) {
+      return res.status(400).json({ message: 'Participant ID is required' });
+    }
+
+    // Get meeting to check permissions (only creator can remove)
+    const meeting = await meetingService.getMeetingById(parseInt(id, 10));
+    
+    if (meeting.created_by !== userId) {
+      return res.status(403).json({ message: 'Only meeting creator can remove participants' });
+    }
+
+    await meetingService.removeParticipant(parseInt(id, 10), participant_id);
+
+    const participants = await meetingService.getParticipants(parseInt(id, 10));
+
+    res.status(200).json({
+      success: true,
+      data: participants,
+    });
+  } catch (error: any) {
+    res.status(400).json({
+      success: false,
+      message: error.message,
+    });
+  }
+}
+
+/**
  * Delete meeting
  */
 export async function deleteMeeting(req: Request, res: Response) {

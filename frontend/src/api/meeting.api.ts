@@ -111,6 +111,15 @@ export const meetingAPI = {
     api.get<{ success: boolean; data: MeetingParticipant[] }>(`/meetings/${id}/participants`),
 
   /**
+   * Remove participant from meeting
+   */
+  removeParticipant: (id: number, participantId: number) =>
+    api.post<{ success: boolean; data: MeetingParticipant[] }>(
+      `/meetings/${id}/participants/remove`,
+      { participant_id: participantId }
+    ),
+
+  /**
    * Delete meeting
    */
   deleteMeeting: (id: number) =>
