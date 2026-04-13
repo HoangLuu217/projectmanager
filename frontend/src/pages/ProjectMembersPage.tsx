@@ -30,6 +30,15 @@ const getApiOrigin = (): string => {
   return apiBase.replace(/\/api\/?$/, '');
 };
 
+const getFrontendOrigin = (): string => {
+  const configured = (import.meta.env.VITE_FRONTEND_URL as string | undefined)?.trim();
+  if (configured) {
+    return configured.replace(/\/$/, '');
+  }
+
+  return 'https://projectmanager.hoangluu.id.vn';
+};
+
 const resolveAvatarUrl = (avatarUrl?: string | null): string | null => {
   if (!avatarUrl) {
     return null;
@@ -328,8 +337,9 @@ export const ProjectMembersPage = () => {
   };
 
   const resolveInvitationLink = (invitation: InvitationItem): string => {
+    const frontendOrigin = getFrontendOrigin();
     if (invitation.token) {
-      return `${window.location.origin}/invite/${invitation.token}`;
+      return `${frontendOrigin}/invite/${invitation.token}`;
     }
     if (invitation.invite_link) {
       return invitation.invite_link;

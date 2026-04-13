@@ -171,19 +171,18 @@ export const TopBar = ({ user, notificationsCount, onToggleSidebar }: TopBarProp
 
       const viewportPadding = window.innerWidth <= 560 ? 12 : 16;
       const preferredWidth = 420;
+      const isNarrowScreen = window.innerWidth <= 560;
       const width = Math.min(preferredWidth, Math.max(260, window.innerWidth - viewportPadding * 2));
-      const preferredLeft = buttonRect.right - width;
-      const maxLeft = window.innerWidth - width - viewportPadding;
-      const left = Math.max(viewportPadding, Math.min(preferredLeft, maxLeft));
-      const top = buttonRect.bottom + 8;
+      const top = buttonRect.bottom + 10;
       const maxHeight = Math.max(220, window.innerHeight - top - viewportPadding);
 
       setNotificationPopoverStyle({
         position: 'fixed',
-        left: `${Math.round(left)}px`,
         top: `${Math.round(top)}px`,
-        right: 'auto',
-        width: `${Math.round(width)}px`,
+        right: `${viewportPadding}px`,
+        left: isNarrowScreen ? `${viewportPadding}px` : 'auto',
+        width: isNarrowScreen ? 'auto' : `${Math.round(width)}px`,
+        maxWidth: `calc(100vw - ${viewportPadding * 2}px)`,
         maxHeight: `${Math.round(maxHeight)}px`,
       });
     };
