@@ -968,6 +968,48 @@ export async function syncMergeRequests(projectId: number): Promise<number> {
 	return saved;
 }
 
+async function enrichPipelinesWithCoverage(projectId: number): Promise<void> {
+	const config = await getConfig(projectId);
+	const repo = AppDataSource.getRepository(GitlabPipeline);
+
+	// Find pipelines without coverage data from the last 30 days
+	const pipelinesWithoutCoverage = await repo.find({
+		where: {
+			gitlab_config_id: config.id,
+			coverage: IsNull(),
+			ran_at: MoreThanOrEqual(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)),
+		},
+		order: { ran_at: 'DESC' },
+		take: 100,
+	});
+
+	if (pipelinesWithoutCoverage.length === 0) {
+		return;
+	}
+
+	console.log(`Enriching ${pipelinesWithoutCoverage.length} pipelines with coverage data...`);
+
+	for (const pipeline of pipelinesWithoutCoverage) {
+		try {
+			const response = await axios.get(
+				`${gitlabApiBaseUrl}/projects/${config.repo_id}/pipelines/${pipeline.gitlab_pipeline_id}`,
+				{
+					headers: { 'PRIVATE-TOKEN': config.access_token },
+				}
+			);
+
+			if (response.data && response.data.coverage) {
+				pipeline.coverage = parseFloat(response.data.coverage);
+				await repo.save(pipeline);
+				console.log(`✓ Pipeline ${pipeline.gitlab_pipeline_id}: coverage = ${pipeline.coverage}%`);
+			}
+		} catch (error) {
+			console.warn(`Failed to fetch coverage for pipeline ${pipeline.gitlab_pipeline_id}:`, 
+				error instanceof Error ? error.message : error);
+		}
+	}
+}
+
 export async function syncPipelines(projectId: number): Promise<number> {
 	const config = await getConfig(projectId);
 	let data: any[] = [];
@@ -1057,6 +1099,10 @@ export async function syncPipelines(projectId: number): Promise<number> {
 		});
 		saved++;
 	}
+
+	// After syncing all pipelines, enrich with coverage data from detailed endpoints
+	await enrichPipelinesWithCoverage(projectId);
+
 	await markGitlabSynced(config.id);
 	return saved;
 }

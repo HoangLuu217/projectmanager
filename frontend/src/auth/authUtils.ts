@@ -1,5 +1,6 @@
 type JwtPayload = {
   role?: string;
+  sub?: number | string;
 };
 
 const decodeBase64Url = (value: string): string => {
@@ -42,6 +43,25 @@ export const getTokenRole = (token: string | null | undefined): string | null =>
   try {
     const payload = JSON.parse(decodeBase64Url(parts[1])) as JwtPayload;
     return typeof payload.role === 'string' ? payload.role : null;
+  } catch {
+    return null;
+  }
+};
+
+export const getTokenSubject = (token: string | null | undefined): number | null => {
+  if (!token) {
+    return null;
+  }
+
+  const parts = token.split('.');
+  if (parts.length < 2) {
+    return null;
+  }
+
+  try {
+    const payload = JSON.parse(decodeBase64Url(parts[1])) as JwtPayload;
+    const subject = Number(payload.sub);
+    return Number.isFinite(subject) ? subject : null;
   } catch {
     return null;
   }
