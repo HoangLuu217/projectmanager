@@ -13,7 +13,7 @@ export const AppLayout = ({ children, notificationsCount }: AppLayoutProps) => {
   const location = useLocation();
   const [user, setUser] = useState<UserInfo | null>(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const isGitlabRoute = /^\/projects\/[^/]+\/gitlab(?:\/overview|\/commits|\/merge-requests|\/pipelines|\/security)(\/.*)?$/.test(location.pathname);
+  const isGitlabRoute = /^\/projects\/[^/]+\/gitlab(?:\/overview|\/commits|\/merge-requests|\/pipelines|\/security|\/members)(\/.*)?$/.test(location.pathname);
   const isTeamsRoute = /^\/projects\/[^/]+\/teams(?:\/.*)?$/.test(location.pathname);
   const isRouteWithCompactTopbar = isGitlabRoute || isTeamsRoute;
   const isMobileSidebarRoute = isGitlabRoute || isTeamsRoute;

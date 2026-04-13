@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'react-hot-toast';
-import { Outlet, useLocation, useParams } from 'react-router-dom';
-import { projectService, type Project, type ProjectMember } from '../services/project.service';
+import { Link, Outlet, useLocation, useParams } from 'react-router-dom';
+import { projectService, type Project, type ProjectMember, type ProjectMetrics } from '../services/project.service';
 import {
   gitlabService,
   type GitlabCommit,
@@ -24,6 +24,19 @@ const PERMISSION_CACHE_TTL_MS = 5 * 60 * 1000;
 const GITLAB_DATA_STALE_MS = 15 * 60 * 1000;
 
 const getPermissionCacheKey = (projectId: number) => `gitlab:permissions:${projectId}`;
+const getGitlabDataCacheKey = (projectId: number) => `gitlab:data:${projectId}`;
+
+type GitlabDataCachePayload = {
+  commits: GitlabCommit[];
+  mergeRequests: GitlabMergeRequest[];
+  pipelines: GitlabPipeline[];
+  vulnerabilities: Vulnerability[];
+  projectMembers: ProjectMember[];
+  projectMetrics: ProjectMetrics | null;
+  lastSyncedAt: string | null;
+  configMissing: boolean;
+  savedAt: number;
+};
 
 const readCachedPermissions = (projectId: number): string[] | null => {
   try {
@@ -62,6 +75,36 @@ const clearCachedPermissions = (projectId: number) => {
   }
 };
 
+const readCachedGitlabData = (projectId: number): GitlabDataCachePayload | null => {
+  try {
+    const raw = sessionStorage.getItem(getGitlabDataCacheKey(projectId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as GitlabDataCachePayload;
+    if (!parsed || typeof parsed.savedAt !== 'number') return null;
+    if (Date.now() - parsed.savedAt > GITLAB_DATA_STALE_MS) {
+      sessionStorage.removeItem(getGitlabDataCacheKey(projectId));
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+};
+
+const writeCachedGitlabData = (projectId: number, payload: Omit<GitlabDataCachePayload, 'savedAt'>) => {
+  try {
+    sessionStorage.setItem(
+      getGitlabDataCacheKey(projectId),
+      JSON.stringify({
+        ...payload,
+        savedAt: Date.now(),
+      } satisfies GitlabDataCachePayload),
+    );
+  } catch {
+    // ignore cache write failures
+  }
+};
+
 export default function GitlabPage() {
   const location = useLocation();
   const { projectId: projectIdParam } = useParams();
@@ -83,6 +126,7 @@ export default function GitlabPage() {
   const [pipelines, setPipelines] = useState<GitlabPipeline[]>([]);
   const [vulnerabilities, setVulnerabilities] = useState<Vulnerability[]>([]);
   const [projectMembers, setProjectMembers] = useState<ProjectMember[]>([]);
+  const [projectMetrics, setProjectMetrics] = useState<ProjectMetrics | null>(null);
 
   const skipPermissionChecks = import.meta.env.DEV && import.meta.env.VITE_SKIP_GITLAB_PERMISSION_CHECK !== 'false';
     const effectiveProjectId = projectId;
@@ -111,6 +155,9 @@ export default function GitlabPage() {
     skipPermissionChecks || myPermissions.includes('VIEW_SECURITY') || myPermissions.includes('MANAGE_PERMISSIONS');
   const canManageVulnerabilityPlanning = skipPermissionChecks || myPermissions.includes('MANAGE_PERMISSIONS');
   const isDataStale = Boolean(lastSyncedAt) && Date.now() - new Date(lastSyncedAt ?? '').getTime() > GITLAB_DATA_STALE_MS;
+  const overallScore = projectMetrics?.group_scores.overall_score ?? null;
+  const healthLabel = projectMetrics?.health.label ?? 'Khong xac dinh';
+  const healthTone = projectMetrics?.health.tone ?? 'warn';
 
   useEffect(() => {
     void initializePage();
@@ -138,12 +185,27 @@ export default function GitlabPage() {
       setError(null);
 
       const cachedPermissions = readCachedPermissions(effectiveProjectId);
+      const cachedGitlabData = readCachedGitlabData(effectiveProjectId);
+
+      if (cachedGitlabData) {
+        setConfigMissing(cachedGitlabData.configMissing);
+        setLastSyncedAt(cachedGitlabData.lastSyncedAt);
+        setCommits(cachedGitlabData.commits);
+        setMergeRequests(cachedGitlabData.mergeRequests);
+        setPipelines(cachedGitlabData.pipelines);
+        setVulnerabilities(cachedGitlabData.vulnerabilities);
+        setProjectMembers(cachedGitlabData.projectMembers);
+        setProjectMetrics(cachedGitlabData.projectMetrics);
+      }
+
       if (cachedPermissions) {
         setMyPermissions(cachedPermissions);
         setCheckingAccess(false);
         const cachedCanSync =
           skipPermissionChecks || cachedPermissions.includes('MANAGE_PERMISSIONS') || cachedPermissions.includes('MANAGE_MEMBER');
-        void loadGitlabData(effectiveProjectId, cachedCanSync);
+        if (!cachedGitlabData) {
+          void loadGitlabData(effectiveProjectId, cachedCanSync);
+        }
       }
 
       void projectService
@@ -155,7 +217,9 @@ export default function GitlabPage() {
         setMyPermissions([]);
         setCheckingAccess(false);
         writeCachedPermissions(effectiveProjectId, []);
-        void loadGitlabData(effectiveProjectId, true);
+        if (!cachedGitlabData) {
+          void loadGitlabData(effectiveProjectId, true);
+        }
         return;
       }
 
@@ -163,7 +227,7 @@ export default function GitlabPage() {
         const permissions = await projectService.getMyPermissions(effectiveProjectId);
         setMyPermissions(permissions);
         writeCachedPermissions(effectiveProjectId, permissions);
-        if (!cachedPermissions) {
+        if (!cachedPermissions && !cachedGitlabData) {
           const permissionCanSync =
             skipPermissionChecks || permissions.includes('MANAGE_PERMISSIONS') || permissions.includes('MANAGE_MEMBER');
           void loadGitlabData(effectiveProjectId, permissionCanSync);
@@ -203,6 +267,18 @@ export default function GitlabPage() {
           setMergeRequests([]);
           setPipelines([]);
           setVulnerabilities([]);
+          setProjectMembers([]);
+          setProjectMetrics(null);
+          writeCachedGitlabData(targetProjectId, {
+            commits: [],
+            mergeRequests: [],
+            pipelines: [],
+            vulnerabilities: [],
+            projectMembers: [],
+            projectMetrics: null,
+            lastSyncedAt: null,
+            configMissing: true,
+          });
           return;
         }
         throw configError;
@@ -214,16 +290,15 @@ export default function GitlabPage() {
         gitlabService.getPipelines(targetProjectId),
       ]);
 
-      if (
-        allowAutoSync &&
-        commitData.length === 0 &&
-        mrData.length === 0 &&
-        pipelineData.length === 0 &&
-        !configLastSyncedAt
-      ) {
+      let finalCommitData = commitData;
+      let finalMrData = mrData;
+      let finalPipelineData = pipelineData;
+
+      if (allowAutoSync && commitData.length === 0) {
         await gitlabService.syncAll(targetProjectId);
         const freshConfig = await gitlabService.getConfig(targetProjectId);
-        setLastSyncedAt(freshConfig.last_synced_at);
+        configLastSyncedAt = freshConfig.last_synced_at;
+        setLastSyncedAt(configLastSyncedAt);
 
         const [freshCommitData, freshMrData, freshPipelineData] = await Promise.all([
           gitlabService.getCommits(targetProjectId),
@@ -231,14 +306,14 @@ export default function GitlabPage() {
           gitlabService.getPipelines(targetProjectId),
         ]);
 
-        setCommits(freshCommitData);
-        setMergeRequests(freshMrData);
-        setPipelines(freshPipelineData);
-      } else {
-        setCommits(commitData);
-        setMergeRequests(mrData);
-        setPipelines(pipelineData);
+        finalCommitData = freshCommitData;
+        finalMrData = freshMrData;
+        finalPipelineData = freshPipelineData;
       }
+
+      setCommits(finalCommitData);
+      setMergeRequests(finalMrData);
+      setPipelines(finalPipelineData);
 
       let vulnerabilityData: Vulnerability[] = [];
       try {
@@ -257,8 +332,26 @@ export default function GitlabPage() {
         membersData = [];
       }
 
+      let metrics: ProjectMetrics | null = null;
+      try {
+        metrics = await projectService.getProjectHealth(targetProjectId);
+      } catch {
+        metrics = null;
+      }
+
       setVulnerabilities(vulnerabilityData);
       setProjectMembers(membersData);
+      setProjectMetrics(metrics);
+      writeCachedGitlabData(targetProjectId, {
+        commits: finalCommitData,
+        mergeRequests: finalMrData,
+        pipelines: finalPipelineData,
+        vulnerabilities: vulnerabilityData,
+        projectMembers: membersData,
+        projectMetrics: metrics,
+        lastSyncedAt: configLastSyncedAt,
+        configMissing: false,
+      });
     } catch (err: any) {
       const message = err?.response?.data?.message || err?.response?.data?.error || 'Khong the tai du lieu GitLab/Security.';
       setError(message);
@@ -340,7 +433,9 @@ export default function GitlabPage() {
     canManageVulnerabilityPlanning,
     canSync,
     syncing,
+    loadingData,
     configMissing,
+    projectMetrics,
     handleRefreshGitlabData,
     handleSyncAll,
     handleUpdateVulnerabilityStatus,
@@ -370,18 +465,29 @@ export default function GitlabPage() {
     );
   }
 
-  const showHeader = location.pathname.match(/\/projects\/\d+\/gitlab\/overview$/);
+  const showHeader = Boolean(location.pathname.match(/\/projects\/\d+\/gitlab\/(overview|members)$/));
+  const currentSection = location.pathname.endsWith('/members') ? 'Members' : 'Overview';
 
   return (
     <section className={`dashboard-section gitlab-page ${!showHeader ? 'full-page' : ''}`}>
       {showHeader && (
         <div className="section-header gitlab-header">
-          
-            <h2>DevOps Dashboard + Security</h2>
-          
-          <div className="gitlab-actions">
+          <div className="gitlab-header-title-wrap">
+            <nav className="gitlab-header-breadcrumb" aria-label="Gitlab breadcrumb">
+              <Link to="/projects">Project Hub</Link>
+              <span className="gitlab-header-breadcrumb-separator">/</span>
+              <Link to={`/projects/${projectIdParam}`}>Projects</Link>
+              <span className="gitlab-header-breadcrumb-separator">/</span>
+              <Link to={`/projects/${projectIdParam}/gitlab/overview`}>Gitlab</Link>
+              <span className="gitlab-header-breadcrumb-separator">/</span>
+              <span className="gitlab-header-breadcrumb-current">{currentSection}</span>
+            </nav>
+          </div>
+          <div className="gitlab-header-controls">
+            <p className="gitlab-header-score">Overall Victory Score: {overallScore !== null ? `${overallScore}/100` : '-'}</p>
+            <p className={`gitlab-header-health tone-${healthTone}`}>Health status: {healthLabel}</p>
             <div className={`gitlab-sync-meta ${isDataStale ? 'is-stale' : ''}`}>
-              {lastSyncedAt ? `Last sync ${formatVietnamDateTime(lastSyncedAt)}${isDataStale ? ' • stale' : ''}` : 'Not synced yet'}
+              {lastSyncedAt ? `Last sync ${formatVietnamDateTime(lastSyncedAt)}${isDataStale ? ' ï¿½ stale' : ''}` : 'Not synced yet'}
             </div>
             <button
               type="button"

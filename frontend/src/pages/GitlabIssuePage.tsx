@@ -1,6 +1,6 @@
 
 import { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { projectService, type Project } from '../services/project.service';
 import { gitlabService, type GitlabIssue } from '../services/gitlab.service';
 import { taskService } from '../services/task.service';
@@ -9,7 +9,17 @@ import '../styles/index.css';
 export default function GitlabIssuePage() {
   const { projectId: projectIdParam } = useParams();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const projectId = Number(projectIdParam);
+
+  const statusQuery = (searchParams.get('status') ?? '').toUpperCase();
+  const initialStatusFilter: 'ALL' | 'OPENED' | 'CLOSED' | 'REOPENED' =
+    statusQuery === 'OPENED' || statusQuery === 'CLOSED' || statusQuery === 'REOPENED' ? statusQuery : 'ALL';
+  const assigneeIdParam = searchParams.get('assigneeId');
+  const assigneeNameQuery = searchParams.get('assigneeName') ?? '';
+  const parsedAssigneeId = assigneeIdParam ? Number(assigneeIdParam) : NaN;
+  const initialAssigneeId = Number.isFinite(parsedAssigneeId) && parsedAssigneeId > 0 ? parsedAssigneeId : null;
+  const overdueOnly = searchParams.get('overdue') === '1';
 
   const [project, setProject] = useState<Project | null>(null);
   const [myPermissions, setMyPermissions] = useState<string[]>([]);
@@ -25,9 +35,9 @@ export default function GitlabIssuePage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'OPENED' | 'CLOSED' | 'REOPENED'>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'OPENED' | 'CLOSED' | 'REOPENED'>(initialStatusFilter);
   const [priorityFilter, setPriorityFilter] = useState<'ALL' | 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW'>('ALL');
-  const [assigneeFilter, setAssigneeFilter] = useState<'ALL' | number>('ALL');
+  const [assigneeFilter, setAssigneeFilter] = useState<'ALL' | number>(initialAssigneeId ?? 'ALL');
 
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [showEditForm, setShowEditForm] = useState(false);
@@ -141,6 +151,16 @@ export default function GitlabIssuePage() {
 
     if (assigneeFilter !== 'ALL') {
       filtered = filtered.filter((i) => i.assignee_id === assigneeFilter);
+    }
+
+    if (overdueOnly) {
+      const now = new Date();
+      filtered = filtered.filter((issue) => {
+        if (!issue.due_date) return false;
+        const due = new Date(issue.due_date);
+        if (Number.isNaN(due.getTime())) return false;
+        return due.getTime() < now.getTime() && issue.status !== 'CLOSED';
+      });
     }
 
     setFilteredIssues(filtered);
@@ -382,6 +402,16 @@ export default function GitlabIssuePage() {
       {notice && <div className="gitlab-issues-alert gitlab-issues-alert-success">{notice}</div>}
 
       <div className="gitlab-issues-toolbar">
+        {initialAssigneeId !== null && (
+          <span className="gl-pill-glow" style={{ alignSelf: 'center' }}>
+            Assignee: {assigneeNameQuery || `#${initialAssigneeId}`}
+          </span>
+        )}
+        {overdueOnly && (
+          <span className="gl-pill-glow" style={{ alignSelf: 'center' }}>
+            Only overdue tasks
+          </span>
+        )}
         <button
           className="gitlab-issues-btn gitlab-issues-btn-primary"
           onClick={handleSyncIssues}

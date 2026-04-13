@@ -4,10 +4,14 @@ import { ProjectMember, ProjectRole } from "../models/project-member.model";
 import { ProjectMemberPermission, ProjectPermission } from "../models/project-member-permission.model";
 import { ProjectActivity } from "../models/project-activity.model";
 import { GitlabConfig } from "../models/gitlab-config.model";
+import { GitlabCommit } from "../models/gitlab-commit.model";
+import { GitlabPipeline, PipelineStatus } from "../models/gitlab-pipeline.model";
+import { GitlabMergeRequest, MergeRequestStatus } from "../models/gitlab-merge-request.model";
+import { Vulnerability, VulnerabilitySeverity, VulnerabilityStatus } from "../models/vulnerability.model";
 import { AuthProvider, UserProvider } from "../models/user-provider.model";
 import { User } from "../models/user.model";
-import { Sprint } from "../models/sprint.model";
-import { Task } from "../models/task.model";
+import { Sprint, SprintStatus } from "../models/sprint.model";
+import { Task, TaskStatus } from "../models/task.model";
 import { TaskComment } from "../models/task-comment.model";
 import { TaskHistory } from "../models/task-history.model";
 import { QualityScore } from "../models/quality-score.model";
@@ -25,8 +29,9 @@ import {
   UpdateProjectMemberRoleDto,
   AddProjectMemberPermissionDto,
   RemoveProjectMemberPermissionDto,
+  ProjectMetricsDto,
 } from "../dtos/project.dto";
-import { In, ILike } from "typeorm";
+import { In, ILike, IsNull, MoreThanOrEqual, MoreThan, LessThan, LessThanOrEqual, Not } from "typeorm";
 
 export class ProjectService {
   private projectRepo = AppDataSource.getRepository(Project);
@@ -41,6 +46,10 @@ export class ProjectService {
   private taskCommentRepo = AppDataSource.getRepository(TaskComment);
   private taskHistoryRepo = AppDataSource.getRepository(TaskHistory);
   private qualityScoreRepo = AppDataSource.getRepository(QualityScore);
+  private gitlabCommitRepo = AppDataSource.getRepository(GitlabCommit);
+  private gitlabPipelineRepo = AppDataSource.getRepository(GitlabPipeline);
+  private gitlabMrRepo = AppDataSource.getRepository(GitlabMergeRequest);
+  private vulnerabilityRepo = AppDataSource.getRepository(Vulnerability);
   private projectFavoriteRepo = AppDataSource.getRepository(ProjectFavorite);
 
   // ------------------- PROJECTS -------------------
@@ -231,6 +240,627 @@ export class ProjectService {
         default_branch: null,
       };
     }
+  }
+
+  async getProjectMetrics(projectId: number, targetUserId?: number): Promise<ProjectMetricsDto> {
+    const project = await this.ensureProjectExists(projectId);
+    if (targetUserId) {
+      const membership = await this.projectMemberRepo.findOneBy({ projectId, userId: targetUserId });
+      if (!membership) {
+        throw new Error('Requested user is not a member of this project');
+      }
+    }
+
+    const config = await this.gitlabConfigRepo.findOneBy({ project_id: projectId });
+
+    const now = new Date();
+    const from30Days = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const weekWindowStart = new Date(now.getTime() - 28 * 24 * 60 * 60 * 1000);
+    const todayDate = new Date(now);
+    todayDate.setHours(0, 0, 0, 0);
+
+    const codeActivity = {
+      commits_last_30_days: 0,
+      active_days_last_30_days: 0,
+    };
+
+    const pipelineQuality = {
+      total_pipelines_last_30_days: 0,
+      success_rate: 0,
+      failed_pipelines: 0,
+      average_coverage: 0,
+      slow_pipelines: 0,
+    };
+
+    const mergeRequestMetrics = {
+      open_merge_requests: 0,
+      merged_merge_requests: 0,
+      average_merge_time_hours: 0,
+      review_cycles_estimated: 0,
+      pending_review_over_24h: 0,
+      pending_review_over_48h: 0,
+    };
+
+    const securityMetrics = {
+      open_vulnerabilities: 0,
+      new_vulnerabilities_last_30_days: 0,
+      critical_or_high_open: 0,
+      fixed_vulnerabilities_this_month: 0,
+      average_open_to_fixed_days: 0,
+      overdue_vulnerabilities: 0,
+    };
+
+    const deliveryMetrics = {
+      completed_tasks_last_30_days: 0,
+      sprint_completion_rate: 0,
+      overdue_tasks: 0,
+    };
+
+    const qualityMetrics = {
+      latest_weekly_score: null as number | null,
+      average_weekly_score: null as number | null,
+    };
+
+    if (config) {
+      const configId = config.id;
+
+      const commitDayQuery = this.gitlabCommitRepo
+        .createQueryBuilder('commit')
+        .select('DATE(commit.committed_at)', 'day')
+        .where('commit.gitlab_config_id = :configId', { configId })
+        .andWhere('commit.committed_at >= :fromDate', { fromDate: from30Days.toISOString() });
+      if (targetUserId) {
+        commitDayQuery.andWhere('commit.author_id = :targetUserId', { targetUserId });
+      }
+      const commitRows = await commitDayQuery.groupBy('day').getRawMany();
+
+      const commitCountWhere: any = {
+        gitlab_config_id: configId,
+        committed_at: MoreThanOrEqual(from30Days),
+      };
+      if (targetUserId) {
+        commitCountWhere.author_id = targetUserId;
+      }
+
+      codeActivity.commits_last_30_days = await this.gitlabCommitRepo.count({
+        where: commitCountWhere,
+      });
+      codeActivity.active_days_last_30_days = commitRows.length;
+
+      const createPipelineQuery = () => {
+        const qb = this.gitlabPipelineRepo
+          .createQueryBuilder('pipeline')
+          .where('pipeline.gitlab_config_id = :configId', { configId })
+          .andWhere('pipeline.ran_at >= :fromDate', { fromDate: from30Days.toISOString() });
+
+        if (targetUserId) {
+          qb.leftJoin(
+            GitlabCommit,
+            'commit',
+            'commit.gitlab_config_id = pipeline.gitlab_config_id AND commit.commit_hash = pipeline.sha AND commit.author_id = :targetUserId',
+            { targetUserId },
+          );
+          qb.andWhere('commit.id IS NOT NULL');
+        }
+
+        return qb;
+      };
+
+      const totalPipelines = await createPipelineQuery().getCount();
+      const successfulPipelines = await createPipelineQuery()
+        .andWhere('pipeline.status = :success', { success: PipelineStatus.SUCCESS })
+        .getCount();
+      const failedPipelines = await createPipelineQuery()
+        .andWhere('pipeline.status = :failed', { failed: PipelineStatus.FAILED })
+        .getCount();
+      const slowPipelines = await createPipelineQuery()
+        .andWhere('pipeline.duration_seconds > :slowSeconds', { slowSeconds: 1800 })
+        .getCount();
+
+      const avgCoverageRow = await createPipelineQuery()
+        .select('AVG(pipeline.coverage)', 'avgCoverage')
+        .getRawOne();
+
+      const averageCoverage = Number(avgCoverageRow?.avgCoverage) || 0;
+      pipelineQuality.total_pipelines_last_30_days = totalPipelines;
+      pipelineQuality.success_rate = totalPipelines > 0 ? Math.round((successfulPipelines / totalPipelines) * 100) : 0;
+      pipelineQuality.failed_pipelines = failedPipelines;
+      pipelineQuality.average_coverage = Math.round(averageCoverage * 10) / 10;
+      pipelineQuality.slow_pipelines = slowPipelines;
+
+      const mrBaseWhere: any = { gitlab_config_id: configId };
+      const mrAuthorFilter = targetUserId ? { author_id: targetUserId } : {};
+
+      mergeRequestMetrics.open_merge_requests = await this.gitlabMrRepo.count({
+        where: { ...mrBaseWhere, ...mrAuthorFilter, status: MergeRequestStatus.OPEN },
+      });
+      mergeRequestMetrics.merged_merge_requests = await this.gitlabMrRepo.count({
+        where: { ...mrBaseWhere, ...mrAuthorFilter, status: MergeRequestStatus.MERGED },
+      });
+      mergeRequestMetrics.review_cycles_estimated = await this.gitlabMrRepo.count({
+        where: { ...mrBaseWhere, ...mrAuthorFilter, comment_count: MoreThanOrEqual(3) },
+      });
+      mergeRequestMetrics.pending_review_over_24h = await this.gitlabMrRepo.count({
+        where: {
+          ...mrBaseWhere,
+          ...mrAuthorFilter,
+          status: MergeRequestStatus.OPEN,
+          created_at: LessThanOrEqual(new Date(Date.now() - 24 * 60 * 60 * 1000)),
+        },
+      });
+      mergeRequestMetrics.pending_review_over_48h = await this.gitlabMrRepo.count({
+        where: {
+          ...mrBaseWhere,
+          ...mrAuthorFilter,
+          status: MergeRequestStatus.OPEN,
+          created_at: LessThanOrEqual(new Date(Date.now() - 48 * 60 * 60 * 1000)),
+        },
+      });
+
+      const avgMergeTimeQuery = this.gitlabMrRepo
+        .createQueryBuilder('mr')
+        .select('AVG(EXTRACT(EPOCH FROM (mr.merged_at - mr.created_at)))', 'avgSeconds')
+        .where('mr.gitlab_config_id = :configId', { configId })
+        .andWhere('mr.status = :merged', { merged: 'MERGED' })
+        .andWhere('mr.merged_at IS NOT NULL');
+      if (targetUserId) {
+        avgMergeTimeQuery.andWhere('mr.author_id = :targetUserId', { targetUserId });
+      }
+      const avgMergeTimeRow = await avgMergeTimeQuery.getRawOne();
+      const avgMergeSeconds = Number(avgMergeTimeRow?.avgSeconds) || 0;
+      mergeRequestMetrics.average_merge_time_hours = avgMergeSeconds > 0 ? Math.round((avgMergeSeconds / 3600) * 10) / 10 : 0;
+
+      const vulnBaseWhere: any = { gitlab_config_id: configId };
+      if (targetUserId) {
+        vulnBaseWhere.assigned_to = targetUserId;
+      }
+
+      securityMetrics.open_vulnerabilities = await this.vulnerabilityRepo.count({
+        where: { ...vulnBaseWhere, status: VulnerabilityStatus.OPEN },
+      });
+      securityMetrics.new_vulnerabilities_last_30_days = await this.vulnerabilityRepo.count({
+        where: {
+          ...vulnBaseWhere,
+          detected_at: MoreThanOrEqual(from30Days),
+        },
+      });
+      securityMetrics.critical_or_high_open = await this.vulnerabilityRepo.count({
+        where: {
+          ...vulnBaseWhere,
+          status: VulnerabilityStatus.OPEN,
+          severity: In([VulnerabilitySeverity.CRITICAL, VulnerabilitySeverity.HIGH]),
+        },
+      });
+      securityMetrics.fixed_vulnerabilities_this_month = await this.vulnerabilityRepo.count({
+        where: {
+          ...vulnBaseWhere,
+          status: VulnerabilityStatus.FIXED,
+          updated_at: MoreThanOrEqual(monthStart),
+        },
+      });
+
+      const avgVulnFixQuery = this.vulnerabilityRepo
+        .createQueryBuilder('vuln')
+        .select('AVG(EXTRACT(EPOCH FROM (vuln.updated_at - vuln.detected_at)))', 'avgSeconds')
+        .where('vuln.gitlab_config_id = :configId', { configId })
+        .andWhere('vuln.status = :fixed', { fixed: VulnerabilityStatus.FIXED });
+      if (targetUserId) {
+        avgVulnFixQuery.andWhere('vuln.assigned_to = :targetUserId', { targetUserId });
+      }
+      const avgVulnFixRow = await avgVulnFixQuery.getRawOne();
+      const avgVulnSeconds = Number(avgVulnFixRow?.avgSeconds) || 0;
+      securityMetrics.average_open_to_fixed_days = avgVulnSeconds > 0 ? Math.round((avgVulnSeconds / 86400) * 10) / 10 : 0;
+      securityMetrics.overdue_vulnerabilities = await this.vulnerabilityRepo.count({
+        where: {
+          ...vulnBaseWhere,
+          status: VulnerabilityStatus.OPEN,
+          due_date: LessThan(todayDate.toISOString().slice(0, 10)),
+        },
+      });
+    }
+
+    const taskBaseWhere: any = {
+      project_id: projectId,
+    };
+    if (targetUserId) {
+      taskBaseWhere.assigned_to = targetUserId;
+    }
+
+    deliveryMetrics.completed_tasks_last_30_days = await this.taskRepo.count({
+      where: {
+        ...taskBaseWhere,
+        status: TaskStatus.DONE,
+        updated_at: MoreThanOrEqual(from30Days),
+      },
+    });
+    deliveryMetrics.overdue_tasks = await this.taskRepo.count({
+      where: {
+        ...taskBaseWhere,
+        status: Not(TaskStatus.DONE),
+        due_date: LessThan(todayDate.toISOString().slice(0, 10)),
+      },
+    });
+    const totalSprints = await this.sprintRepo.count({
+      where: {
+        project_id: projectId,
+        status: In([SprintStatus.ACTIVE, SprintStatus.COMPLETED]),
+      },
+    });
+    const completedSprints = await this.sprintRepo.count({
+      where: {
+        project_id: projectId,
+        status: SprintStatus.COMPLETED,
+      },
+    });
+    deliveryMetrics.sprint_completion_rate = totalSprints > 0 ? Math.round((completedSprints / totalSprints) * 100) : 0;
+
+    const qualityScoreQuery = this.qualityScoreRepo
+      .createQueryBuilder('score')
+      .where('score.project_id = :projectId', { projectId })
+      .andWhere('score.week_start_date >= :fromDate', { fromDate: weekWindowStart.toISOString().slice(0, 10) });
+    if (targetUserId) {
+      qualityScoreQuery.andWhere('score.user_id = :targetUserId', { targetUserId });
+    }
+    const recentQualityScores = await qualityScoreQuery.orderBy('score.week_start_date', 'DESC').getMany();
+
+    if (recentQualityScores.length > 0) {
+      qualityMetrics.latest_weekly_score = Math.round((recentQualityScores[0].total_score || 0) * 10) / 10;
+      const avgScore = recentQualityScores.reduce((sum, item) => sum + (item.total_score ?? 0), 0) / recentQualityScores.length;
+      qualityMetrics.average_weekly_score = Math.round(avgScore * 10) / 10;
+    }
+
+    const weeklyTrendRows = await this.qualityScoreRepo
+      .createQueryBuilder('score')
+      .select('score.week_start_date', 'week_start')
+      .addSelect('AVG(score.total_score)', 'avgScore')
+      .where('score.project_id = :projectId', { projectId })
+      .andWhere('score.week_start_date >= :fromDate', { fromDate: weekWindowStart.toISOString().slice(0, 10) });
+    if (targetUserId) {
+      weeklyTrendRows.andWhere('score.user_id = :targetUserId', { targetUserId });
+    }
+    const weeklyTrendRaw = await weeklyTrendRows
+      .groupBy('score.week_start_date')
+      .orderBy('score.week_start_date', 'ASC')
+      .getRawMany();
+
+    const weeklyTrend = weeklyTrendRaw.map((row) => ({
+      week_start: String(row.week_start),
+      score: row.avgScore !== null ? Math.round(Number(row.avgScore) * 10) / 10 : null,
+    }));
+
+    const calculateFallbackMemberScore = (
+      codeActivity: { commits_last_30_days: number; active_days_last_30_days: number },
+      pipelineQuality: { success_rate: number; average_coverage: number },
+      mergeRequestMetrics: { review_cycles_estimated: number; pending_review_over_24h: number; pending_review_over_48h: number },
+      securityMetrics: { critical_or_high_open: number; overdue_vulnerabilities: number },
+      deliveryMetrics: { overdue_tasks: number; sprint_completion_rate: number },
+    ) => {
+      const codeActivityScore = Math.min(100, Math.round(codeActivity.commits_last_30_days * 2 + codeActivity.active_days_last_30_days * 2));
+      const pipelineQualityScore = Math.min(100, Math.round(pipelineQuality.success_rate * 0.55 + pipelineQuality.average_coverage * 0.45));
+      const reviewEffectivenessScore = Math.max(
+        0,
+        Math.round(100 - mergeRequestMetrics.pending_review_over_24h * 4 - mergeRequestMetrics.pending_review_over_48h * 6 - mergeRequestMetrics.review_cycles_estimated * 2),
+      );
+      const securityDeliveryScore = Math.max(
+        0,
+        Math.round(
+          100 - securityMetrics.critical_or_high_open * 8 - securityMetrics.overdue_vulnerabilities * 5 - deliveryMetrics.overdue_tasks * 1 - (100 - deliveryMetrics.sprint_completion_rate) * 0.5,
+        ),
+      );
+
+      return Math.round(
+        (codeActivityScore * 0.2 + pipelineQualityScore * 0.25 + reviewEffectivenessScore * 0.25 + securityDeliveryScore * 0.3) * 10,
+      ) / 10;
+    };
+
+    const configId = config?.id;
+    let memberSummary: any[] | undefined;
+    if (!targetUserId && configId) {
+      const members = await this.projectMemberRepo.find({
+        where: { projectId },
+        relations: ['user'],
+      });
+
+      memberSummary = await Promise.all(
+        members.map(async (member) => {
+          const commitDaysRow = await this.gitlabCommitRepo
+            .createQueryBuilder('commit')
+            .select('COUNT(DISTINCT DATE(commit.committed_at))', 'days')
+            .where('commit.gitlab_config_id = :configId', { configId })
+            .andWhere('commit.author_id = :userId', { userId: member.userId })
+            .andWhere('commit.committed_at >= :fromDate', { fromDate: from30Days.toISOString() })
+            .getRawOne();
+
+          const pipelineBaseQuery = () => {
+            const qb = this.gitlabPipelineRepo
+              .createQueryBuilder('pipeline')
+              .where('pipeline.gitlab_config_id = :configId', { configId })
+              .andWhere('pipeline.ran_at >= :fromDate', { fromDate: from30Days.toISOString() })
+              .leftJoin(
+                GitlabCommit,
+                'commit',
+                'commit.gitlab_config_id = pipeline.gitlab_config_id AND commit.commit_hash = pipeline.sha AND commit.author_id = :userId',
+                { userId: member.userId },
+              )
+              .andWhere('commit.id IS NOT NULL');
+
+            return qb;
+          };
+
+          const [commits, mergedMrs, openMrs, reviewCyclesEstimated, pendingReview24h, pendingReview48h, avgMergeTimeRow, overdueTasks, openVulns, newVulnsLast30Days, criticalOrHighOpen, fixedVulnsThisMonth, avgVulnFixRow, overdueVulns, completedTasksLast30Days, totalSprintTasks, completedSprintTasks, latestScore, totalPipelines, successPipelines, failedPipelines, slowPipelines, avgPipelineCoverageRow] = await Promise.all([
+            this.gitlabCommitRepo.count({
+              where: {
+                gitlab_config_id: configId,
+                author_id: member.userId,
+                committed_at: MoreThanOrEqual(from30Days),
+              },
+            }),
+            this.gitlabMrRepo.count({
+              where: {
+                gitlab_config_id: configId,
+                author_id: member.userId,
+                status: MergeRequestStatus.MERGED,
+              },
+            }),
+            this.gitlabMrRepo.count({
+              where: {
+                gitlab_config_id: configId,
+                author_id: member.userId,
+                status: MergeRequestStatus.OPEN,
+              },
+            }),
+            this.gitlabMrRepo.count({
+              where: {
+                gitlab_config_id: configId,
+                author_id: member.userId,
+                comment_count: MoreThanOrEqual(3),
+              },
+            }),
+            this.gitlabMrRepo.count({
+              where: {
+                gitlab_config_id: configId,
+                author_id: member.userId,
+                status: MergeRequestStatus.OPEN,
+                created_at: LessThanOrEqual(new Date(Date.now() - 24 * 60 * 60 * 1000)),
+              },
+            }),
+            this.gitlabMrRepo.count({
+              where: {
+                gitlab_config_id: configId,
+                author_id: member.userId,
+                status: MergeRequestStatus.OPEN,
+                created_at: LessThanOrEqual(new Date(Date.now() - 48 * 60 * 60 * 1000)),
+              },
+            }),
+            this.gitlabMrRepo
+              .createQueryBuilder('mr')
+              .select('AVG(EXTRACT(EPOCH FROM (mr.merged_at - mr.created_at)))', 'avgSeconds')
+              .where('mr.gitlab_config_id = :configId', { configId })
+              .andWhere('mr.status = :merged', { merged: 'MERGED' })
+              .andWhere('mr.merged_at IS NOT NULL')
+              .andWhere('mr.author_id = :userId', { userId: member.userId })
+              .getRawOne(),
+            this.taskRepo.count({
+              where: {
+                project_id: projectId,
+                assigned_to: member.userId,
+                status: Not(TaskStatus.DONE),
+                due_date: LessThan(todayDate.toISOString().slice(0, 10)),
+              },
+            }),
+            this.vulnerabilityRepo.count({
+              where: {
+                gitlab_config_id: configId,
+                assigned_to: member.userId,
+                status: VulnerabilityStatus.OPEN,
+              },
+            }),
+            this.vulnerabilityRepo.count({
+              where: {
+                gitlab_config_id: configId,
+                assigned_to: member.userId,
+                detected_at: MoreThanOrEqual(from30Days),
+              },
+            }),
+            this.vulnerabilityRepo.count({
+              where: {
+                gitlab_config_id: configId,
+                assigned_to: member.userId,
+                status: VulnerabilityStatus.OPEN,
+                severity: In([VulnerabilitySeverity.CRITICAL, VulnerabilitySeverity.HIGH]),
+              },
+            }),
+            this.vulnerabilityRepo.count({
+              where: {
+                gitlab_config_id: configId,
+                assigned_to: member.userId,
+                status: VulnerabilityStatus.FIXED,
+                updated_at: MoreThanOrEqual(monthStart),
+              },
+            }),
+            this.vulnerabilityRepo
+              .createQueryBuilder('vuln')
+              .select('AVG(EXTRACT(EPOCH FROM (vuln.updated_at - vuln.detected_at)))', 'avgSeconds')
+              .where('vuln.gitlab_config_id = :configId', { configId })
+              .andWhere('vuln.status = :fixed', { fixed: VulnerabilityStatus.FIXED })
+              .andWhere('vuln.assigned_to = :userId', { userId: member.userId })
+              .getRawOne(),
+            this.vulnerabilityRepo.count({
+              where: {
+                gitlab_config_id: configId,
+                assigned_to: member.userId,
+                status: VulnerabilityStatus.OPEN,
+                due_date: LessThan(todayDate.toISOString().slice(0, 10)),
+              },
+            }),
+            this.taskRepo.count({
+              where: {
+                project_id: projectId,
+                assigned_to: member.userId,
+                status: TaskStatus.DONE,
+                updated_at: MoreThanOrEqual(from30Days),
+              },
+            }),
+            this.taskRepo.count({
+              where: {
+                project_id: projectId,
+                assigned_to: member.userId,
+                sprint_id: Not(IsNull()),
+              },
+            }),
+            this.taskRepo.count({
+              where: {
+                project_id: projectId,
+                assigned_to: member.userId,
+                sprint_id: Not(IsNull()),
+                status: TaskStatus.DONE,
+              },
+            }),
+            this.qualityScoreRepo
+              .createQueryBuilder('score')
+              .where('score.project_id = :projectId', { projectId })
+              .andWhere('score.user_id = :userId', { userId: member.userId })
+              .orderBy('score.week_start_date', 'DESC')
+              .getOne(),
+            pipelineBaseQuery().getCount(),
+            pipelineBaseQuery()
+              .andWhere('pipeline.status = :success', { success: PipelineStatus.SUCCESS })
+              .getCount(),
+            pipelineBaseQuery()
+              .andWhere('pipeline.status = :failed', { failed: PipelineStatus.FAILED })
+              .getCount(),
+            pipelineBaseQuery()
+              .andWhere('pipeline.duration_seconds > :slowSeconds', { slowSeconds: 1800 })
+              .getCount(),
+            pipelineBaseQuery().select('AVG(pipeline.coverage)', 'avgCoverage').getRawOne(),
+          ]);
+
+          const avgMergeSeconds = Number(avgMergeTimeRow?.avgSeconds) || 0;
+          const avgVulnSeconds = Number(avgVulnFixRow?.avgSeconds) || 0;
+          const avgPipelineCoverage = Number(avgPipelineCoverageRow?.avgCoverage) || 0;
+          const activeDays = Number(commitDaysRow?.days) || 0;
+          const totalSprintTasksCount = Number(totalSprintTasks) || 0;
+          const completedSprintTasksCount = Number(completedSprintTasks) || 0;
+
+          const hasAnyActivity =
+            commits > 0 ||
+            activeDays > 0 ||
+            totalPipelines > 0 ||
+            mergedMrs > 0 ||
+            openMrs > 0 ||
+            completedTasksLast30Days > 0 ||
+            openVulns > 0 ||
+            newVulnsLast30Days > 0 ||
+            reviewCyclesEstimated > 0 ||
+            pendingReview24h > 0 ||
+            pendingReview48h > 0;
+
+          const fallbackScore = hasAnyActivity
+            ? calculateFallbackMemberScore(
+                { commits_last_30_days: commits, active_days_last_30_days: activeDays },
+                { success_rate: totalPipelines > 0 ? Math.round((successPipelines / totalPipelines) * 100) : 0, average_coverage: Math.round(avgPipelineCoverage * 10) / 10 },
+                { review_cycles_estimated: reviewCyclesEstimated, pending_review_over_24h: pendingReview24h, pending_review_over_48h: pendingReview48h },
+                { critical_or_high_open: criticalOrHighOpen, overdue_vulnerabilities: overdueVulns },
+                { overdue_tasks: overdueTasks, sprint_completion_rate: totalSprintTasksCount > 0 ? Math.round((completedSprintTasksCount / totalSprintTasksCount) * 100) : 0 },
+              )
+            : 0;
+
+          return {
+            user_id: member.userId,
+            full_name: member.user?.full_name ?? null,
+            email: member.user?.email ?? null,
+            role: member.role,
+            commits_last_30_days: commits,
+            active_days_last_30_days: activeDays,
+            open_merge_requests: openMrs,
+            merged_merge_requests: mergedMrs,
+            average_merge_time_hours:
+              avgMergeSeconds > 0 ? Math.round((avgMergeSeconds / 3600) * 10) / 10 : 0,
+            review_cycles_estimated: reviewCyclesEstimated,
+            pending_review_over_24h: pendingReview24h,
+            pending_review_over_48h: pendingReview48h,
+            total_pipelines_last_30_days: totalPipelines,
+            success_rate: totalPipelines > 0 ? Math.round((successPipelines / totalPipelines) * 100) : 0,
+            failed_pipelines: failedPipelines,
+            average_coverage: Math.round(avgPipelineCoverage * 10) / 10,
+            slow_pipelines: slowPipelines,
+            open_vulnerabilities: openVulns,
+            new_vulnerabilities_last_30_days: newVulnsLast30Days,
+            critical_or_high_open: criticalOrHighOpen,
+            fixed_vulnerabilities_this_month: fixedVulnsThisMonth,
+            average_open_to_fixed_days: avgVulnSeconds > 0 ? Math.round((avgVulnSeconds / 86400) * 10) / 10 : 0,
+            overdue_vulnerabilities: overdueVulns,
+            completed_tasks_last_30_days: completedTasksLast30Days,
+            sprint_completion_rate:
+              totalSprintTasksCount > 0
+                ? Math.round((completedSprintTasksCount / totalSprintTasksCount) * 100)
+                : 0,
+            overdue_tasks: overdueTasks,
+            latest_weekly_score: latestScore ? Math.round((latestScore.total_score || 0) * 10) / 10 : fallbackScore,
+          };
+        }),
+      );
+    }
+
+    const codeActivityScore = Math.min(100, Math.round(codeActivity.commits_last_30_days * 2 + codeActivity.active_days_last_30_days * 2));
+    const pipelineQualityScore = Math.min(100, Math.round(pipelineQuality.success_rate * 0.55 + pipelineQuality.average_coverage * 0.45));
+    const reviewEffectivenessScore = Math.max(
+      0,
+      Math.round(100 - mergeRequestMetrics.pending_review_over_24h * 4 - mergeRequestMetrics.pending_review_over_48h * 6 - mergeRequestMetrics.review_cycles_estimated * 2),
+    );
+    const securityDeliveryScore = Math.max(
+      0,
+      Math.round(
+        100 - securityMetrics.critical_or_high_open * 8 - securityMetrics.overdue_vulnerabilities * 5 - deliveryMetrics.overdue_tasks * 1 - (100 - deliveryMetrics.sprint_completion_rate) * 0.5,
+      ),
+    );
+    const overallScore = config
+      ? Math.round(
+          codeActivityScore * 0.2 +
+            pipelineQualityScore * 0.25 +
+            reviewEffectivenessScore * 0.25 +
+            securityDeliveryScore * 0.3,
+        )
+      : null;
+
+    const healthLabel = this.getHealthLabel(overallScore);
+    const healthTone = this.getHealthTone(overallScore);
+    const insights = this.buildHealthInsights(
+      codeActivity,
+      pipelineQuality,
+      mergeRequestMetrics,
+      securityMetrics,
+      deliveryMetrics,
+      targetUserId,
+    );
+
+    return {
+      project_id: project.id,
+      last_synced_at: config?.last_synced_at?.toISOString() ?? null,
+      code_activity: codeActivity,
+      pipeline_quality: pipelineQuality,
+      merge_request: mergeRequestMetrics,
+      security: securityMetrics,
+      delivery: deliveryMetrics,
+      quality: qualityMetrics,
+      group_scores: {
+        code_activity_score: codeActivityScore,
+        pipeline_quality_score: pipelineQualityScore,
+        review_effectiveness_score: reviewEffectivenessScore,
+        security_delivery_score: securityDeliveryScore,
+        overall_score: overallScore,
+      },
+      health: {
+        metrics_scope: targetUserId ? 'user' : 'project',
+        target_user_id: targetUserId ?? null,
+        label: healthLabel,
+        tone: healthTone,
+        insights,
+        weekly_trend: weeklyTrend,
+      },
+      member_summary: memberSummary,
+    };
   }
 
   async getAllProjects(userId?: number) {
@@ -717,6 +1347,64 @@ export class ProjectService {
     if (!membership) {
       throw new Error("You are not a member of this project");
     }
+  }
+
+  private getHealthLabel(score: number | null): 'Tốt' | 'Cần chú ý' | 'Nguy cơ' | 'Không xác định' {
+    if (score === null) return 'Không xác định';
+    if (score >= 80) return 'Tốt';
+    if (score >= 60) return 'Cần chú ý';
+    return 'Nguy cơ';
+  }
+
+  private getHealthTone(score: number | null): 'good' | 'warn' | 'bad' {
+    if (score === null) return 'warn';
+    if (score >= 80) return 'good';
+    if (score >= 60) return 'warn';
+    return 'bad';
+  }
+
+  private buildHealthInsights(
+    codeActivity: { commits_last_30_days: number; active_days_last_30_days: number },
+    pipelineQuality: { total_pipelines_last_30_days: number; success_rate: number; failed_pipelines: number; average_coverage: number; slow_pipelines: number },
+    mergeRequestMetrics: { open_merge_requests: number; merged_merge_requests: number; average_merge_time_hours: number; review_cycles_estimated: number; pending_review_over_24h: number; pending_review_over_48h: number },
+    securityMetrics: { open_vulnerabilities: number; new_vulnerabilities_last_30_days: number; critical_or_high_open: number; fixed_vulnerabilities_this_month: number; average_open_to_fixed_days: number; overdue_vulnerabilities: number },
+    deliveryMetrics: { completed_tasks_last_30_days: number; sprint_completion_rate: number; overdue_tasks: number },
+    targetUserId?: number,
+  ): string[] {
+    const insights: string[] = [];
+
+    if (pipelineQuality.failed_pipelines > 0) {
+      insights.push(`Pipeline failed ${pipelineQuality.failed_pipelines} lần, cần kiểm tra CI`);
+    }
+    if (pipelineQuality.success_rate < 80 && pipelineQuality.total_pipelines_last_30_days > 0) {
+      insights.push(`Pipeline success rate chỉ ${pipelineQuality.success_rate}%, cần cải thiện CI`);
+    }
+    if (mergeRequestMetrics.pending_review_over_48h > 0) {
+      insights.push(`${mergeRequestMetrics.pending_review_over_48h} MR chờ review hơn 48h`);
+    }
+    if (mergeRequestMetrics.pending_review_over_24h > 0 && mergeRequestMetrics.pending_review_over_48h === 0) {
+      insights.push(`${mergeRequestMetrics.pending_review_over_24h} MR chờ review hơn 24h`);
+    }
+    if (securityMetrics.critical_or_high_open > 0) {
+      insights.push(`${securityMetrics.critical_or_high_open} vuln critical chưa fix`);
+    }
+    if (deliveryMetrics.overdue_tasks > 0) {
+      insights.push(`${deliveryMetrics.overdue_tasks} task quá hạn`);
+    }
+    if (securityMetrics.open_vulnerabilities > 0 && securityMetrics.new_vulnerabilities_last_30_days > 0) {
+      insights.push(`Có ${securityMetrics.new_vulnerabilities_last_30_days} vuln mới trong 30 ngày`);
+    }
+    if (targetUserId) {
+      if (codeActivity.commits_last_30_days === 0) {
+        insights.push('Bạn chưa có commit trong 30 ngày qua');
+      }
+    }
+
+    if (insights.length === 0) {
+      insights.push(targetUserId ? 'Hoạt động ổn định, tiếp tục duy trì.' : 'Dự án có tình trạng ổn định hiện tại.');
+    }
+
+    return insights;
   }
 
   private async getGitlabAccessTokenForUser(userId: number): Promise<string> {

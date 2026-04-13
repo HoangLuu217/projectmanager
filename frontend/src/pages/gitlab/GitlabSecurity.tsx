@@ -1,5 +1,5 @@
 ﻿import { useMemo, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useGitlabContext } from './GitlabContext.ts';
 import '../../styles/gitlab/GitlabSecurity.css';
 import type { VulnerabilitySeverity, VulnerabilityStatus, Vulnerability } from '../../services/gitlab.service';
@@ -48,8 +48,30 @@ export default function GitlabSecurity() {
     handleSyncVulnerabilities,
   } = useGitlabContext();
 
-  const [severityFilter, setSeverityFilter] = useState<'ALL' | VulnerabilitySeverity>('ALL');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | VulnerabilityStatus>('ALL');
+  const [searchParams] = useSearchParams();
+  const severityQuery = (searchParams.get('severity') ?? '').toUpperCase();
+  const statusQuery = (searchParams.get('status') ?? '').toUpperCase();
+  const assigneeIdParam = searchParams.get('assigneeId');
+  const assigneeNameQuery = searchParams.get('assigneeName') ?? '';
+  const parsedAssigneeId = assigneeIdParam ? Number(assigneeIdParam) : NaN;
+  const initialAssigneeId = Number.isFinite(parsedAssigneeId) && parsedAssigneeId > 0 ? parsedAssigneeId : null;
+
+  const initialSeverityFilter: 'ALL' | VulnerabilitySeverity | 'CRITICAL_HIGH' =
+    severityQuery === 'CRITICAL' || severityQuery === 'HIGH' || severityQuery === 'MEDIUM' || severityQuery === 'LOW' || severityQuery === 'CRITICAL_HIGH'
+      ? (severityQuery as 'ALL' | VulnerabilitySeverity | 'CRITICAL_HIGH')
+      : 'ALL';
+
+  const initialStatusFilter: 'ALL' | VulnerabilityStatus =
+    statusQuery === 'OPEN' ||
+    statusQuery === 'ACKNOWLEDGED' ||
+    statusQuery === 'IN_PROGRESS' ||
+    statusQuery === 'FIXED' ||
+    statusQuery === 'VERIFIED'
+      ? (statusQuery as VulnerabilityStatus)
+      : 'ALL';
+
+  const [severityFilter, setSeverityFilter] = useState<'ALL' | VulnerabilitySeverity | 'CRITICAL_HIGH'>(initialSeverityFilter);
+  const [statusFilter, setStatusFilter] = useState<'ALL' | VulnerabilityStatus>(initialStatusFilter);
   const [selectedVuln, setSelectedVuln] = useState<Vulnerability | null>(null);
   const [evidenceDrafts, setEvidenceDrafts] = useState<Record<number, { fix?: string; verify?: string }>>({});
   const { projectId } = useParams();
@@ -57,15 +79,20 @@ export default function GitlabSecurity() {
 
   const filteredVulnerabilities = useMemo(() => {
     const data = vulnerabilities
-      .filter((item) => (severityFilter === 'ALL' ? true : item.severity === severityFilter))
-      .filter((item) => (statusFilter === 'ALL' ? true : item.status === statusFilter));
+      .filter((item) => {
+        if (severityFilter === 'ALL') return true;
+        if (severityFilter === 'CRITICAL_HIGH') return item.severity === 'CRITICAL' || item.severity === 'HIGH';
+        return item.severity === severityFilter;
+      })
+      .filter((item) => (statusFilter === 'ALL' ? true : item.status === statusFilter))
+      .filter((item) => (initialAssigneeId === null ? true : (item.assigned_to ?? null) === initialAssigneeId));
 
     return data.sort((a, b) => {
       const severityDiff = severityOrder[a.severity] - severityOrder[b.severity];
       if (severityDiff !== 0) return severityDiff;
       return new Date(b.detected_at).getTime() - new Date(a.detected_at).getTime();
     });
-  }, [vulnerabilities, severityFilter, statusFilter]);
+  }, [vulnerabilities, severityFilter, statusFilter, initialAssigneeId]);
 
   const dueRiskSummary = useMemo(() => {
     return vulnerabilities.reduce(
@@ -184,10 +211,16 @@ export default function GitlabSecurity() {
       </div>
       <div className="gl-sec-filterbar">
         <div className="gl-sec-filters-left">
+          {initialAssigneeId !== null ? (
+            <span className="gl-pill-glow" style={{ alignSelf: 'end' }}>
+              Assignee: {assigneeNameQuery || `#${initialAssigneeId}`}
+            </span>
+          ) : null}
           <div className="gl-sec-filter-group">
             <label>Severity</label>
-            <select className="gl-sec-select" value={severityFilter} onChange={(e) => setSeverityFilter(e.target.value as 'ALL' | VulnerabilitySeverity)}>
+            <select className="gl-sec-select" value={severityFilter} onChange={(e) => setSeverityFilter(e.target.value as 'ALL' | VulnerabilitySeverity | 'CRITICAL_HIGH')}>
               <option value="ALL">All severities</option>
+              <option value="CRITICAL_HIGH">Critical + High</option>
               <option value="CRITICAL">Critical</option>
               <option value="HIGH">High</option>
               <option value="MEDIUM">Medium</option>

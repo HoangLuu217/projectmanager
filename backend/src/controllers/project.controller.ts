@@ -298,6 +298,31 @@ export class ProjectController {
     }
   }
 
+  async getProjectMetrics(req: Request, res: Response) {
+    try {
+      const projectId = parseInt(req.params.id as string, 10);
+      const targetUserId = req.query.userId ? parseInt(String(req.query.userId), 10) : undefined;
+
+      if (!Number.isFinite(projectId)) {
+        res.status(400).json({ error: "Invalid project id" });
+        return;
+      }
+      if (req.query.userId && !Number.isFinite(targetUserId)) {
+        res.status(400).json({ error: "Invalid userId" });
+        return;
+      }
+
+      const metrics = await projectService.getProjectMetrics(projectId, targetUserId);
+      res.status(200).json(metrics);
+    } catch (err: any) {
+      if (err.message.includes("Project not found")) {
+        res.status(404).json({ error: err.message });
+        return;
+      }
+      res.status(500).json({ error: err.message });
+    }
+  }
+
   async getAllProjects(req: Request, res: Response) {
     try {
       const userId = req.user!.sub;

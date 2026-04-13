@@ -37,6 +37,7 @@ import GitlabMRCommits from './pages/gitlab/GitlabMRCommits';
 import GitlabMRPipelines from './pages/gitlab/GitlabMRPipelines';
 import GitlabPipelines from './pages/gitlab/GitlabPipelines';
 import GitlabSecurity from './pages/gitlab/GitlabSecurity';
+import GitlabMembers from './pages/gitlab/GitlabMembers';
 import GitlabIssuePage from './pages/GitlabIssuePage';
 import { InviteAcceptancePage } from './pages/InviteAcceptancePage';
 import { ProjectJoinByLinkPage } from './pages/ProjectJoinByLinkPage';
@@ -113,6 +114,7 @@ function App() {
           <Route path="merge-requests/:mrId/changes" element={<GitlabFileChanges />} />
           <Route path="pipelines" element={<GitlabPipelines />} />
           <Route path="security" element={<GitlabSecurity />} />
+          <Route path="members" element={<GitlabMembers />} />
         </Route>
         <Route path="/projects/:projectId/gitlab/issues" element={<GitlabIssuePage />} />
 
