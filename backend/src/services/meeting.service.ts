@@ -6,16 +6,12 @@ import { generateJitsiToken } from '../utils/jitsi.utils';
 import { notificationService } from './notification.service';
 import { NotificationType } from '../models/notification.model';
 import { User } from '../models/user.model';
-import { Project } from '../models/project.model';
-import { ProjectMember } from '../models/project-member.model';
 import { v4 as uuidv4 } from 'uuid';
 
 export class MeetingService {
   private meetingRepository = AppDataSource.getRepository(Meeting);
   private participantRepository = AppDataSource.getRepository(MeetingParticipant);
   private userRepository = AppDataSource.getRepository(User);
-  private projectRepository = AppDataSource.getRepository(Project);
-  private projectMemberRepository = AppDataSource.getRepository(ProjectMember);
 
   /**
    * Create a new meeting
@@ -55,41 +51,7 @@ export class MeetingService {
 
     await this.participantRepository.save(hostParticipant);
 
-    // Send notifications if enabled
-    if (dto.send_notifications) {
-      try {
-        // Get all project members
-        const projectMembers = await this.projectMemberRepository.find({
-          where: { projectId: dto.project_id },
-          relations: ['user'],
-        });
-
-        // Send notification to each member (except creator)
-        for (const member of projectMembers) {
-          if (member.userId !== userId) {
-            try {
-              const notificationTitle = `New meeting: ${dto.title}`;
-              const notificationContent = `A new meeting "${dto.title}" has been scheduled for ${new Date(dto.start_time).toLocaleString('en-US')}.`;
-
-              await notificationService.sendAndSaveByUserId({
-                userId: member.userId,
-                type: NotificationType.INVITATION_RECEIVED,
-                title: notificationTitle,
-                content: notificationContent,
-                refId: meeting.id.toString(),
-                actionUrl: `/projects/${meeting.project_id}/meetings`,
-              });
-            } catch (err) {
-              // Log but continue if notification for one member fails
-              console.error(`Failed to send notification to user ${member.userId}:`, err);
-            }
-          }
-        }
-      } catch (err) {
-        // Log but don't fail if notification sending fails
-        console.error('Failed to send meeting creation notifications:', err);
-      }
-    }
+    // Do not notify on create; notifications are sent only when participants are added.
 
     return this.formatMeetingResponse(meeting);
   }
@@ -283,7 +245,8 @@ export class MeetingService {
           title: notificationTitle,
           content: notificationContent,
           refId: meetingId.toString(),
-          actionUrl: `/projects/${meeting.project_id}/meetings`,
+          actionUrl: meeting.jitsi_room_url,
+          actionLabel: 'Join Meeting',
         });
       }
     } catch (err) {
@@ -487,4 +450,5 @@ export class MeetingService {
       updated_at: meeting.updated_at,
     };
   }
+
 }
