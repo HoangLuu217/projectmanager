@@ -76,6 +76,10 @@ export class TeamController {
         res.status(404).json({ error: error.message });
         return;
       }
+      if (error.message === 'Cannot delete team with active members') {
+        res.status(409).json({ error: error.message });
+        return;
+      }
       if (error.message === 'Team does not belong to this project') {
         res.status(403).json({ error: error.message });
         return;
@@ -95,6 +99,10 @@ export class TeamController {
     } catch (error: any) {
       if (error.message === 'Team not found') {
         res.status(404).json({ error: error.message });
+        return;
+      }
+      if (error.message === 'Cannot delete team with active members') {
+        res.status(409).json({ error: error.message });
         return;
       }
       if (error.message === 'Team does not belong to this project') {
@@ -221,10 +229,18 @@ export class TeamController {
       const teamId = parseInt(req.params.id as string);
       const projectId = parseInt(req.params.projectId as string);
       const data: UpdateTeamDto = req.body;
+      const actorUserId = (req as AuthenticatedRequest).user.sub;
 
-      const team = await teamService.updateTeam(teamId, data, projectId);
+      const team = await teamService.updateTeam(teamId, data, projectId, actorUserId);
       res.json(team);
     } catch (error: any) {
+      if (
+        error.message === 'Only project owner can update teams' ||
+        error.message === 'Only project owner or mentor can update teams'
+      ) {
+        res.status(403).json({ error: error.message });
+        return;
+      }
       if (error.message === 'Team not found') {
         res.status(404).json({ error: error.message });
         return;
@@ -319,7 +335,9 @@ export class TeamController {
       }
       if (
         error.message === 'Only project owner can add team members' ||
-        error.message === 'Only project owner or mentor can add team members'
+        error.message === 'Only project owner or mentor can add team members' ||
+        error.message === 'Only active team members can add members to this team' ||
+        error.message === 'Mentor can only manage members in their own team'
       ) {
         res.status(403).json({ error: error.message });
         return;
@@ -452,6 +470,10 @@ export class TeamController {
         return;
       }
       if (error.message === 'Forbidden: team members only') {
+        res.status(403).json({ error: error.message });
+        return;
+      }
+      if (error.message === 'Cannot leave team as the last mentor') {
         res.status(403).json({ error: error.message });
         return;
       }

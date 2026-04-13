@@ -12,6 +12,8 @@ import { TaskComment } from "../models/task-comment.model";
 import { TaskHistory } from "../models/task-history.model";
 import { QualityScore } from "../models/quality-score.model";
 import { ProjectFavorite } from "../models/project-favorite.model";
+import { Team } from "../models/team.model";
+import { TeamMember, TeamMemberStatus } from "../models/team-member.model";
 import { gitlabService } from "./gitlab.service";
 import {
   CreateProjectDto,
@@ -42,6 +44,8 @@ export class ProjectService {
   private taskHistoryRepo = AppDataSource.getRepository(TaskHistory);
   private qualityScoreRepo = AppDataSource.getRepository(QualityScore);
   private projectFavoriteRepo = AppDataSource.getRepository(ProjectFavorite);
+  private teamRepo = AppDataSource.getRepository(Team);
+  private teamMemberRepo = AppDataSource.getRepository(TeamMember);
 
   // ------------------- PROJECTS -------------------
 
@@ -628,7 +632,32 @@ export class ProjectService {
     return member;
   }
 
+  private async removeUserFromAllProjectTeams(projectId: number, userId: number) {
+    const projectTeams = await this.teamRepo.find({
+      where: { project_id: projectId },
+      select: ['id'],
+    });
+
+    const teamIds = projectTeams.map((team) => team.id);
+    if (teamIds.length === 0) {
+      return;
+    }
+
+    await this.teamMemberRepo
+      .createQueryBuilder()
+      .update(TeamMember)
+      .set({
+        status: TeamMemberStatus.REMOVED,
+        left_at: new Date(),
+      })
+      .where('user_id = :userId', { userId })
+      .andWhere('status = :activeStatus', { activeStatus: TeamMemberStatus.ACTIVE })
+      .andWhere('team_id IN (:...teamIds)', { teamIds })
+      .execute();
+  }
+
   private async removeMemberEntity(member: ProjectMember) {
+    await this.removeUserFromAllProjectTeams(member.projectId, member.userId);
     await this.projectMemberPermissionRepo.delete({ project_member_id: member.id });
     await this.projectFavoriteRepo.delete({
       user_id: member.userId,
