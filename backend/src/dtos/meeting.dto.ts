@@ -28,6 +28,11 @@ export class MeetingResponseDto {
   project_id: number;
   sprint_id: number | null;
   created_by: number;
+  organizer?: {
+    id: number;
+    full_name: string | null;
+    email: string | null;
+  } | null;
   title: string;
   description: string | null;
   meeting_type: MeetingType;

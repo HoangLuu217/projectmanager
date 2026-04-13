@@ -7,16 +7,18 @@
 .meetings-page {
   background: #ffffff;
   min-height: 100vh;
+  border-radius: 8px;
 }
 
 /* HEADER with title and create button */
-.meetings-header {
+.meetings-page .meetings-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
   padding: 20px 24px;
   border-bottom: 1px solid #e5e7eb;
   background: #fff;
+  border-radius: 8px 8px 0 0;
 }
 
 .meetings-header > div h2 {
@@ -50,7 +52,7 @@
 }
 
 /* FILTER BUTTONS */
-.meetings-filters {
+.meetings-page .meetings-filters {
   display: flex;
   gap: 8px;
   padding: 16px 24px;
@@ -58,7 +60,7 @@
   border-bottom: 1px solid #e5e7eb;
 }
 
-.filter-btn {
+.meetings-page .filter-btn {
   padding: 8px 16px;
   border: none;
   border-radius: 4px;
@@ -70,20 +72,18 @@
   transition: all 0.2s;
 }
 
-.filter-btn:hover {
+.meetings-page .filter-btn:hover {
   background-color: #d1d5db;
 }
 
-.filter-btn.active {
+.meetings-page .filter-btn.active {
   background-color: #3b82f6;
   color: white;
 }
 
 /* FORM SECTION */
 .meetings-form-wrapper {
-  padding: 20px 24px;
-  background: #f9fafb;
-  border-bottom: 1px solid #e5e7eb;
+  display: none;
 }
 
 .meeting-form {
@@ -170,12 +170,12 @@
 }
 
 /* MEETINGS LIST - ROW LAYOUT */
-.meetings-list {
+.meetings-page .meetings-list {
   padding: 0;
   max-width: 100%;
 }
 
-.meeting-row {
+.meetings-page .meeting-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -185,23 +185,23 @@
   transition: background-color 0.2s;
 }
 
-.meeting-row:hover {
+.meetings-page .meeting-row:hover {
   background-color: #f9fafb;
 }
 
-.meeting-row-info {
+.meetings-page .meeting-row-info {
   flex: 1;
   min-width: 0;
 }
 
-.meeting-row-title {
+.meetings-page .meeting-row-title {
   font-size: 14px;
   font-weight: 500;
   color: #1f2937;
   margin: 0;
 }
 
-.meeting-row-details {
+.meetings-page .meeting-row-details {
   display: flex;
   gap: 16px;
   margin-top: 4px;
@@ -209,18 +209,18 @@
   color: #6b7280;
 }
 
-.meeting-row-detail-item {
+.meetings-page .meeting-row-detail-item {
   display: flex;
   align-items: center;
   gap: 4px;
 }
 
-.meeting-row-status {
+.meetings-page .meeting-row-status {
   margin: 0 16px;
   flex-shrink: 0;
 }
 
-.status-badge {
+.meetings-page .status-badge {
   display: inline-block;
   padding: 4px 10px;
   border-radius: 12px;
@@ -229,33 +229,33 @@
   white-space: nowrap;
 }
 
-.status-scheduled {
-  background-color: #dbeafe;
-  color: #1e40af;
+.meetings-page .status-scheduled {
+  background-color: #e5e7eb;
+  color: #374151;
 }
 
-.status-ongoing {
-  background-color: #fed7aa;
-  color: #92400e;
+.meetings-page .status-ongoing {
+  background-color: #d1d5db;
+  color: #374151;
 }
 
-.status-completed {
-  background-color: #dcfce7;
-  color: #166534;
+.meetings-page .status-completed {
+  background-color: #9ca3af;
+  color: white;
 }
 
-.status-cancelled {
-  background-color: #fee2e2;
-  color: #991b1b;
+.meetings-page .status-cancelled {
+  background-color: #6b7280;
+  color: white;
 }
 
-.meeting-row-actions {
+.meetings-page .meeting-row-actions {
   display: flex;
   gap: 8px;
   flex-shrink: 0;
 }
 
-.btn-action {
+.meetings-page .btn-action {
   padding: 6px 12px;
   border: none;
   border-radius: 4px;
@@ -263,80 +263,88 @@
   font-size: 12px;
   font-weight: 500;
   transition: all 0.2s;
+  background-color: #9ca3af;
+  color: white;
 }
 
-.btn-edit {
-  background-color: #e0e7ff;
-  color: #4f46e5;
+.meetings-page .btn-action:hover {
+  background-color: #6b7280;
 }
 
-.btn-edit:hover {
-  background-color: #c7d2fe;
+.meetings-page .btn-edit {
+  background-color: #3b82f6;
+  color: white;
 }
 
-.btn-delete {
-  background-color: #fee2e2;
-  color: #dc2626;
+.meetings-page .btn-edit:hover {
+  background-color: #2563eb;
 }
 
-.btn-delete:hover {
-  background-color: #fecaca;
+.meetings-page .btn-delete {
+  background-color: #9ca3af;
+  color: white;
 }
 
-.btn-join {
-  background-color: #dcfce7;
-  color: #16a34a;
+.meetings-page .btn-delete:hover {
+  background-color: #6b7280;
 }
 
-.btn-join:hover {
-  background-color: #bbf7d0;
+.meetings-page .btn-join {
+  background-color: #3b82f6;
+  color: white;
 }
 
-.btn-recording-link {
-  background-color: #fef3c7;
-  color: #b45309;
+.meetings-page .btn-join:hover {
+  background-color: #2563eb;
 }
 
-.btn-recording-link:hover {
-  background-color: #fde68a;
+.meetings-page .btn-recording-link {
+  background-color: #3b82f6;
+  color: white;
+}
+
+.meetings-page .btn-recording-link:hover {
+  background-color: #2563eb;
 }
 
 /* EMPTY STATE */
-.empty-state {
+.meetings-page .empty-state {
   text-align: center;
   padding: 40px 24px;
   color: #6b7280;
 }
 
-.empty-state h3 {
+.meetings-page .empty-state h3 {
   margin: 0 0 8px;
   font-size: 16px;
   color: #374151;
 }
 
-.empty-state p {
+.meetings-page .empty-state p {
   margin: 0;
   font-size: 14px;
 }
 
 /* ERROR MESSAGE */
-.error-message {
-  background-color: #fee2e2;
-  color: #991b1b;
+.meetings-page .error-message {
+  background-color: #f3f4f6;
+  color: #374151;
   padding: 12px 16px;
   border-radius: 4px;
   margin: 16px 24px;
   font-size: 13px;
+  border-left: 4px solid #9ca3af;
 }
 
 /* SUCCESS MESSAGE */
-.success-message {
-  background-color: #dcfce7;
-  color: #166534;
+.meetings-page .success-message {
+  background-color: #f3f4f6;
+  color: #374151;
   padding: 12px 16px;
   border-radius: 4px;
   margin: 16px 24px;
   font-size: 13px;
+  border-left: 4px solid #3b82f6;
 }
 
 /* RESPONSIVE */

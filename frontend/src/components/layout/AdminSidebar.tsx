@@ -14,6 +14,7 @@ export const AdminSidebar = ({ isOpen, onToggle, onAfterNavigate }: AdminSidebar
   const projectScopeMatch = pathname.match(/^\/admin\/projects\/([^/]+)/);
   const projectId = projectScopeMatch?.[1] ?? null;
   const parsedProjectId = Number(projectId);
+  const [gitlabOpen, setGitlabOpen] = useState(false);
   const [currentProjectName, setCurrentProjectName] = useState<string>('');
 
   useEffect(() => {
@@ -47,10 +48,8 @@ export const AdminSidebar = ({ isOpen, onToggle, onAfterNavigate }: AdminSidebar
     ? [
         { to: `/admin/projects/${projectId}`, label: 'Overview', icon: 'bi-grid' },
         { to: `/admin/projects/${projectId}/members`, label: 'Members', icon: 'bi-people' },
-        { to: `/projects/${projectId}/sprint`, label: 'Sprint', icon: 'bi-lightning' },
-        { to: `/projects/${projectId}/meetings`, label: 'Meetings', icon: 'bi-calendar3' },
+        { to: `/admin/projects/${projectId}/sprints`, label: 'Sprints', icon: 'bi-calendar-check' },
         { to: `/admin/projects/${projectId}/teams`, label: 'Teams', icon: 'bi-diagram-3' },
-        { to: `/projects/${projectId}/gitlab/overview`, label: 'GitLab', icon: 'bi-git' },
         { to: `/admin/projects/${projectId}/activity`, label: 'Activity', icon: 'bi-activity' },
         { to: `/admin/projects/${projectId}/webhook`, label: 'Webhook', icon: 'bi-link-45deg' },
         { to: '/admin/projects', label: 'Back to projects', icon: 'bi-arrow-left-circle' }
@@ -95,6 +94,40 @@ export const AdminSidebar = ({ isOpen, onToggle, onAfterNavigate }: AdminSidebar
                 <span>{item.label}</span>
               </NavLink>
             ))}
+            
+            <div className="admin-shell__dropdown">
+              <button
+                type="button"
+                className="admin-shell__dropdown-toggle"
+                onClick={() => setGitlabOpen(!gitlabOpen)}
+                aria-expanded={gitlabOpen}
+              >
+                <i className="bi bi-git" aria-hidden="true" />
+                <span>GitLab</span>
+                <i className={`bi bi-chevron-down${gitlabOpen ? ' is-open' : ''}`} aria-hidden="true" />
+              </button>
+              {gitlabOpen && (
+                <div className="admin-shell__dropdown-menu">
+                  <NavLink
+                    to={`/admin/projects/${projectId}/gitlab-issues`}
+                    className={({ isActive }) => `admin-shell__dropdown-link${isActive ? ' active' : ''}`}
+                    onClick={onAfterNavigate}
+                  >
+                    <i className="bi bi-exclamation-circle" aria-hidden="true" />
+                    <span>Issues</span>
+                  </NavLink>
+                </div>
+              )}
+            </div>
+
+            <NavLink
+              to="/admin/projects"
+              className={({ isActive }) => `admin-shell__link${isActive ? ' active' : ''}`}
+              onClick={onAfterNavigate}
+            >
+              <i className="bi bi-arrow-left-circle" aria-hidden="true" />
+              <span>Back to Projects</span>
+            </NavLink>
           </>
         ) : (
           ADMIN_NAV_ITEMS.map((item) => (

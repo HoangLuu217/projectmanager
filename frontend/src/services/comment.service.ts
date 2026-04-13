@@ -1,19 +1,4 @@
-import api from '../api/axiosInstance';
+// DEPRECATED: This file is maintained for backward compatibility only
+// Please use adminTask.service.ts instead
 
-export const commentService = {
-  getByTask(taskId: number) {
-    return api.get(`/comments/task/${taskId}`);
-  },
-
-  create(data: any) {
-    return api.post('/comments', data);
-  },
-
-  update(id: number, content: string) {
-    return api.put(`/comments/${id}`, { content });
-  },
-
-  delete(id: number) {
-    return api.delete(`/comments/${id}`);
-  },
-};
+export { adminCommentService as commentService } from './adminTask.service';

@@ -5,6 +5,7 @@ import { ProjectMember, ProjectRole } from "../models/project-member.model";
 import { ProjectMemberPermission, ProjectPermission } from "../models/project-member-permission.model";
 import { Sprint } from "../models/sprint.model";
 import { Task } from "../models/task.model";
+import { User, UserRole } from "../models/user.model";
 
 const ADMIN_BYPASS_PERMISSIONS = new Set<ProjectPermission>([
   ProjectPermission.VIEW_PROJECT,
@@ -112,9 +113,16 @@ export const requireProjectPermission =
         return res.status(401).json({ message: "Unauthorized" });
       }
 
-      // System admins can access project-scoped resources across all projects.
-      if (String(user.role || "").toLowerCase() === "admin") {
-        return next();
+      // Check if user is admin: first check token role (fast), then verify with database (accurate)
+      let isTokenAdmin = String(user.role || "").toLowerCase() === "admin";
+      
+      if (isTokenAdmin) {
+        // Verify admin status with database to ensure consistency
+        const userRepo = AppDataSource.getRepository(User);
+        const userRecord = await userRepo.findOneBy({ id: user.sub });
+        if (userRecord && userRecord.role === UserRole.ADMIN) {
+          return next();
+        }
       }
 
       const projectId = await resolveProjectId(req);
