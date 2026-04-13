@@ -1,5 +1,5 @@
 ﻿import { useMemo, useState } from 'react';
-import { Link, useParams, useNavigate } from 'react-router-dom';
+import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useGitlabContext } from './GitlabContext.ts';
 import '../../styles/gitlab/GitlabMergeRequests.css';
 import { formatVietnamDateTime } from '../../utils/datetime';
@@ -24,8 +24,19 @@ export default function GitlabMergeRequests() {
   const { mergeRequests, configMissing } = useGitlabContext();
   const { projectId } = useParams();
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState<'OPEN' | 'MERGED' | 'CLOSED' | 'ALL'>('OPEN');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchParams] = useSearchParams();
+
+  const tabQuery = (searchParams.get('tab') ?? '').toUpperCase();
+  const initialTab: 'OPEN' | 'MERGED' | 'CLOSED' | 'ALL' =
+    tabQuery === 'OPEN' || tabQuery === 'MERGED' || tabQuery === 'CLOSED' || tabQuery === 'ALL' ? tabQuery : 'OPEN';
+  const authorIdParam = searchParams.get('authorId');
+  const authorNameQuery = searchParams.get('authorName') ?? '';
+  const parsedAuthorId = authorIdParam ? Number(authorIdParam) : NaN;
+  const initialAuthorId = Number.isFinite(parsedAuthorId) && parsedAuthorId > 0 ? parsedAuthorId : null;
+  const overdue48hOnly = searchParams.get('overdue48h') === '1';
+
+  const [activeTab, setActiveTab] = useState<'OPEN' | 'MERGED' | 'CLOSED' | 'ALL'>(initialTab);
+  const [searchQuery, setSearchQuery] = useState(searchParams.get('query') ?? '');
 
   const counts = useMemo(() => ({
     OPEN: mergeRequests.filter((mr) => mr.status === 'OPEN').length,
@@ -36,13 +47,24 @@ export default function GitlabMergeRequests() {
 
   const filteredMRs = useMemo(() => {
     let filtered = mergeRequests;
+
+    if (initialAuthorId !== null) {
+      filtered = filtered.filter((mr) => (mr.author_id ?? mr.author?.id ?? null) === initialAuthorId);
+    }
+
+    if (overdue48hOnly) {
+      const now = Date.now();
+      const thresholdMs = 48 * 60 * 60 * 1000;
+      filtered = filtered.filter((mr) => mr.status === 'OPEN' && now - new Date(mr.created_at).getTime() > thresholdMs);
+    }
+
     if (activeTab !== 'ALL') filtered = filtered.filter((mr) => mr.status === activeTab);
     if (searchQuery.trim()) {
       const lowQ = searchQuery.toLowerCase();
       filtered = filtered.filter((mr) => mr.title.toLowerCase().includes(lowQ));
     }
     return filtered.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-  }, [mergeRequests, activeTab, searchQuery]);
+  }, [mergeRequests, activeTab, searchQuery, initialAuthorId, overdue48hOnly]);
 
   if (configMissing) return null;
 
@@ -74,6 +96,16 @@ export default function GitlabMergeRequests() {
       </div>
 
       <div className="gl-mr-filter-bar">
+        {initialAuthorId !== null ? (
+          <span className="gl-pill-glow" style={{ alignSelf: 'center' }}>
+            Author: {authorNameQuery || `#${initialAuthorId}`}
+          </span>
+        ) : null}
+        {overdue48hOnly ? (
+          <span className="gl-pill-glow" style={{ alignSelf: 'center' }}>
+            Only MR open {'>'} 48h
+          </span>
+        ) : null}
         <button type="button" className="gl-icon-btn" title="Refresh">
           <i className="bi bi-arrow-clockwise" />
         </button>

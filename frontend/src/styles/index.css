@@ -5035,6 +5035,50 @@ body::before {
   border-color: #157347;
 }
 
+@media (max-width: 900px) {
+  .app-layout.gitlab-mobile-sidebar,
+  .app-layout.mobile-sidebar-route {
+    grid-template-columns: 1fr;
+  }
+
+  .app-layout.gitlab-mobile-sidebar .sidebar,
+  .app-layout.mobile-sidebar-route .sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: min(92vw, 320px);
+    max-width: 92vw;
+    min-width: 240px;
+    height: 100vh;
+    transform: translateX(-110%);
+    transition: transform 0.24s ease-in-out;
+    box-shadow: 0 28px 60px rgba(15, 23, 42, 0.18);
+    z-index: 30;
+    overflow-y: auto;
+    background: #ffffff;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .app-layout.gitlab-mobile-sidebar .sidebar.is-open,
+  .app-layout.mobile-sidebar-route .sidebar.is-open {
+    transform: translateX(0);
+  }
+
+  .app-layout.gitlab-mobile-sidebar .sidebar-backdrop.is-open,
+  .app-layout.mobile-sidebar-route .sidebar-backdrop.is-open {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.4);
+    z-index: 25;
+  }
+
+  .app-layout.gitlab-mobile-sidebar .mobile-sidebar-toggle,
+  .app-layout.mobile-sidebar-route .mobile-sidebar-toggle {
+    display: inline-flex;
+  }
+}
+
 /* OLD - REPLACED BY NEW VERSION BELOW */
 /* .content-area {
   padding: 28px;
@@ -12113,29 +12157,76 @@ textarea {
 
   .topbar {
     flex-wrap: wrap;
+    justify-content: flex-start;
     align-items: flex-start;
     gap: 12px;
+    padding: 16px 18px;
   }
 
   .topbar-center {
     width: 100%;
+    order: 2;
+    min-width: 0;
     justify-content: flex-start;
   }
 
   .topbar-actions {
     width: 100%;
-    justify-content: flex-start;
+    margin-left: 0;
+    justify-content: flex-end;
     gap: 10px;
     flex-wrap: wrap;
+    order: 3;
+  }
+
+  .topbar-greeting {
+    min-width: 0;
   }
 
   .search-input {
-    width: min(100%, 420px);
+    width: 100%;
     max-width: 100%;
+    min-width: 0;
   }
 
   .project-setting-modal--invite {
     width: min(860px, calc(100vw - 24px));
+  }
+}
+
+@media (min-width: 768px) and (max-width: 900px) {
+  .app-layout.mobile-topbar-actions .topbar {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .app-layout.mobile-topbar-actions .topbar-center {
+    width: auto;
+    flex: 1 1 auto;
+    min-width: 0;
+    order: 0;
+    justify-content: center;
+  }
+
+  .app-layout.mobile-topbar-actions .topbar-actions {
+    width: auto;
+    margin-left: auto;
+    order: 0;
+    justify-content: flex-end;
+    gap: 10px;
+    flex-wrap: nowrap;
+  }
+
+  .app-layout.mobile-topbar-actions .topbar-greeting {
+    width: auto;
+    min-width: 0;
+  }
+
+  .app-layout.mobile-topbar-actions .search-input {
+    width: min(420px, 100%);
+    max-width: 100%;
+    min-width: 0;
   }
 }
 
@@ -13876,11 +13967,25 @@ textarea {
   }
 
   .topbar {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    align-items: center;
     padding: 12px 14px;
   }
 
   .topbar-center {
-    display: none;
+    display: flex;
+    width: 100%;
+    order: 2;
+    min-width: 0;
+    justify-content: flex-start;
+    gap: 10px;
+  }
+
+  .search-input {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
   }
 
   .mobile-sidebar-toggle {
@@ -13888,7 +13993,12 @@ textarea {
   }
 
   .topbar-actions {
+    width: 100%;
+    margin-left: 0;
+    justify-content: flex-end;
     gap: 10px;
+    order: 3;
+    flex-wrap: wrap;
   }
 
   .sidebar-brand {

@@ -1,5 +1,5 @@
 ﻿import { useState, useMemo } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useGitlabContext } from './GitlabContext.ts';
 import '../../styles/gitlab/GitlabCommits.css';
 import { gitlabService, type GitlabCommit, type GitlabCommitDetail } from '../../services/gitlab.service';
@@ -25,9 +25,15 @@ const getTimeAgo = (dateString?: string | null) => {
 };
 
 export default function GitlabCommits() {
-  const { commits, configMissing } = useGitlabContext();
+  const { commits, configMissing, loadingData } = useGitlabContext();
   const { projectId } = useParams();
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchParams] = useSearchParams();
+  const authorIdParam = searchParams.get('authorId');
+  const parsedAuthorId = authorIdParam ? Number(authorIdParam) : NaN;
+  const initialAuthorId = Number.isFinite(parsedAuthorId) && parsedAuthorId > 0 ? parsedAuthorId : null;
+  const authorNameQuery = searchParams.get('authorName') ?? '';
+  const initialSearchQuery = searchParams.get('query') ?? '';
+  const [searchQuery, setSearchQuery] = useState(initialSearchQuery);
   const [selectedCommit, setSelectedCommit] = useState<GitlabCommitDetail | null>(null);
   const [loadingCommitSha, setLoadingCommitSha] = useState<string | null>(null);
   const [diffPage, setDiffPage] = useState(1);
@@ -38,9 +44,22 @@ export default function GitlabCommits() {
 
   const { filteredCommits, groupedCommits } = useMemo(() => {
     let filtered = commits;
+
+    if (initialAuthorId !== null) {
+      filtered = filtered.filter(
+        (c) => c.author_id === initialAuthorId || c.author?.id === initialAuthorId,
+      );
+    }
+
     if (searchQuery.trim()) {
       const lowQ = searchQuery.toLowerCase();
-      filtered = filtered.filter((c) => c.message.toLowerCase().includes(lowQ));
+      filtered = filtered.filter((c) => {
+        const authorName = c.author?.full_name || c.author_name || c.author_email || '';
+        return (
+          c.message.toLowerCase().includes(lowQ) ||
+          authorName.toLowerCase().includes(lowQ)
+        );
+      });
     }
 
     const paginated = filtered.slice(0, commitPage * COMMITS_PER_PAGE);
@@ -56,10 +75,12 @@ export default function GitlabCommits() {
       filteredCommits: filtered,
       groupedCommits: Object.entries(groups).sort((a, b) => new Date(b[0]).getTime() - new Date(a[0]).getTime())
     };
-  }, [commits, searchQuery, commitPage]);
+  }, [commits, initialAuthorId, searchQuery, commitPage]);
 
   const visibleCommitCount = filteredCommits.length;
   const displayedCount = Math.min(commitPage * COMMITS_PER_PAGE, visibleCommitCount);
+
+  const authorFilterLabel = initialAuthorId !== null ? `Filtered by author: ${authorNameQuery || initialAuthorId}` : null;
 
   if (configMissing) return null;
 
@@ -95,7 +116,10 @@ export default function GitlabCommits() {
             <i className="bi bi-chevron-down" style={{ fontSize: '10px', marginLeft: '4px' }} />
           </button>
           <span className="gl-commits-path">Project Repository</span>
-          <span className="gl-commits-count">Showing {displayedCount} / {commits.length} commits</span>
+          <span className="gl-commits-count">Showing {displayedCount} / {visibleCommitCount} commits</span>
+          {authorFilterLabel ? (
+            <span className="gl-commits-filter-label">{authorFilterLabel}</span>
+          ) : null}
         </div>
         <div className="gl-toolbar-right">
           <div className="gl-commits-search">
@@ -114,7 +138,9 @@ export default function GitlabCommits() {
       </div>
 
       <div className="gl-commits-content">
-        {groupedCommits.length === 0 ? (
+        {loadingData ? (
+          <div style={{ padding: '20px', textAlign: 'center', color: '#666' }}>Loading commits...</div>
+        ) : groupedCommits.length === 0 ? (
           <div className="gl-commits-empty">No commits found.</div>
         ) : (
           <>

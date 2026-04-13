@@ -102,6 +102,13 @@ router.get(
   controller.getProjectById.bind(controller)
 );
 
+router.get(
+  "/:id/metrics",
+  authenticateAccessToken,
+  requireProjectPermission(ProjectPermission.VIEW_PROJECT),
+  controller.getProjectMetrics.bind(controller)
+);
+
 router.put(
   "/:id",
   authenticateAccessToken,
