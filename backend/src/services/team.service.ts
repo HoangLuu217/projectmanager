@@ -232,7 +232,9 @@ export class TeamService {
     return created;
   }
 
-  async updateTeam(teamId: number, data: UpdateTeamDto, projectId: number): Promise<Team> {
+  async updateTeam(teamId: number, data: UpdateTeamDto, projectId: number, actorUserId: number): Promise<Team> {
+    await this.ensureProjectManager(projectId, actorUserId, 'Only project owner or mentor can update teams');
+
     const team = await this.teamRepository.findOne({ where: { id: teamId } });
     if (!team) {
       throw new Error('Team not found');
@@ -1115,6 +1117,32 @@ export class TeamService {
 
     if (!actorMembership) {
       throw new Error('Active team member not found');
+    }
+
+    const actorProjectMembership = await this.projectMemberRepository.findOne({
+      where: {
+        projectId,
+        userId: actorUserId,
+      },
+    });
+
+    if (actorProjectMembership?.role === ProjectRole.MENTOR) {
+      const activeMentorCountInTeam = await this.teamMemberRepository
+        .createQueryBuilder('team_member')
+        .innerJoin(
+          ProjectMember,
+          'project_member',
+          'project_member.projectId = :projectId AND project_member.userId = team_member.user_id',
+          { projectId },
+        )
+        .where('team_member.team_id = :teamId', { teamId })
+        .andWhere('team_member.status = :activeStatus', { activeStatus: TeamMemberStatus.ACTIVE })
+        .andWhere('project_member.role = :mentorRole', { mentorRole: ProjectRole.MENTOR })
+        .getCount();
+
+      if (activeMentorCountInTeam <= 1) {
+        throw new Error('Cannot leave team as the last mentor');
+      }
     }
 
     actorMembership.status = TeamMemberStatus.REMOVED;
