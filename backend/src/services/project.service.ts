@@ -18,6 +18,8 @@ import { QualityScore } from "../models/quality-score.model";
 import { ProjectFavorite } from "../models/project-favorite.model";
 import { Team } from "../models/team.model";
 import { TeamMember, TeamMemberStatus } from "../models/team-member.model";
+import { Invitation } from "../models/invitation.model";
+import { Meeting } from "../models/meeting.model";
 import { gitlabService } from "./gitlab.service";
 import {
   CreateProjectDto,
@@ -56,6 +58,8 @@ export class ProjectService {
   private projectFavoriteRepo = AppDataSource.getRepository(ProjectFavorite);
   private teamRepo = AppDataSource.getRepository(Team);
   private teamMemberRepo = AppDataSource.getRepository(TeamMember);
+  private invitationRepo = AppDataSource.getRepository(Invitation);
+  private meetingRepo = AppDataSource.getRepository(Meeting);
 
   private async hasQualityScoreTable() {
     if (!this.qualityScoreTableExistsPromise) {
@@ -1061,6 +1065,26 @@ export class ProjectService {
     const project = await this.projectRepo.findOneBy({ id });
     if (!project) throw new Error("Project not found");
 
+    // 0. Xóa JoinRequest/Invitation (phụ thuộc Project)
+    await this.invitationRepo.delete({ project_id: id });
+
+    // 0.1 Xóa TeamMember theo team của project, rồi xóa Team
+    const projectTeams = await this.teamRepo.find({
+      where: { project_id: id },
+      select: ["id"],
+    });
+    const teamIds = projectTeams.map((team) => team.id);
+    if (teamIds.length > 0) {
+      await this.teamMemberRepo.delete({ team_id: In(teamIds) });
+      await this.teamRepo.delete({ project_id: id });
+    }
+
+    // 0.2 Xóa Meeting (meeting_participants sẽ cascade theo meeting_id nếu có FK on delete cascade)
+    await this.meetingRepo.delete({ project_id: id });
+
+    // 0.3 Xóa ProjectFavorite (an toàn cho cả schema chưa có cascade)
+    await this.projectFavoriteRepo.delete({ project_id: id });
+
     // Xóa theo thứ tự để thoả mãn FK constraints
     // 1. Lấy tất cả task của project
     const tasks = await this.taskRepo.find({ where: { project_id: id } });
@@ -1080,8 +1104,11 @@ export class ProjectService {
     // 5. Xóa Sprint (phụ thuộc Project)
     await this.sprintRepo.delete({ project_id: id });
 
-    // 6. Xóa QualityScore (phụ thuộc Project)
-    await this.qualityScoreRepo.delete({ project_id: id });
+    // 6. Xóa QualityScore (phụ thuộc Project) nếu bảng tồn tại
+    const hasQualityScoreTable = await this.hasQualityScoreTable();
+    if (hasQualityScoreTable) {
+      await this.qualityScoreRepo.delete({ project_id: id });
+    }
 
     // 7. Lấy tất cả members của project
     const members = await this.projectMemberRepo.find({ where: { projectId: id } });
