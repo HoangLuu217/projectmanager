@@ -250,6 +250,26 @@
 	align-items: center;
 	gap: 8px;
 	color: #16a34a;
+	justify-content: flex-start;
+}
+
+.gl-stage-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px;
+}
+
+.gl-stage-entry {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.gl-stage-separator {
+	width: 8px;
+	height: 2px;
+	background-color: #e1e4e8;
 }
 
 .stage-spin {
@@ -371,8 +391,42 @@
 	}
 
 	.gl-pipeline-item {
-		grid-template-columns: 1fr;
+		grid-template-columns: 1fr auto;
+		grid-template-areas:
+			"info info"
+			"created-by created-by"
+			"stages stages"
+			"actions status";
 		gap: 8px;
+	}
+
+	.gl-status-col {
+		grid-area: status;
+		justify-self: end;
+		align-self: center;
+	}
+
+	.gl-pipeline-info {
+		grid-area: info;
+	}
+
+	.gl-created-by {
+		grid-area: created-by;
+	}
+
+	.gl-stages {
+		grid-area: stages;
+	}
+
+	.gl-row-actions {
+		grid-area: actions;
+		justify-self: start;
+	}
+
+	.gl-pipeline-info h4 {
+		white-space: normal;
+		overflow-wrap: anywhere;
+		word-break: break-word;
 	}
 }
 
@@ -389,18 +443,55 @@
 
 @media (max-width: 768px) {
     .gl-pipeline-filterbar {
-        flex-direction: column;
-    flex: 1;
-    min-height: 0;
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 10px;
         align-items: stretch;
     }
     .gl-pipeline-filterbar.second-row {
+        display: grid;
         grid-template-columns: 1fr;
+    }
+    .gl-pipeline-filterbar.second-row > * {
+        width: 100%;
+    }
+    .gl-filter-input-wrap {
+        width: 100%;
+    }
+    .gl-filter-input {
+        width: 100%;
+        padding-left: 36px;
+        font-size: 13px;
+    }
+    .gl-filter-input-wrap i {
+        left: 12px;
+    }
+    .gl-filter-actions-right {
+        width: 100%;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        justify-content: flex-end;
+    }
+    .gl-filter-actions-right .gl-btn-light,
+    .gl-filter-actions-right .gl-btn-primary {
+        padding: 6px 10px;
+        font-size: 12px;
+        min-width: auto;
+    }
+    .gl-pipeline-info h4 {
+        white-space: normal;
+        overflow-wrap: anywhere;
+        word-break: break-word;
     }
     .gl-pipeline-job-row {
         grid-template-columns: 1fr auto;
     }
     .gl-job-stage {
         display: none;
+    }
+    .gl-stage-row {
+        flex-wrap: nowrap;
+        overflow-x: auto;
     }
 }

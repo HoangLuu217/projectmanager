@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { gitlabService } from '../../services/gitlab.service';
 
 interface PipelineStagesDisplayProps {
@@ -9,91 +9,123 @@ interface PipelineStagesDisplayProps {
 const getStageStatusColor = (status: string) => {
   if (status === 'success' || status === 'passed') return 'bi-check-circle-fill text-success';
   if (status === 'failed') return 'bi-x-circle-fill text-danger';
-  if (status === 'running') return 'bi-arrow-repeat stage-spin text-primary';
+  if (status === 'running') return 'bi-arrow-repeat stage-spin text-primary';   
   if (status === 'pending') return 'bi-clock text-warning';
   if (status === 'canceled' || status === 'skipped') return 'bi-dash-circle text-secondary';
   return 'bi-circle text-muted';
 };
 
+// Global cache outside the component to prevent reloading on tab changes
+const stagesCache: Record<string, {name: string, status: string}[]> = {};
+const pendingRequests: Record<string, Promise<any>> = {};
+
 export function PipelineStagesDisplay({ projectId, pipelineGitlabId }: PipelineStagesDisplayProps) {
-  const [stages, setStages] = useState<{name: string, status: string}[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cacheKey = `${projectId}-${pipelineGitlabId}`;
+  const [stages, setStages] = useState<{name: string, status: string}[]>(() => stagesCache[cacheKey] || []);
+  const [loading, setLoading] = useState(() => !stagesCache[cacheKey]);
+  const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!projectId || !pipelineGitlabId) return;
 
+    if (stagesCache[cacheKey]) {
+      // Already initialized from cache
+      return;
+    }
+
     let mounted = true;
-    setLoading(true);
 
-    gitlabService.getPipelineJobs(projectId, pipelineGitlabId)
-      .then(jobs => {
-        if (!mounted) return;
-        
-        const stageMap = new Map<string, string>();
-        const stageOrder: string[] = [];
+    const loadData = () => {
+      // Prevent duplicate parallel requests by caching the promise
+      if (!pendingRequests[cacheKey]) {
+        pendingRequests[cacheKey] = gitlabService.getPipelineJobs(projectId, pipelineGitlabId)
+          .then(jobs => {
+            const stageMap = new Map<string, string>();
+            const stageOrder: string[] = [];
 
-        const sortedJobs = [...jobs].sort((a, b) => a.id - b.id);
+            const sortedJobs = [...jobs].sort((a, b) => a.id - b.id);
 
-        sortedJobs.forEach(job => {
-          if (!stageOrder.includes(job.stage)) {
-            stageOrder.push(job.stage);
-          }
-          
-          const currentStageStatus = stageMap.get(job.stage);
-          if (currentStageStatus === 'failed') return;
-          if (currentStageStatus === 'running' && job.status !== 'failed') return;
-          
-          stageMap.set(job.stage, job.status);
-        });
+            sortedJobs.forEach(job => {
+              if (!stageOrder.includes(job.stage)) {
+                stageOrder.push(job.stage);
+              }
 
-        const pipelineStages = stageOrder.map(stageName => ({
-          name: stageName,
-          status: stageMap.get(stageName) || 'unknown'
-        }));
+              const currentStageStatus = stageMap.get(job.stage);
+              if (currentStageStatus === 'failed') return;
+              if (currentStageStatus === 'running' && job.status !== 'failed') return;
 
-        setStages(pipelineStages);
-      })
-      .catch(err => {
-        console.error('Failed to load jobs for pipeline', pipelineGitlabId, err);
-      })
-      .finally(() => {
-        if (mounted) setLoading(false);
+              stageMap.set(job.stage, job.status);
+            });
+
+            const pipelineStages = stageOrder.map(stageName => ({
+              name: stageName,
+              status: stageMap.get(stageName) || 'unknown'
+            }));
+
+            stagesCache[cacheKey] = pipelineStages;
+            return pipelineStages;
+          })
+          .catch(err => {
+            console.error('Failed to load jobs for pipeline', pipelineGitlabId, err);
+            return [];
+          });
+      }
+
+      pendingRequests[cacheKey].then(pipelineStages => {
+        if (mounted) {
+          setStages(pipelineStages);
+          setLoading(false);
+        }
       });
+    };
+
+    // Lazy load when the stages display comes into view
+    const observer = new IntersectionObserver((entries) => {
+      if (entries[0].isIntersecting) {
+        loadData();
+        observer.disconnect();
+      }
+    }, { rootMargin: '100px' });
+
+    if (containerRef.current) {
+      observer.observe(containerRef.current);
+    }
 
     return () => {
       mounted = false;
+      observer.disconnect();
     };
   }, [projectId, pipelineGitlabId]);
 
   if (loading) {
-    return <div className="gl-stages"><i className="bi bi-arrow-repeat stage-spin text-muted" /></div>;
+    return (
+      <div ref={containerRef} className="gl-stages gl-stages-loading">
+        <i className="bi bi-arrow-repeat stage-spin text-muted" />
+      </div>
+    );
   }
 
   if (stages.length === 0) {
-    return <div className="gl-stages"><i className="bi bi-dash text-muted" title="No stages" /></div>;
-  }
-
-  // Chia nhỏ mảng stages thành các nhóm, mỗi nhóm tối đa 4 stages để hiển thị trên 1 dòng
-  const chunkedStages = [];
-  for (let i = 0; i < stages.length; i += 4) {
-    chunkedStages.push(stages.slice(i, i + 4));
+    return (
+      <div className="gl-stages gl-stages-empty">
+        <i className="bi bi-dash text-muted" title="No stages" />
+      </div>
+    );
   }
 
   return (
-    <div className="gl-stages" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-      {chunkedStages.map((chunk, chunkIdx) => (
-        <div key={chunkIdx} style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-          {chunk.map((stage, idx) => {
-            const isLastInChunk = idx === chunk.length - 1;
-            return (
-              <div key={idx} style={{ display: 'flex', alignItems: 'center' }}>       
-                <i className={`bi ${getStageStatusColor(stage.status)}`} title={`${stage.name}: ${stage.status}`} style={{ fontSize: '14px' }} />
-                {!isLastInChunk && <div style={{ width: '8px', height: '2px', backgroundColor: '#e1e4e8', margin: '0 2px' }} />}
-              </div>
-            );
-          })}
-        </div>
-      ))}
+    <div className="gl-stages">
+      <div className="gl-stage-row">
+        {stages.map((stage, idx) => (
+          <div key={idx} className="gl-stage-entry">
+            <i
+              className={`bi ${getStageStatusColor(stage.status)}`}
+              title={`${stage.name}: ${stage.status}`}
+            />
+            {idx < stages.length - 1 && <div className="gl-stage-separator" />}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

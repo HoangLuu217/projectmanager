@@ -1057,6 +1057,7 @@ export async function syncPipelines(projectId: number): Promise<number> {
 		});
 		saved++;
 	}
+
 	await markGitlabSynced(config.id);
 	return saved;
 }

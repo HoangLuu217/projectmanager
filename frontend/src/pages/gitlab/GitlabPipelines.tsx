@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useGitlabContext } from './GitlabContext.ts';
 import { gitlabService, type GitlabPipelineJob } from '../../services/gitlab.service';
 import '../../styles/gitlab/GitlabPipelines.css';
@@ -8,8 +8,15 @@ export default function GitlabPipelines() {
   const { pipelines, commits, configMissing } = useGitlabContext();
   const { projectId } = useParams();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const authorIdParam = searchParams.get('authorId');
+  const authorNameQuery = searchParams.get('authorName') ?? '';
+  const statusQuery = (searchParams.get('status') ?? '').toUpperCase();
+  const parsedAuthorId = authorIdParam ? Number(authorIdParam) : NaN;
+  const initialAuthorId = Number.isFinite(parsedAuthorId) && parsedAuthorId > 0 ? parsedAuthorId : null;
+  const pipelineStatusFilter = statusQuery === 'SUCCESS' || statusQuery === 'FAILED' || statusQuery === 'RUNNING' ? statusQuery : null;
   const [activeTab, setActiveTab] = useState<'ALL' | 'FINISHED' | 'RUNNING'>('ALL');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(searchParams.get('query') ?? '');
   const [expandedPipelineId, setExpandedPipelineId] = useState<number | null>(null);
   const [jobsByPipelineId, setJobsByPipelineId] = useState<Record<number, GitlabPipelineJob[]>>({});
   const [loadingJobsByPipelineId, setLoadingJobsByPipelineId] = useState<Record<number, boolean>>({});
@@ -28,6 +35,18 @@ export default function GitlabPipelines() {
       source = source.filter((p) => p.status === 'SUCCESS' || p.status === 'FAILED');
     } else if (activeTab === 'RUNNING') {
       source = source.filter((p) => p.status === 'RUNNING');
+    }
+
+    if (initialAuthorId !== null) {
+      source = source.filter((pipeline, index) => {
+        const commit = pipeline.sha ? commitsByHash.get(pipeline.sha) : commits[index % Math.max(commits.length, 1)];
+        const commitAuthorId = commit?.author_id ?? commit?.author?.id ?? null;
+        return commitAuthorId === initialAuthorId;
+      });
+    }
+
+    if (pipelineStatusFilter !== null) {
+      source = source.filter((pipeline) => pipeline.status === pipelineStatusFilter);
     }
 
     if (!searchQuery.trim()) return source;
@@ -49,7 +68,7 @@ export default function GitlabPipelines() {
 
       return candidate.includes(query);
     });
-  }, [pipelines, activeTab, searchQuery, commitsByHash, commits]);
+  }, [pipelines, activeTab, searchQuery, commitsByHash, commits, initialAuthorId, pipelineStatusFilter]);
 
   const runningCount = pipelines.filter((item) => item.status === 'RUNNING').length;
   const finishedCount = pipelines.filter((item) => item.status !== 'RUNNING').length;
@@ -134,6 +153,11 @@ export default function GitlabPipelines() {
       </div>
 
       <div className="gl-pipeline-filterbar second-row">
+        {initialAuthorId !== null ? (
+          <span className="gl-pill-glow" style={{ alignSelf: 'center' }}>
+            Author: {authorNameQuery || `#${initialAuthorId}`}
+          </span>
+        ) : null}
         <div className="gl-filter-input-wrap">
           <i className="bi bi-search" />
           <input

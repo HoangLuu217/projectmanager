@@ -765,7 +765,8 @@
 }
 
 .team-members-table {
-  min-width: 860px;
+  width: 100%;
+  min-width: unset;
   margin: 0;
 }
 
@@ -1212,8 +1213,27 @@
     justify-content: flex-end;
   }
 
+  .team-members-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .team-members-actions__left {
+    width: 100%;
+  }
+
+  .team-members-actions .team-hamburger {
+    width: 100%;
+    margin-left: 0;
+  }
+
   .team-members-table {
-    min-width: 760px;
+    min-width: 100%;
+  }
+
+  .team-members-table th,
+  .team-members-table td {
+    white-space: normal;
   }
 
   .team-tracking-filters {
