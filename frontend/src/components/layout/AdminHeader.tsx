@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext';
 import { userService, type UserInfo } from '../../services/user.service';
+import { notificationService, type NotificationItem } from '../../services/notification.service';
 
 type AdminHeaderProps = {
   sidebarExpanded: boolean;
@@ -13,8 +14,26 @@ export const AdminHeader = ({ sidebarExpanded, isMobile, onToggleSidebar }: Admi
   const { logout } = useAuth();
   const [user, setUser] = useState<UserInfo | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [isNotificationOpen, setIsNotificationOpen] = useState(false);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [isNotificationLoading, setIsNotificationLoading] = useState(false);
   const [liveAvatarUrl, setLiveAvatarUrl] = useState<string | null>(null);
-  const menuWrapRef = useRef<HTMLDivElement>(null);
+  const actionWrapRef = useRef<HTMLDivElement>(null);
+
+  const unreadCount = useMemo(
+    () => notifications.filter((item) => !item.is_read).length,
+    [notifications],
+  );
+
+  const loadNotifications = async (targetUserId: number) => {
+    try {
+      setIsNotificationLoading(true);
+      const items = await notificationService.getByUser(targetUserId);
+      setNotifications(items);
+    } finally {
+      setIsNotificationLoading(false);
+    }
+  };
 
   useEffect(() => {
     let isMounted = true;
@@ -23,6 +42,7 @@ export const AdminHeader = ({ sidebarExpanded, isMobile, onToggleSidebar }: Admi
       .then((current) => {
         if (isMounted) {
           setUser(current);
+          void loadNotifications(current.id);
         }
       })
       .catch(() => {});
@@ -62,17 +82,19 @@ export const AdminHeader = ({ sidebarExpanded, isMobile, onToggleSidebar }: Admi
   }, []);
 
   useEffect(() => {
-    if (!menuOpen) {
+    if (!menuOpen && !isNotificationOpen) {
       return;
     }
     const handlePointerDown = (event: MouseEvent) => {
-      if (menuWrapRef.current && !menuWrapRef.current.contains(event.target as Node)) {
+      if (actionWrapRef.current && !actionWrapRef.current.contains(event.target as Node)) {
         setMenuOpen(false);
+        setIsNotificationOpen(false);
       }
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setMenuOpen(false);
+        setIsNotificationOpen(false);
       }
     };
     document.addEventListener('mousedown', handlePointerDown);
@@ -81,7 +103,7 @@ export const AdminHeader = ({ sidebarExpanded, isMobile, onToggleSidebar }: Admi
       document.removeEventListener('mousedown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [menuOpen]);
+  }, [menuOpen, isNotificationOpen]);
 
   const displayName = useMemo(() => user?.full_name?.trim() || 'User', [user?.full_name]);
 
@@ -94,6 +116,47 @@ export const AdminHeader = ({ sidebarExpanded, isMobile, onToggleSidebar }: Admi
       .map((part) => part[0]?.toUpperCase())
       .join('');
   }, [user?.full_name]);
+
+  const handleToggleNotification = async () => {
+    const next = !isNotificationOpen;
+    setIsNotificationOpen(next);
+    setMenuOpen(false);
+    if (next && user?.id) {
+      await loadNotifications(user.id);
+    }
+  };
+
+  const handleActivateNotification = async (item: NotificationItem) => {
+    if (item.is_read) {
+      return;
+    }
+
+    setNotifications((prev) =>
+      prev.map((current) => (current.id === item.id ? { ...current, is_read: true } : current))
+    );
+
+    try {
+      await notificationService.markAsRead(item.id, true);
+    } catch {
+      if (user?.id) {
+        await loadNotifications(user.id);
+      }
+    }
+  };
+
+  const handleMarkAllAsRead = async () => {
+    if (!user?.id || notifications.length === 0) {
+      return;
+    }
+
+    const prev = notifications;
+    setNotifications((current) => current.map((item) => ({ ...item, is_read: true })));
+    try {
+      await notificationService.markAllAsRead(user.id);
+    } catch {
+      setNotifications(prev);
+    }
+  };
 
   return (
     <header className="admin-shell__topbar">
@@ -129,14 +192,70 @@ export const AdminHeader = ({ sidebarExpanded, isMobile, onToggleSidebar }: Admi
         </div>
       </div>
 
-      <div className="admin-shell__user-menu-wrap" ref={menuWrapRef}>
+      <div className="admin-shell__topbar-actions" ref={actionWrapRef}>
+        <div className="admin-shell__notify-wrap">
+          <button
+            type="button"
+            className={`admin-shell__notify-btn${isNotificationOpen ? ' is-open' : ''}${unreadCount > 0 ? ' has-unread' : ''}`}
+            aria-expanded={isNotificationOpen}
+            aria-haspopup="dialog"
+            aria-label="Open notifications"
+            onClick={() => void handleToggleNotification()}
+          >
+            <i className="bi bi-bell-fill" aria-hidden="true" />
+            {unreadCount > 0 ? <span className="admin-shell__notify-badge">{unreadCount}</span> : null}
+          </button>
+
+          {isNotificationOpen ? (
+            <div className="admin-shell__notify-popover" role="dialog" aria-label="Notifications">
+              <div className="admin-shell__notify-head">
+                <strong>Notifications</strong>
+                <button
+                  type="button"
+                  className="admin-shell__notify-read-all"
+                  onClick={() => void handleMarkAllAsRead()}
+                  disabled={unreadCount === 0}
+                >
+                  Read all
+                </button>
+              </div>
+
+              {isNotificationLoading ? (
+                <p className="admin-shell__notify-empty">Loading...</p>
+              ) : notifications.length === 0 ? (
+                <p className="admin-shell__notify-empty">No notifications yet.</p>
+              ) : (
+                <div className="admin-shell__notify-list">
+                  {notifications.slice(0, 8).map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={`admin-shell__notify-item${item.is_read ? '' : ' unread'}`}
+                      onClick={() => void handleActivateNotification(item)}
+                    >
+                      <span className="admin-shell__notify-item-title">{item.title}</span>
+                      <span className="admin-shell__notify-item-time">
+                        {new Date(item.created_at).toLocaleString()}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : null}
+        </div>
+
+        <div className="admin-shell__user-menu-wrap">
         <button
           type="button"
           className="admin-shell__avatar-btn"
           aria-expanded={menuOpen}
           aria-haspopup="menu"
           aria-label="Open account menu"
-          onClick={() => setMenuOpen((open) => !open)}
+          onClick={() => {
+            setMenuOpen((open) => !open);
+            setIsNotificationOpen(false);
+          }}
         >
           {liveAvatarUrl ? <img src={liveAvatarUrl} alt="" /> : <span>{initials}</span>}
         </button>
@@ -165,6 +284,7 @@ export const AdminHeader = ({ sidebarExpanded, isMobile, onToggleSidebar }: Admi
             </button>
           </div>
         ) : null}
+        </div>
       </div>
     </header>
   );

@@ -448,6 +448,136 @@ body::before {
   flex-shrink: 0;
 }
 
+.admin-shell__topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  position: relative;
+}
+
+.admin-shell__notify-wrap {
+  position: relative;
+}
+
+.admin-shell__notify-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  border: 1px solid var(--admin-shell-line);
+  background: rgba(255, 255, 255, 0.98);
+  color: var(--admin-shell-muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.admin-shell__notify-btn:hover {
+  border-color: rgba(15, 118, 110, 0.35);
+  color: var(--admin-shell-accent);
+}
+
+.admin-shell__notify-btn.is-open {
+  background: var(--admin-shell-accent-soft);
+  border-color: rgba(15, 118, 110, 0.35);
+  color: var(--admin-shell-accent);
+}
+
+.admin-shell__notify-btn.has-unread {
+  color: #ea580c;
+}
+
+.admin-shell__notify-badge {
+  position: absolute;
+  top: -5px;
+  right: -6px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 11px;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: 999px;
+  min-width: 18px;
+  text-align: center;
+}
+
+.admin-shell__notify-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(390px, 85vw);
+  background: var(--admin-shell-panel);
+  border: 1px solid var(--admin-shell-line);
+  border-radius: 12px;
+  box-shadow: 0 16px 36px rgba(15, 23, 42, 0.16);
+  padding: 10px;
+  z-index: 60;
+}
+
+.admin-shell__notify-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.admin-shell__notify-read-all {
+  border: none;
+  background: transparent;
+  color: var(--admin-shell-accent);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.admin-shell__notify-read-all:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.admin-shell__notify-list {
+  display: grid;
+  gap: 8px;
+  max-height: 320px;
+  overflow: auto;
+}
+
+.admin-shell__notify-item {
+  border: 1px solid var(--admin-shell-line);
+  border-radius: 10px;
+  background: #fff;
+  padding: 8px 10px;
+  text-align: left;
+  display: grid;
+  gap: 2px;
+  cursor: pointer;
+}
+
+.admin-shell__notify-item.unread {
+  border-color: rgba(15, 118, 110, 0.25);
+  background: rgba(15, 118, 110, 0.05);
+}
+
+.admin-shell__notify-item-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--admin-shell-ink);
+}
+
+.admin-shell__notify-item-time {
+  font-size: 12px;
+  color: var(--admin-shell-muted);
+}
+
+.admin-shell__notify-empty {
+  margin: 8px 2px;
+  color: var(--admin-shell-muted);
+  font-size: 13px;
+}
+
 .admin-shell__avatar-btn {
   width: 42px;
   height: 42px;
