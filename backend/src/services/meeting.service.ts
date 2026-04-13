@@ -6,16 +6,12 @@ import { generateJitsiToken } from '../utils/jitsi.utils';
 import { notificationService } from './notification.service';
 import { NotificationType } from '../models/notification.model';
 import { User } from '../models/user.model';
-import { Project } from '../models/project.model';
-import { ProjectMember } from '../models/project-member.model';
 import { v4 as uuidv4 } from 'uuid';
 
 export class MeetingService {
   private meetingRepository = AppDataSource.getRepository(Meeting);
   private participantRepository = AppDataSource.getRepository(MeetingParticipant);
   private userRepository = AppDataSource.getRepository(User);
-  private projectRepository = AppDataSource.getRepository(Project);
-  private projectMemberRepository = AppDataSource.getRepository(ProjectMember);
 
   /**
    * Create a new meeting
@@ -55,41 +51,7 @@ export class MeetingService {
 
     await this.participantRepository.save(hostParticipant);
 
-    // Send notifications if enabled
-    if (dto.send_notifications) {
-      try {
-        // Get all project members
-        const projectMembers = await this.projectMemberRepository.find({
-          where: { projectId: dto.project_id },
-          relations: ['user'],
-        });
-
-        // Send notification to each member (except creator)
-        for (const member of projectMembers) {
-          if (member.userId !== userId) {
-            try {
-              const notificationTitle = `Cuộc họp mới: ${dto.title}`;
-              const notificationContent = `Cuộc họp "${dto.title}" được tạo vào ${new Date(dto.start_time).toLocaleString('vi-VN')}`;
-
-              await notificationService.sendAndSaveByUserId({
-                userId: member.userId,
-                type: NotificationType.INVITATION_RECEIVED,
-                title: notificationTitle,
-                content: notificationContent,
-                refId: meeting.id.toString(),
-                actionUrl: `/projects/${meeting.project_id}/meetings/${meeting.id}`,
-              });
-            } catch (err) {
-              // Log but continue if notification for one member fails
-              console.error(`Failed to send notification to user ${member.userId}:`, err);
-            }
-          }
-        }
-      } catch (err) {
-        // Log but don't fail if notification sending fails
-        console.error('Failed to send meeting creation notifications:', err);
-      }
-    }
+    // Do not notify on create; notifications are sent only when participants are added.
 
     return this.formatMeetingResponse(meeting);
   }
@@ -274,8 +236,8 @@ export class MeetingService {
     try {
       const user = await this.userRepository.findOne({ where: { id: userId } });
       if (user) {
-        const notificationTitle = `Bạn được mời tham gia cuộc họp`;
-        const notificationContent = `Bạn được mời tham gia cuộc họp "${meeting.title}" vào ${new Date(meeting.start_time).toLocaleString('vi-VN')}`;
+        const notificationTitle = `You have been invited to a meeting`;
+        const notificationContent = `You have been invited to the meeting "${meeting.title}" scheduled for ${new Date(meeting.start_time).toLocaleString('en-US')}.`;
         
         await notificationService.sendAndSaveByUserId({
           userId: userId,
@@ -283,7 +245,8 @@ export class MeetingService {
           title: notificationTitle,
           content: notificationContent,
           refId: meetingId.toString(),
-          actionUrl: `/projects/${meeting.project_id}/meetings/${meeting.id}`,
+          actionUrl: meeting.jitsi_room_url,
+          actionLabel: 'Join Meeting',
         });
       }
     } catch (err) {
@@ -379,6 +342,7 @@ export class MeetingService {
   async deleteMeeting(meetingId: number, userId: number): Promise<void> {
     const meeting = await this.meetingRepository.findOne({
       where: { id: meetingId },
+      relations: ['participants', 'participants.user'],
     });
 
     if (!meeting) {
@@ -390,8 +354,31 @@ export class MeetingService {
       throw new Error('Only the meeting host can delete the meeting');
     }
 
-    meeting.status = MeetingStatus.CANCELLED;
-    await this.meetingRepository.save(meeting);
+    // Send cancellation emails to all participants before deleting
+    if (meeting.participants && meeting.participants.length > 0) {
+      for (const participant of meeting.participants) {
+        if (participant.user) {
+          try {
+            await notificationService.sendAndSaveByUserId({
+              userId: participant.user.id,
+              type: NotificationType.INVITATION_RECEIVED,
+              title: 'Meeting Cancelled',
+              content: `The meeting "${meeting.title}" scheduled for ${new Date(meeting.start_time).toLocaleString('en-US')} has been cancelled.`,
+              refId: meetingId.toString(),
+              actionUrl: `/projects/${meeting.project_id}/meetings`,
+            });
+          } catch (err) {
+            console.error(`Failed to send cancellation notification to user ${participant.user.id}:`, err);
+          }
+        }
+      }
+    }
+
+    // Delete all participants first
+    await this.participantRepository.remove(meeting.participants || []);
+
+    // Delete the meeting
+    await this.meetingRepository.remove(meeting);
   }
 
   /**
@@ -463,4 +450,5 @@ export class MeetingService {
       updated_at: meeting.updated_at,
     };
   }
+
 }

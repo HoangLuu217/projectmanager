@@ -1,0 +1,446 @@
+/* ========================================================================
+   TUNG'S MEETING PAGE - Mobile Responsive Styles
+   iPhone 12 Optimization (390px viewport)
+   Isolated CSS for Meeting feature only
+   ======================================================================== */
+
+@media (max-width: 480px) {
+  /* Meeting page general */
+  .meetings-page {
+    padding: 0;
+    border-radius: 0;
+    min-height: 100vh;
+  }
+
+  /* Meeting header */
+  .meetings-page .meetings-header {
+    padding: 16px 12px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    border-radius: 0;
+  }
+
+  .meetings-header > div {
+    width: 100%;
+  }
+
+  .meetings-header > div h2 {
+    font-size: 18px;
+    margin: 0;
+    line-height: 1.3;
+  }
+
+  .meetings-header > div p {
+    font-size: 12px;
+    margin-top: 4px;
+    color: #6b7280;
+  }
+
+  /* Primary button */
+  .meetings-page .btn-primary {
+    width: 100%;
+    padding: 12px;
+    font-size: 14px;
+    min-height: 44px;
+    border-radius: 6px;
+  }
+
+  /* Filters */
+  .meetings-page .meetings-filters {
+    padding: 12px 8px;
+    gap: 6px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    border-bottom: 1px solid #e5e7eb;
+    display: flex;
+    flex-wrap: nowrap;
+  }
+
+  .meetings-page .filter-btn {
+    padding: 6px 12px;
+    font-size: 12px;
+    flex-shrink: 0;
+    white-space: nowrap;
+    min-height: 36px;
+    border-radius: 6px;
+  }
+
+  .meetings-page .filter-btn.active {
+    background-color: #0f766e;
+    color: white;
+  }
+
+  /* Meeting list */
+  .meetings-page .meetings-list {
+    padding: 0;
+  }
+
+  .meetings-page .meeting-row {
+    padding: 12px;
+    gap: 8px;
+    flex-direction: column;
+    border-bottom: 1px solid #e5e7eb;
+    background: white;
+    border-radius: 0;
+    align-items: flex-start;
+  }
+
+  .meetings-page .meeting-row:hover {
+    background-color: #f9fafb;
+  }
+
+  .meetings-page .meeting-row-info {
+    width: 100%;
+  }
+
+  .meetings-page .meeting-row-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: #111827;
+    line-height: 1.3;
+    margin: 0;
+  }
+
+  /* Meeting details */
+  .meetings-page .meeting-row-details {
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 6px;
+    font-size: 11px;
+    color: #6b7280;
+  }
+
+  .meetings-page .meeting-row-detail-item {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+  }
+
+  /* Status badge */
+  .meetings-page .meeting-row-status {
+    width: 100%;
+    margin: 0;
+  }
+
+  .meetings-page .status-badge {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 10px;
+    font-size: 11px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .meetings-page .status-scheduled {
+    background-color: #e5e7eb;
+    color: #374151;
+  }
+
+  .meetings-page .status-ongoing {
+    background-color: #dbeafe;
+    color: #1e40af;
+  }
+
+  .meetings-page .status-completed {
+    background-color: #dcfce7;
+    color: #166534;
+  }
+
+  .meetings-page .status-cancelled {
+    background-color: #fee2e2;
+    color: #991b1b;
+  }
+
+  /* Meeting actions */
+  .meetings-page .meeting-row-actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid #e5e7eb;
+  }
+
+  .meetings-page .btn-action {
+    padding: 10px 8px;
+    font-size: 11px;
+    min-height: 44px;
+    width: 100%;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    background: #9ca3af;
+    color: white;
+  }
+
+  .meetings-page .btn-join {
+    background-color: #0f766e;
+    color: white;
+    grid-column: 1;
+  }
+
+  .meetings-page .btn-edit {
+    background-color: #0f766e;
+    color: white;
+  }
+
+  .meetings-page .btn-delete {
+    background-color: #ef4444;
+    color: white;
+  }
+
+  .meetings-page .btn-recording-link {
+    background-color: #8b5cf6;
+    color: white;
+  }
+
+  /* Form styling */
+  .meeting-form {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    padding: 12px;
+  }
+
+  .form-group {
+    gap: 6px;
+  }
+
+  .form-group label {
+    font-size: 12px;
+    font-weight: 600;
+    color: #374151;
+    display: block;
+  }
+
+  .form-group input,
+  .form-group textarea,
+  .form-group select {
+    padding: 10px 12px;
+    font-size: 16px;
+    border: 1px solid #d1d5db;
+    border-radius: 6px;
+    width: 100%;
+    box-sizing: border-box;
+    -webkit-appearance: none;
+    appearance: none;
+    background: white;
+    font-family: inherit;
+  }
+
+  .form-group input:focus,
+  .form-group textarea:focus,
+  .form-group select:focus {
+    outline: none;
+    border-color: #0f766e;
+    box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.1);
+  }
+
+  .form-group textarea {
+    resize: vertical;
+    min-height: 100px;
+  }
+
+  .form-full {
+    grid-column: 1 / -1;
+  }
+
+  .form-actions {
+    grid-column: 1 / -1;
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid #e5e7eb;
+  }
+
+  .form-actions button {
+    flex: 1;
+    padding: 10px;
+    min-height: 44px;
+    font-size: 13px;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+
+  .meetings-page .btn-submit {
+    background-color: #0f766e;
+    color: white;
+  }
+
+  .meetings-page .btn-submit:hover {
+    background-color: #115348;
+  }
+
+  .meetings-page .btn-cancel {
+    background-color: #e5e7eb;
+    color: #374151;
+  }
+
+  .meetings-page .btn-cancel:hover {
+    background-color: #d1d5db;
+  }
+
+  /* Empty state */
+  .meetings-page .empty-state {
+    text-align: center;
+    padding: 40px 16px;
+    color: #6b7280;
+  }
+
+  .meetings-page .empty-state h3 {
+    margin: 0 0 8px;
+    font-size: 14px;
+    color: #374151;
+  }
+
+  .meetings-page .empty-state p {
+    margin: 0;
+    font-size: 12px;
+  }
+
+  /* Messages */
+  .meetings-page .error-message,
+  .meetings-page .success-message,
+  .meetings-page .info-message {
+    margin: 12px 8px;
+    padding: 10px 12px;
+    font-size: 12px;
+    border-radius: 6px;
+    border-left: 4px solid;
+  }
+
+  .meetings-page .error-message {
+    background-color: #fee2e2;
+    color: #991b1b;
+    border-left-color: #ef4444;
+  }
+
+  .meetings-page .success-message {
+    background-color: #dcfce7;
+    color: #166534;
+    border-left-color: #22c55e;
+  }
+
+  .meetings-page .info-message {
+    background-color: #dbeafe;
+    color: #1e40af;
+    border-left-color: #0f766e;
+  }
+
+  /* Modal styling */
+  .meeting-modal-overlay {
+    position: fixed;
+    inset: 0;
+    padding: 12px;
+    display: flex;
+    align-items: flex-end;
+    z-index: 1000;
+  }
+
+  .meeting-modal-content {
+    max-width: 100%;
+    width: 100%;
+    max-height: 90vh;
+    border-radius: 12px 12px 0 0;
+    overflow-y: auto;
+    background: white;
+  }
+
+  .meeting-modal-header {
+    padding: 12px;
+    font-size: 14px;
+    font-weight: 600;
+    border-bottom: 1px solid #e5e7eb;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .meeting-modal-close {
+    background: none;
+    border: none;
+    font-size: 18px;
+    cursor: pointer;
+    color: #6b7280;
+  }
+}
+
+@media (max-width: 600px) and (orientation: landscape) {
+  .meetings-page .meetings-header {
+    padding: 8px 12px;
+    gap: 8px;
+  }
+
+  .meetings-header > div h2 {
+    font-size: 14px;
+  }
+
+  .meetings-page .btn-primary {
+    padding: 8px 12px;
+    min-height: 36px;
+    font-size: 12px;
+  }
+
+  .meetings-page .meetings-filters {
+    padding: 8px;
+    gap: 4px;
+  }
+
+  .meetings-page .filter-btn {
+    padding: 5px 10px;
+    font-size: 11px;
+    min-height: 32px;
+  }
+
+  .meetings-page .meeting-row {
+    padding: 10px;
+    gap: 6px;
+  }
+
+  .meetings-page .meeting-row-title {
+    font-size: 12px;
+  }
+
+  .meetings-page .meeting-row-details {
+    font-size: 10px;
+    gap: 6px;
+  }
+
+  .meetings-page .status-badge {
+    padding: 3px 8px;
+    font-size: 10px;
+  }
+
+  .meetings-page .meeting-row-actions {
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+  }
+
+  .meetings-page .btn-action {
+    padding: 6px;
+    font-size: 10px;
+    min-height: 36px;
+  }
+
+  .meeting-form {
+    gap: 10px;
+    padding: 10px;
+  }
+
+  .form-group input,
+  .form-group textarea,
+  .form-group select {
+    font-size: 14px;
+    padding: 8px 10px;
+  }
+
+  .meeting-modal-content {
+    max-height: 95vh;
+    border-radius: 8px;
+  }
+}

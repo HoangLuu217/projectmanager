@@ -163,7 +163,12 @@ export default function GitlabIssuePage() {
         if (!issue.due_date) return false;
         const due = new Date(issue.due_date);
         if (Number.isNaN(due.getTime())) return false;
-        return due.getTime() < now.getTime() && issue.status !== 'CLOSED';
+        
+        // So sánh ngày quá hạn (bỏ qua giờ phút)
+        const todayAtMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const dueAtMidnight = new Date(due.getFullYear(), due.getMonth(), due.getDate());
+        
+        return dueAtMidnight.getTime() < todayAtMidnight.getTime() && issue.status !== 'CLOSED';
       });
     }
 
@@ -177,7 +182,7 @@ export default function GitlabIssuePage() {
 
   useEffect(() => {
     applyFilters(issues);
-  }, [statusFilter, priorityFilter, assigneeFilter, issues]);
+  }, [statusFilter, priorityFilter, assigneeFilter, issues, overdueOnly]);
 
   const handleSyncIssues = async () => {
     try {

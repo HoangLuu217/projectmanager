@@ -647,7 +647,12 @@ export const AdminUsersPage = () => {
                             <div className="admin-users-v2__roles-item" key={`${user.id}-${membership.project_id}`}>
                               <div className="admin-users-v2__roles-field">
                                 <span className="admin-users-v2__muted">Project</span>
-                                <strong>{membership.project_name}</strong>
+                                <Link
+                                  className="admin-users-v2__project-link"
+                                  to={`/admin/projects/${membership.project_id}`}
+                                >
+                                  {membership.project_name}
+                                </Link>
                               </div>
                               <div className="admin-users-v2__roles-field admin-users-v2__roles-field--role">
                                 <span className="admin-users-v2__muted">Role</span>

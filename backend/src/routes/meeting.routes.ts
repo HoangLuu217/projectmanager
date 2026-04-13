@@ -49,6 +49,9 @@ router.delete('/:id', meetingController.deleteMeeting);
 // Add participant to meeting
 router.post('/:id/participants', meetingController.addParticipant);
 
+// Remove participant from meeting
+router.post('/:id/participants/remove', meetingController.removeParticipant);
+
 // Get meeting participants
 router.get('/:id/participants', meetingController.getParticipants);
 
