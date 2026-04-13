@@ -174,6 +174,12 @@ export const AdminProjectActivityPage = () => {
     [activities, sourceFilter],
   );
 
+  const sourceTabs: Array<{ key: 'ALL' | 'GITLAB' | 'INTERNAL'; label: string }> = [
+    { key: 'GITLAB', label: 'GitLab events' },
+    { key: 'INTERNAL', label: 'Internal events' },
+    { key: 'ALL', label: 'All sources' },
+  ];
+
   const eventTabs = useMemo(() => {
     const counts = new Map<string, number>();
     sourceScopedActivities.forEach((activity) => {
@@ -458,23 +464,35 @@ export const AdminProjectActivityPage = () => {
           </div>
         ) : (
           <>
+            <div className="activity-filter-dropdown d-sm-none mb-2">
+              <label htmlFor="admin-project-activity-source-filter" className="form-label small text-muted mb-1">Source</label>
+              <select
+                id="admin-project-activity-source-filter"
+                className="form-select form-select-sm"
+                value={sourceFilter}
+                onChange={(event) => setSourceFilter(event.target.value as 'ALL' | 'GITLAB' | 'INTERNAL')}
+              >
+                {sourceTabs.map((item) => (
+                  <option key={item.key} value={item.key}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             <ul className="nav nav-pills flex-wrap gap-2 mb-3 activity-source-tabs">
-              {[
-                { key: 'GITLAB', label: 'GitLab events' },
-                { key: 'INTERNAL', label: 'Internal events' },
-                { key: 'ALL', label: 'All sources' },
-              ].map((item) => (
+              {sourceTabs.map((item) => (
                 <li className="nav-item" key={item.key}>
                   <button
                     type="button"
                     className={`nav-link ${sourceFilter === item.key ? 'active' : ''}`}
-                    onClick={() => setSourceFilter(item.key as 'ALL' | 'GITLAB' | 'INTERNAL')}
+                    onClick={() => setSourceFilter(item.key)}
                   >
                     {item.label}
                   </button>
                 </li>
               ))}
-              <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+              <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 activity-sync-actions">
                 <button type="button" className="btn btn-outline-primary" onClick={() => void syncGitlabActivity()} disabled={syncing}>
                   {syncing ? (
                     <>
@@ -490,6 +508,22 @@ export const AdminProjectActivityPage = () => {
                 </button>
               </div>
             </ul>
+
+            <div className="activity-filter-dropdown d-sm-none mb-2">
+              <label htmlFor="admin-project-activity-event-filter" className="form-label small text-muted mb-1">Event type</label>
+              <select
+                id="admin-project-activity-event-filter"
+                className="form-select form-select-sm"
+                value={eventFilter}
+                onChange={(event) => setEventFilter(event.target.value)}
+              >
+                {eventTabs.map((tab) => (
+                  <option key={tab.key} value={tab.key}>
+                    {tab.label}
+                  </option>
+                ))}
+              </select>
+            </div>
 
             <ul className="nav nav-tabs flex-wrap mb-3 activity-event-tabs">
               {eventTabs.map((tab) => (

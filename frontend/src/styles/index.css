@@ -8718,6 +8718,11 @@ textarea {
   padding-bottom: 0.35rem;
 }
 
+.project-activity-page .activity-source-tabs .activity-sync-actions {
+  margin-left: auto;
+  justify-content: flex-end !important;
+}
+
 .activity-source-tabs .nav-link:hover {
   color: #111827;
   background: #c4cad3;
@@ -8742,6 +8747,57 @@ textarea {
   color: #111827;
   border-color: #9ca3af #9ca3af #ffffff;
   background: #e5e7eb;
+}
+
+@media (max-width: 575.98px) {
+  .project-overview-page .activity-filter-dropdown {
+    display: block;
+  }
+
+  .project-activity-page .activity-source-tabs {
+    display: none;
+  }
+
+  .project-activity-page .activity-filter-dropdown--source {
+    margin-bottom: 4px !important;
+  }
+
+  .project-activity-page .project-activity-mobile-row {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+  }
+
+  .project-activity-page .project-activity-mobile-row .activity-filter-dropdown--event {
+    flex: 1 1 auto;
+    margin-left: 0;
+    width: auto;
+  }
+
+  .project-activity-page .project-activity-mobile-row .btn.btn-outline-primary {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .project-activity-page .activity-filter-dropdown--event {
+    margin-left: auto;
+    width: min(280px, 100%);
+  }
+
+  .project-overview-page .activity-source-tabs,
+  .project-overview-page .activity-event-tabs {
+    height: auto;
+    min-height: 0;
+  }
+
+  .project-overview-page .activity-source-tabs .nav-item,
+  .project-overview-page .activity-event-tabs {
+    display: none;
+  }
+
+  .project-overview-page .activity-source-tabs .activity-sync-actions {
+    margin-bottom: 0 !important;
+  }
 }
 
 @media (max-width: 768px) {
@@ -9780,6 +9836,40 @@ textarea {
   color: #1f2937;
   background: #ffffff;
   flex: 0 0 auto;
+}
+
+/* Project Activity: show full summary text instead of truncating with ellipsis. */
+.project-activity-page .activity-entry__line {
+  align-items: flex-start;
+}
+
+.project-activity-page .activity-entry__summary {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+
+.project-activity-page .activity-entry__line-text {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  word-break: break-word;
+}
+
+/* ActivityTable: show full summary text instead of truncating with ellipsis. */
+.activity-table-page .activity-entry__line {
+  align-items: flex-start;
+}
+
+.activity-table-page .activity-entry__summary {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+
+.activity-table-page .activity-entry__line-text {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  word-break: break-word;
 }
 
 @media (max-width: 1024px) {
