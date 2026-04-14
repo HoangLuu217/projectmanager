@@ -187,6 +187,11 @@ export class SprintService {
       await this.checkTeamMember(sprint.team_id, userId);
     }
 
+    // If changing team, verify user is a member of the new team
+    if (data.team_id && data.team_id !== sprint.team_id) {
+      await this.checkTeamMember(data.team_id, userId);
+    }
+
     // Handle status transitions with automatic date management
     if (data.status) {
       const today = new Date().toISOString().split('T')[0];

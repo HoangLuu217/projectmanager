@@ -33,6 +33,10 @@ export class CreateSprintDto {
 export class UpdateSprintDto {
 
   @IsOptional()
+  @IsInt()
+  team_id?: number;
+
+  @IsOptional()
   @IsString()
   name?: string;
 

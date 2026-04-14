@@ -42,6 +42,7 @@ export default function SprintPage() {
   const [selectedSprintForMenu, setSelectedSprintForMenu] = useState<any | null>(null);
   const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null);
   const [deletingSprintId, setDeletingSprintId] = useState<number | null>(null);
+  const [showTeamSelector, setShowTeamSelector] = useState(false);
 
   const defaultForm = {
     name: '',
@@ -199,6 +200,7 @@ export default function SprintPage() {
   };
 
   const validateForm = () => {
+    if (!form.team_id) return 'Please select a team';
     if (!form.name.trim()) return 'Name is required';
     if (form.name.trim().length > 255) return 'Name is too long';
     return null;
@@ -515,6 +517,34 @@ export default function SprintPage() {
 
               <div style={{ display: 'grid', gap: '16px' }}>
                 <div>
+                  <label style={{ fontSize: '12px', display: 'block', marginBottom: '8px', fontWeight: '600' }}>
+                    Team <span style={{ color: '#dc2626' }}>*</span>
+                  </label>
+                  {form.team_id ? (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <div style={{ padding: '8px 12px', backgroundColor: '#dbeafe', border: '1px solid #93c5fd', borderRadius: '6px', fontSize: '13px', fontWeight: '500', color: '#1e40af', flex: 1 }}>
+                        ✓ {userTeams.find(t => t.id === form.team_id)?.name}
+                      </div>
+                      <button
+                        onClick={() => setShowTeamSelector(true)}
+                        className="btn btn-secondary"
+                        style={{ padding: '6px 12px', fontSize: '12px' }}
+                      >
+                        Change
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      onClick={() => setShowTeamSelector(true)}
+                      className="btn btn-secondary"
+                      style={{ width: '100%', textAlign: 'center' }}
+                    >
+                      + Select Team
+                    </button>
+                  )}
+                </div>
+
+                <div>
                   <label style={{ fontSize: '12px', display: 'block', marginBottom: '6px', fontWeight: '600' }}>Sprint Name</label>
                   <input
                     className="input-field"
@@ -537,15 +567,6 @@ export default function SprintPage() {
                     style={{ width: '100%' }}
                   />
                 </div>
-
-                {form.team_id && (
-                  <div style={{ padding: '10px 12px', backgroundColor: '#f0f9ff', border: '1px solid #bfdbfe', borderRadius: '6px', fontSize: '13px' }}>
-                    <span style={{ color: '#1e40af', fontWeight: '500' }}>✓ Team: {userTeams.find(t => t.id === form.team_id)?.name || 'Team'}</span>
-                  </div>
-                )}
-
-
-
               </div>
 
               <div style={{ display: 'flex', gap: '10px', marginTop: '24px', justifyContent: 'flex-end' }}>
@@ -558,7 +579,18 @@ export default function SprintPage() {
                 <button 
                   onClick={handleCreate} 
                   className="btn btn-primary"
-                  disabled={!permissionService.canCreateSprint(permissions) || loadingPermissions}
+                  disabled={
+                    !permissionService.canCreateSprint(permissions) || 
+                    loadingPermissions ||
+                    !form.team_id
+                  }
+                  title={
+                    !form.team_id
+                      ? 'Please select a team' 
+                      : !permissionService.canCreateSprint(permissions) 
+                        ? 'You do not have permission to create sprint' 
+                        : 'Create new sprint'
+                  }
                 >
                   Create Sprint
                 </button>
@@ -778,6 +810,58 @@ export default function SprintPage() {
                   ) : (
                     'Delete'
                   )}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TEAM SELECTOR MODAL */}
+      {showTeamSelector && (
+        <div className="modal-overlay" onClick={() => setShowTeamSelector(false)}>
+          <div className="notification-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '400px' }}>
+            <div style={{ padding: '24px' }}>
+              <h2 style={{ margin: '0 0 20px 0', fontSize: '18px' }}>Select Team for Sprint</h2>
+              <div style={{ maxHeight: '400px', overflowY: 'auto' }}>
+                {userTeams.map(team => (
+                  <button
+                    key={team.id}
+                    onClick={() => {
+                      setForm({ ...form, team_id: team.id });
+                      setShowTeamSelector(false);
+                    }}
+                    style={{
+                      width: '100%',
+                      padding: '12px 16px',
+                      marginBottom: '8px',
+                      border: form.team_id === team.id ? '2px solid #3b82f6' : '1px solid #e5e7eb',
+                      backgroundColor: form.team_id === team.id ? '#eff6ff' : '#ffffff',
+                      borderRadius: '6px',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                      fontSize: '14px',
+                      fontWeight: form.team_id === team.id ? '600' : '500',
+                      color: form.team_id === team.id ? '#1e40af' : '#1f2937',
+                      transition: 'all 0.15s'
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.backgroundColor = '#f3f4f6';
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.backgroundColor = form.team_id === team.id ? '#eff6ff' : '#ffffff';
+                    }}
+                  >
+                    {form.team_id === team.id ? '✓ ' : ''}{team.name}
+                  </button>
+                ))}
+              </div>
+              <div style={{ display: 'flex', gap: '10px', marginTop: '20px', justifyContent: 'flex-end' }}>
+                <button
+                  onClick={() => setShowTeamSelector(false)}
+                  className="btn btn-secondary"
+                >
+                  Cancel
                 </button>
               </div>
             </div>
