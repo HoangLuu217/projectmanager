@@ -43,6 +43,8 @@ router.post('/projects/:projectId/teams/:teamId/members', (req, res) => teamCont
 
 router.get('/projects/:projectId/teams/:teamId/members', (req, res) => teamController.getTeamMembers(req, res));
 
+router.get('/projects/:projectId/teams/:teamId/occupied-member-ids', (req, res) => teamController.getOccupiedMemberUserIds(req, res));
+
 router.delete('/projects/:projectId/teams/:teamId/members/:userId', (req, res) => teamController.removeTeamMember(req, res));
 
 router.get('/search/list', (req, res) => teamController.searchTeams(req, res));

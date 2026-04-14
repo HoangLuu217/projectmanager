@@ -1,6 +1,7 @@
 // Team DTOs
 export interface CreateTeamDto {
   name: string;
+  mentor_user_id?: number;
 }
 
 export interface UpdateTeamDto {

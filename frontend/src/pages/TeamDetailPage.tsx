@@ -54,6 +54,7 @@ export const TeamDetailPage = () => {
   const [confirmRemoveUserId, setConfirmRemoveUserId] = useState<number | null>(null);
   const [confirmDeleteTeam, setConfirmDeleteTeam] = useState(false);
   const [confirmLeaveTeam, setConfirmLeaveTeam] = useState(false);
+  const [leaveSuccessorUserId, setLeaveSuccessorUserId] = useState<number | null>(null);
   const [deletingTeam, setDeletingTeam] = useState(false);
   const [leavingTeam, setLeavingTeam] = useState(false);
   const [isRenameTeamModalOpen, setIsRenameTeamModalOpen] = useState(false);
@@ -63,7 +64,8 @@ export const TeamDetailPage = () => {
   const [isAddMemberModalOpen, setIsAddMemberModalOpen] = useState(false);
   const [memberSearchQuery, setMemberSearchQuery] = useState('');
   const [memberTableSearchQuery, setMemberTableSearchQuery] = useState('');
-  const [memberRoleFilter, setMemberRoleFilter] = useState<'all' | 'owner' | 'mentor' | 'developer' | 'viewer' | 'member'>('all');
+  const [addMemberRoleFilter, setAddMemberRoleFilter] = useState<'all' | 'mentor' | 'developer' | 'viewer'>('all');
+  const [memberRoleFilter, setMemberRoleFilter] = useState<'all' | 'owner' | 'mentor' | 'developer' | 'viewer'>('all');
   const [selectedProjectMember, setSelectedProjectMember] = useState<ProjectMember | null>(null);
   const [addingMember, setAddingMember] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -94,6 +96,15 @@ export const TeamDetailPage = () => {
   }, [projectMembers, user]);
 
   const canDeleteTeam = currentUserProjectRole === 'owner';
+  const isOwnerProject = currentUserProjectRole === 'owner';
+
+  const isCurrentUserInTeam = useMemo(() => {
+    if (!user) {
+      return false;
+    }
+
+    return members.some((member) => member.user_id === user.id);
+  }, [members, user]);
 
   useEffect(() => {
     setLoading(true);
@@ -172,31 +183,20 @@ export const TeamDetailPage = () => {
       );
 
       if (requesterCanManage) {
-        const otherTeamIds = teams.filter((item) => item.id !== parsedTeamId).map((item) => item.id);
-
-        if (otherTeamIds.length === 0) {
-          setOccupiedMemberUserIds([]);
-        } else {
-          const memberships = await Promise.all(
-            otherTeamIds.map(async (otherTeamId) => {
-              try {
-                return await teamService.getTeamMembers(parsedProjectId, otherTeamId);
-              } catch {
-                return [] as TeamMember[];
-              }
-            }),
-          );
+        try {
+          const occupiedUserIds = await teamService.getOccupiedMemberUserIds(parsedProjectId, parsedTeamId);
 
           if (requestSeq !== loadRequestSeqRef.current) {
             return;
           }
 
-          const occupiedUserIdSet = new Set<number>();
-          memberships.flat().forEach((member) => {
-            occupiedUserIdSet.add(member.user_id);
-          });
+          setOccupiedMemberUserIds(occupiedUserIds);
+        } catch {
+          if (requestSeq !== loadRequestSeqRef.current) {
+            return;
+          }
 
-          setOccupiedMemberUserIds(Array.from(occupiedUserIdSet));
+          setOccupiedMemberUserIds([]);
         }
       } else {
         setOccupiedMemberUserIds([]);
@@ -276,15 +276,86 @@ export const TeamDetailPage = () => {
     return resolveAvatarUrl(projectMember.user?.avatar_url || projectMember.avatar_url || null);
   };
 
+  const memberRoleByUserId = useMemo(() => {
+    const map = new Map<number, string>();
+    const currentProjectId = team?.project_id ?? parsedProjectId;
+
+    projectMembers.forEach((projectMember) => {
+      if (projectMember.projectId === currentProjectId) {
+        map.set(projectMember.userId, String(projectMember.role || '').toLowerCase());
+      }
+    });
+
+    return map;
+  }, [parsedProjectId, projectMembers, team?.project_id]);
+
+  const hasActiveMentor = useMemo(() => {
+    return members.some((member) => {
+      const role = String(memberRoleByUserId.get(member.user_id) || '').toLowerCase();
+      return role === 'mentor';
+    });
+  }, [memberRoleByUserId, members]);
+
+  const isCurrentUserMentor = currentUserProjectRole === 'mentor';
+
+  const mentorCountInTeam = useMemo(() => {
+    return members.filter((member) => {
+      const role = String(memberRoleByUserId.get(member.user_id) || '').toLowerCase();
+      return role === 'mentor';
+    }).length;
+  }, [memberRoleByUserId, members]);
+
+  const requiresMentorTransferBeforeLeave = isCurrentUserMentor && mentorCountInTeam <= 1;
+
+  const mentorTransferCandidates = useMemo(() => {
+    return members
+      .filter((member) => {
+        if (!user || member.user_id === user.id) {
+          return false;
+        }
+
+        const role = String(memberRoleByUserId.get(member.user_id) || '').toLowerCase();
+        return role !== 'owner';
+      })
+      .map((member) => ({
+        userId: member.user_id,
+        role: String(memberRoleByUserId.get(member.user_id) || '').toLowerCase(),
+        label: member.user?.full_name || member.user?.email || `User #${member.user_id}`,
+      }));
+  }, [memberRoleByUserId, members, user]);
+
   const availableProjectMembers = useMemo(() => {
     const currentTeamUserIds = new Set(members.map((member) => member.user_id));
     const occupiedUserIds = new Set(occupiedMemberUserIds);
     const query = memberSearchQuery.trim().toLowerCase();
 
     const candidates = projectMembers.filter(
-      (projectMember) =>
-        !currentTeamUserIds.has(projectMember.userId) &&
-        !occupiedUserIds.has(projectMember.userId),
+      (projectMember) => {
+        const role = String(projectMember.role || '').toLowerCase();
+
+        // Owner joins team via the dedicated Join Team action.
+        if (role === 'owner') {
+          return false;
+        }
+
+        if (!hasActiveMentor && role !== 'mentor') {
+          return false;
+        }
+
+        if (addMemberRoleFilter !== 'all' && role !== addMemberRoleFilter) {
+          return false;
+        }
+
+        if (currentTeamUserIds.has(projectMember.userId)) {
+          return false;
+        }
+
+        if (occupiedUserIds.has(projectMember.userId)) {
+          return false;
+        }
+
+        return true;
+      },
     );
 
     if (!query) {
@@ -298,7 +369,7 @@ export const TeamDetailPage = () => {
         return name.includes(query) || email.includes(query) || String(projectMember.userId).includes(query);
       })
       .slice(0, 8);
-  }, [memberSearchQuery, members, occupiedMemberUserIds, projectMembers]);
+  }, [addMemberRoleFilter, hasActiveMentor, memberSearchQuery, members, occupiedMemberUserIds, projectMembers]);
 
   const confirmRemoveUserName = useMemo(() => {
     if (confirmRemoveUserId === null) {
@@ -371,7 +442,16 @@ export const TeamDetailPage = () => {
         return;
       }
 
-      if (occupiedMemberUserIds.includes(parsedUserId)) {
+      const selectedProjectRole = String(
+        projectMembers.find((projectMember) => projectMember.userId === parsedUserId)?.role || '',
+      ).toLowerCase();
+
+      if (!hasActiveMentor && selectedProjectRole !== 'mentor') {
+        setAddMemberNotice('This team has no mentor. Please assign a mentor first.');
+        return;
+      }
+
+      if (selectedProjectRole !== 'owner' && occupiedMemberUserIds.includes(parsedUserId)) {
         setAddMemberNotice('This user is already in another team in this project.');
         return;
       }
@@ -489,31 +569,29 @@ export const TeamDetailPage = () => {
         return;
       }
 
+      if (requiresMentorTransferBeforeLeave) {
+        if (!leaveSuccessorUserId) {
+          setAddMemberNotice('Please select a successor mentor before leaving team.');
+          return;
+        }
+      }
+
       setLeavingTeam(true);
-      await teamService.leaveTeam(parsedProjectId, parsedTeamId);
+      await teamService.leaveTeam(parsedProjectId, parsedTeamId, leaveSuccessorUserId || undefined);
       setConfirmLeaveTeam(false);
+      setLeaveSuccessorUserId(null);
       navigate(`/projects/${parsedProjectId}/teams`);
     } catch (err) {
       console.error('Failed to leave team:', err);
       setConfirmLeaveTeam(false);
+      setLeaveSuccessorUserId(null);
       setAddMemberNotice(getTeamMemberErrorNotice(err, 'Unable to leave this team.'));
     } finally {
       setLeavingTeam(false);
     }
   };
 
-  const memberRoleByUserId = useMemo(() => {
-    const map = new Map<number, string>();
-    const currentProjectId = team?.project_id ?? parsedProjectId;
-
-    projectMembers.forEach((projectMember) => {
-      if (projectMember.projectId === currentProjectId) {
-        map.set(projectMember.userId, String(projectMember.role || '').toLowerCase());
-      }
-    });
-
-    return map;
-  }, [parsedProjectId, projectMembers, team?.project_id]);
+  const canManageMembers = canManageTeam && (hasActiveMentor || isOwnerProject);
 
   const filteredMembers = useMemo(() => {
     const normalizedQuery = memberTableSearchQuery.trim().toLowerCase();
@@ -522,7 +600,7 @@ export const TeamDetailPage = () => {
       const fullName = String(member.user?.full_name || '').toLowerCase();
       const email = String(member.user?.email || '').toLowerCase();
       const roleKey = String(memberRoleByUserId.get(member.user_id) || '').toLowerCase();
-      const roleLabel = roleKey || 'member';
+      const roleLabel = roleKey || '';
 
       const matchesQuery =
         !normalizedQuery ||
@@ -537,10 +615,6 @@ export const TeamDetailPage = () => {
 
       if (memberRoleFilter === 'all') {
         return true;
-      }
-
-      if (memberRoleFilter === 'member') {
-        return !roleKey;
       }
 
       return roleKey === memberRoleFilter;
@@ -645,29 +719,37 @@ export const TeamDetailPage = () => {
                   <i className="bi bi-funnel" aria-hidden="true" />
                   <select
                     value={memberRoleFilter}
-                    onChange={(event) => setMemberRoleFilter(event.target.value as 'all' | 'owner' | 'mentor' | 'developer' | 'viewer' | 'member')}
+                    onChange={(event) => {
+                      const nextRole = event.target.value;
+
+                      if (nextRole === 'all' || nextRole === 'owner' || nextRole === 'mentor' || nextRole === 'developer' || nextRole === 'viewer') {
+                        setMemberRoleFilter(nextRole);
+                      }
+                    }}
                   >
-                    <option value="all">All roles</option>
+                    <option value="all">All</option>
                     <option value="owner">Owner</option>
                     <option value="mentor">Mentor</option>
                     <option value="developer">Developer</option>
                     <option value="viewer">Viewer</option>
-                    <option value="member">Member</option>
                   </select>
                 </label>
 
                 {canManageTeam ? (
+                  <>
                   <button
                     type="button"
                     className="btn btn-primary"
                     onClick={() => {
                       setMemberSearchQuery('');
+                      setAddMemberRoleFilter(hasActiveMentor ? 'all' : 'mentor');
                       setSelectedProjectMember(null);
                       setIsAddMemberModalOpen(true);
                     }}
                   >
                     Add Member
                   </button>
+                  </>
                 ) : null}
               </div>
 
@@ -686,6 +768,20 @@ export const TeamDetailPage = () => {
 
                 {isActionMenuOpen ? (
                   <div className="team-hamburger__menu" role="menu" aria-label="Team actions">
+                    {isOwnerProject && user && !isCurrentUserInTeam ? (
+                      <button
+                        type="button"
+                        className="team-hamburger__item"
+                        onClick={() => {
+                          setIsActionMenuOpen(false);
+                          void handleAddMember(user.id);
+                        }}
+                        disabled={addingMember}
+                      >
+                        {addingMember ? 'Joining...' : 'Join Team'}
+                      </button>
+                    ) : null}
+
                     <button
                       type="button"
                       className="team-hamburger__item"
@@ -704,6 +800,11 @@ export const TeamDetailPage = () => {
                       type="button"
                       className="team-hamburger__item team-hamburger__item--danger"
                       onClick={() => {
+                        if (requiresMentorTransferBeforeLeave) {
+                          setLeaveSuccessorUserId(mentorTransferCandidates[0]?.userId ?? null);
+                        } else {
+                          setLeaveSuccessorUserId(null);
+                        }
                         setConfirmLeaveTeam(true);
                         setIsActionMenuOpen(false);
                       }}
@@ -791,7 +892,8 @@ export const TeamDetailPage = () => {
                                   type="button"
                                   className="team-remove-btn"
                                   onClick={() => void handleRemoveMember(member.user_id)}
-                                  disabled={removingUserId === member.user_id}
+                                  disabled={removingUserId === member.user_id || !canManageMembers}
+                                  title={!canManageMembers ? 'This team has no mentor. Only owner can manage members.' : undefined}
                                 >
                                   {removingUserId === member.user_id ? 'Removing...' : 'Remove'}
                                 </button>
@@ -826,6 +928,25 @@ export const TeamDetailPage = () => {
 
             <div className="project-setting-modal__content">
               <p className="muted">Enter name, email, or user id, then choose a project member to add into this team.</p>
+
+              {!hasActiveMentor ? (
+                <p className="helper-text" style={{ color: '#b91c1c', fontWeight: 600 }}>
+                  This team has no mentor. Please assign a mentor first.
+                </p>
+              ) : null}
+
+              <div className="project-member-search-modal" style={{ marginBottom: 12 }}>
+                <select
+                  className="role-select"
+                  value={hasActiveMentor ? addMemberRoleFilter : 'mentor'}
+                  onChange={(event) => setAddMemberRoleFilter(event.target.value as 'all' | 'mentor' | 'developer' | 'viewer')}
+                >
+                  <option value="all" disabled={!hasActiveMentor}>All roles</option>
+                  <option value="mentor">Mentor</option>
+                  <option value="developer" disabled={!hasActiveMentor}>Developer</option>
+                  <option value="viewer" disabled={!hasActiveMentor}>Viewer</option>
+                </select>
+              </div>
 
               <div className="project-member-search-modal">
                 <input
@@ -995,11 +1116,42 @@ export const TeamDetailPage = () => {
             <p className="notification-modal__content">
               Are you sure you want to leave this team?
             </p>
+            {requiresMentorTransferBeforeLeave ? (
+              <div className="notification-modal__content">
+                <p className="helper-text" style={{ marginBottom: 8 }}>
+                  Select a successor mentor before you leave.
+                </p>
+                {mentorTransferCandidates.length > 0 ? (
+                  <select
+                    className="role-select"
+                    value={leaveSuccessorUserId ?? ''}
+                    onChange={(event) => {
+                      const nextValue = Number(event.target.value);
+                      setLeaveSuccessorUserId(Number.isNaN(nextValue) ? null : nextValue);
+                    }}
+                    disabled={leavingTeam}
+                  >
+                    {mentorTransferCandidates.map((candidate) => (
+                      <option key={candidate.userId} value={candidate.userId}>
+                        {candidate.label} ({candidate.role || 'member'})
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <p className="helper-text" style={{ color: '#b91c1c', fontWeight: 600 }}>
+                    No eligible member to transfer mentor role. Add a developer/viewer first.
+                  </p>
+                )}
+              </div>
+            ) : null}
             <div className="notification-modal__actions">
               <button
                 type="button"
                 className="btn btn-secondary"
-                onClick={() => setConfirmLeaveTeam(false)}
+                onClick={() => {
+                  setConfirmLeaveTeam(false);
+                  setLeaveSuccessorUserId(null);
+                }}
                 disabled={leavingTeam}
               >
                 Cancel
@@ -1008,7 +1160,7 @@ export const TeamDetailPage = () => {
                 type="button"
                 className="btn btn-primary"
                 onClick={() => void handleLeaveTeam()}
-                disabled={leavingTeam}
+                disabled={leavingTeam || (requiresMentorTransferBeforeLeave && mentorTransferCandidates.length === 0)}
               >
                 {leavingTeam ? 'Leaving...' : 'Leave Team'}
               </button>
