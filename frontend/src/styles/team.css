@@ -685,6 +685,7 @@
 }
 
 .team-members-actions {
+  display: flex;
   margin-bottom: 16px;
   justify-content: space-between;
   align-items: center;
@@ -748,6 +749,7 @@
 
 .team-members-actions .team-hamburger {
   margin-left: auto;
+  flex-shrink: 0;
 }
 
 @media (max-width: 900px) {
