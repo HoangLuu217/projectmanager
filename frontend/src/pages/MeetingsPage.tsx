@@ -51,6 +51,7 @@ const MeetingsPage: React.FC = () => {
   const [viewingMeeting, setViewingMeeting] = useState<Meeting | null>(null);
   const [currentUserId, setCurrentUserId] = useState<number | null>(userCache.getCachedData() || null);
   const [openActionMenuId, setOpenActionMenuId] = useState<number | null>(null);
+  const [nowMs, setNowMs] = useState<number>(Date.now());
   const [confirmModal, setConfirmModal] = useState<{
     isOpen: boolean;
     title: string;
@@ -190,6 +191,16 @@ const MeetingsPage: React.FC = () => {
     document.addEventListener('click', handleDocumentClick);
     return () => {
       document.removeEventListener('click', handleDocumentClick);
+    };
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 30000);
+
+    return () => {
+      window.clearInterval(timer);
     };
   }, []);
 
@@ -467,6 +478,26 @@ const MeetingsPage: React.FC = () => {
     return date.toLocaleString('vi-VN');
   };
 
+  const getTimeUntilStart = (startTime: string, status: Meeting['status']) => {
+    if (status === 'COMPLETED' || status === 'CANCELLED') {
+      return '-';
+    }
+
+    const diffMs = new Date(startTime).getTime() - nowMs;
+    if (diffMs <= 0) {
+      return 'Started';
+    }
+
+    const totalMinutes = Math.floor(diffMs / 60000);
+    const days = Math.floor(totalMinutes / (24 * 60));
+    const hours = Math.floor((totalMinutes % (24 * 60)) / 60);
+    const minutes = totalMinutes % 60;
+
+    if (days > 0) return `${days}d ${hours}h`;
+    if (hours > 0) return `${hours}h ${minutes}m`;
+    return `${minutes}m`;
+  };
+
   const isUserParticipant = (meeting: Meeting): boolean => {
     if (!meeting.participant_list || !currentUserId) {
       return false;
@@ -516,23 +547,13 @@ const MeetingsPage: React.FC = () => {
       </div>
 
       {/* HEADER */}
-      <div className="meetings-header">
-        <div>
-          <h2>Meetings</h2>
-          {sprintId && <p style={{ fontSize: '14px', color: '#666' }}>Sprint #{sprintId}</p>}
+      {sprintId && (
+        <div className="meetings-header">
+          <div className="meetings-header-actions">
+            <p style={{ fontSize: '14px', color: '#666' }}>Sprint #{sprintId}</p>
+          </div>
         </div>
-        {canManageMeeting && (
-          <button
-            className="btn-primary"
-            onClick={() => {
-              setEditingMeeting(null);
-              setShowFormModal(true);
-            }}
-          >
-            Create Meeting
-          </button>
-        )}
-      </div>
+      )}
 
       {/* ERROR MESSAGE */}
       {error && (
@@ -562,15 +583,28 @@ const MeetingsPage: React.FC = () => {
 
       {/* FILTERS */}
       <div className="meetings-filters">
-        {(['ALL', 'SCHEDULED', 'ONGOING', 'COMPLETED'] as const).map((f) => (
+        <div className="meetings-filter-tabs">
+          {(['ALL', 'SCHEDULED', 'ONGOING', 'COMPLETED'] as const).map((f) => (
+            <button
+              key={f}
+              onClick={() => setFilter(f)}
+              className={`filter-btn ${filter === f ? 'active' : ''}`}
+            >
+              {f === 'ALL' ? 'All' : f === 'SCHEDULED' ? 'Scheduled' : f === 'ONGOING' ? 'Ongoing' : 'Completed'}
+            </button>
+          ))}
+        </div>
+        {canManageMeeting && (
           <button
-            key={f}
-            onClick={() => setFilter(f)}
-            className={`filter-btn ${filter === f ? 'active' : ''}`}
+            className="btn-primary meetings-filters-create"
+            onClick={() => {
+              setEditingMeeting(null);
+              setShowFormModal(true);
+            }}
           >
-            {f === 'ALL' ? 'All' : f === 'SCHEDULED' ? 'Scheduled' : f === 'ONGOING' ? 'Ongoing' : 'Completed'}
+            Create Meeting
           </button>
-        ))}
+        )}
       </div>
 
       {/* CONTENT */}
@@ -592,6 +626,7 @@ const MeetingsPage: React.FC = () => {
                   <th>Title</th>
                   <th>Type</th>
                   <th>Start time</th>
+                  <th>Starts in</th>
                   <th>Participants</th>
                   <th>Status</th>
                   <th className="actions-col">Actions</th>
@@ -608,6 +643,7 @@ const MeetingsPage: React.FC = () => {
                     </td>
                     <td>{meeting.meeting_type}</td>
                     <td>{formatDateTime(meeting.start_time)}</td>
+                    <td>{getTimeUntilStart(meeting.start_time, meeting.status)}</td>
                     <td>
                       {meeting.max_participants
                         ? `${meeting.participant_count || 0}/${meeting.max_participants}`
@@ -640,20 +676,6 @@ const MeetingsPage: React.FC = () => {
                             Recording
                           </button>
                         )}
-                        {canManageMeeting && (meeting.status === 'SCHEDULED' || meeting.status === 'ONGOING') && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSelectedMeetingForParticipants(meeting);
-                              setShowAddParticipantModal(true);
-                            }}
-                            className="btn-action btn-member-icon"
-                            title="Manage participants"
-                            aria-label={`Manage participants (${meeting.participant_list?.length || 0})`}
-                          >
-                            <i className="bi bi-person-add" aria-hidden="true" />
-                          </button>
-                        )}
                         {canManageMeeting && (
                           <div className="meeting-actions-menu">
                             <button
@@ -681,6 +703,19 @@ const MeetingsPage: React.FC = () => {
                                 >
                                   View
                                 </button>
+                                {(meeting.status === 'SCHEDULED' || meeting.status === 'ONGOING') && (
+                                  <button
+                                    type="button"
+                                    className="meeting-actions-dropdown-item"
+                                    onClick={() => {
+                                      setOpenActionMenuId(null);
+                                      setSelectedMeetingForParticipants(meeting);
+                                      setShowAddParticipantModal(true);
+                                    }}
+                                  >
+                                    Add member
+                                  </button>
+                                )}
                                 {meeting.status === 'ONGOING' && (
                                   <button
                                     type="button"
