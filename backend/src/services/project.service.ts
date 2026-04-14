@@ -45,7 +45,6 @@ export class ProjectService {
   private gitlabConfigRepo = AppDataSource.getRepository(GitlabConfig);
   private userProviderRepo = AppDataSource.getRepository(UserProvider);
   private userRepo = AppDataSource.getRepository(User);
-  private gitlabIssueRepo = AppDataSource.getRepository(GitlabIssue);
   private sprintRepo = AppDataSource.getRepository(Sprint);
   private taskRepo = AppDataSource.getRepository(Task);
   private taskCommentRepo = AppDataSource.getRepository(TaskComment);
