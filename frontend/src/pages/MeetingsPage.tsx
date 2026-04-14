@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { AxiosError } from 'axios';
 import { useParams, useNavigate } from 'react-router-dom';
 import { meetingAPI, Meeting } from '../api/meeting.api';
 import MeetingFormModal, { MeetingFormData } from '../components/meetings/MeetingFormModal';
@@ -343,7 +344,18 @@ const MeetingsPage: React.FC = () => {
           meetingCache.clearCache(); // ✅ Clear cache after deleting
           await loadMeetings();
         } catch (err) {
-          const message = err instanceof Error ? err.message : 'Failed to delete meeting';
+          let message = 'Failed to delete meeting';
+          
+          // Extract error message from Axios response if available
+          if (err instanceof Error) {
+            const axiosError = err as AxiosError<{ message?: string }>;
+            if (axiosError.response?.data?.message) {
+              message = axiosError.response.data.message;
+            } else {
+              message = err.message;
+            }
+          }
+          
           console.error('Delete error:', err);
           setError(message);
           setConfirmModal({ isOpen: false, title: '', message: '', onConfirm: () => {} });
