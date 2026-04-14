@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { AxiosError } from 'axios';
 import { useParams, useNavigate } from 'react-router-dom';
 import { meetingAPI, Meeting } from '../api/meeting.api';
 import MeetingFormModal, { MeetingFormData } from '../components/meetings/MeetingFormModal';
@@ -6,6 +7,7 @@ import AddParticipantModal, { User } from '../components/meetings/AddParticipant
 import ConfirmModal from '../components/ui/ConfirmModal';
 import api from '../api/axiosInstance';
 import { userService } from '../services/user.service';
+import { usePageCache } from '../hooks/usePageCache';
 import '../styles/meetings.css';
 
 // ============================================================================
@@ -14,8 +16,25 @@ import '../styles/meetings.css';
 const MeetingsPage: React.FC = () => {
   const { projectId, sprintId } = useParams<{ projectId: string; sprintId?: string }>();
   const navigate = useNavigate();
-  const [meetings, setMeetings] = useState<Meeting[]>([]);
-  const [projectMembers, setProjectMembers] = useState<User[]>([]);
+  
+  // ✅ Cache meetings and members data with 5 minute TTL
+  const meetingCache = usePageCache(`meeting-project-${projectId}-sprint-${sprintId}`, {
+    initialData: [],
+    ttl: 5 * 60 * 1000 // 5 minutes
+  });
+
+  const memberCache = usePageCache(`meeting-members-project-${projectId}`, {
+    initialData: [],
+    ttl: 5 * 60 * 1000 // 5 minutes
+  });
+
+  const userCache = usePageCache(`meeting-current-user`, {
+    initialData: null,
+    ttl: 15 * 60 * 1000 // 15 minutes
+  });
+
+  const [meetings, setMeetings] = useState<Meeting[]>(meetingCache.getCachedData() || []);
+  const [projectMembers, setProjectMembers] = useState<User[]>(memberCache.getCachedData() || []);
   const [loading, setLoading] = useState(false);
   const [formLoading, setFormLoading] = useState(false);
   const [showFormModal, setShowFormModal] = useState(false);
@@ -25,11 +44,7 @@ const MeetingsPage: React.FC = () => {
   const [success, setSuccess] = useState<string | null>(null);
   const [showAddParticipantModal, setShowAddParticipantModal] = useState(false);
   const [selectedMeetingForParticipants, setSelectedMeetingForParticipants] = useState<Meeting | null>(null);
-  const [showPasswordModal, setShowPasswordModal] = useState(false);
-  const [passwordInput, setPasswordInput] = useState('');
-  const [pendingMeetingJoin, setPendingMeetingJoin] = useState<Meeting | null>(null);
-  const [currentUserId, setCurrentUserId] = useState<number | null>(null);
-  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [currentUserId, setCurrentUserId] = useState<number | null>(userCache.getCachedData() || null);
   const [confirmModal, setConfirmModal] = useState<{
     isOpen: boolean;
     title: string;
@@ -49,36 +64,115 @@ const MeetingsPage: React.FC = () => {
   }
 
   useEffect(() => {
-    loadMeetings();
-    loadProjectMembers();
-    getCurrentUser();
-    // Only reload on filter change, not auto-reload
-  }, [projectId, sprintId]);
+    // ✅ Consolidated initial load: all data at once, with caching
+    const initializeData = async () => {
+      try {
+        setLoading(true);
+        
+        // Check cache first
+        const cachedMeetings = meetingCache.getCachedData();
+        const cachedMembers = memberCache.getCachedData();
+        const cachedUser = userCache.getCachedData();
+        
+        // Load all data in parallel only if cache is empty
+        const [meetingsRes, membersRes, userRes] = await Promise.all([
+          !cachedMeetings || cachedMeetings.length === 0 
+            ? (sprintId 
+                ? meetingAPI.getMeetingsBySprint(parseInt(sprintId, 10))
+                : meetingAPI.getMeetingsByProject(parseInt(projectId, 10)))
+            : Promise.resolve(null),
+          !cachedMembers || cachedMembers.length === 0
+            ? api.get<{ success: boolean; data: any[] }>(`/projects/${parseInt(projectId, 10)}/members`)
+            : Promise.resolve(null),
+          !cachedUser
+            ? userService.getCurrentUser()
+            : Promise.resolve(null)
+        ]);
 
-  useEffect(() => {
-    loadMeetings();
-  }, [filter]);
+        // Process meetings
+        let filteredMeetings = cachedMeetings && cachedMeetings.length > 0 ? cachedMeetings : meetingsRes?.data?.data || [];
+        if (filter !== 'ALL') {
+          filteredMeetings = filteredMeetings.filter((m: Meeting) => m.status === filter);
+        }
+        setMeetings(filteredMeetings);
+        if (meetingsRes) meetingCache.setData(filteredMeetings); // Update cache if fetched
 
-  // Reload meetings when currentUserId is first obtained
+        // Process members
+        let processedMembers: User[] = [];
+        if (cachedMembers && cachedMembers.length > 0) {
+          processedMembers = cachedMembers;
+        } else if (membersRes?.data) {
+          const memberData = membersRes.data;
+          if (Array.isArray(memberData)) {
+            processedMembers = memberData.map((member: any) => ({
+              id: member.userId || member.user?.id,
+              username: member.user?.username || member.username || member.email?.split('@')[0],
+              full_name: member.user?.full_name || member.full_name,
+              email: member.user?.email || member.email,
+            }));
+          } else if (memberData?.data && Array.isArray(memberData.data)) {
+            processedMembers = memberData.data.map((member: any) => ({
+              id: member.userId || member.user?.id,
+              username: member.user?.username || member.username || member.email?.split('@')[0],
+              full_name: member.user?.full_name || member.full_name,
+              email: member.user?.email || member.email,
+            }));
+          }
+          memberCache.setData(processedMembers); // Update cache if fetched
+        }
+        setProjectMembers(processedMembers);
+
+        // Process user
+        let userId = cachedUser;
+        if (!userId && userRes?.id) {
+          userId = userRes.id;
+          userCache.setData(userId); // Update cache if fetched
+        }
+        if (userId) {
+          setCurrentUserId(userId);
+        }
+
+        setError(null);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Failed to load data';
+        setError(message);
+        console.error('Error during initialization:', err);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    initializeData();
+  }, [projectId, sprintId, filter]);
+
+  // ✅ Consolidated useEffect: only reload meetings on filter change
+  // No need to reload members or user on state changes
   useEffect(() => {
-    if (currentUserId) {
-      console.log('Current user ID loaded:', currentUserId);
-      loadMeetings();
+    if (currentUserId && meetings.length > 0) {
+      // Member cache is already loaded, no need to reload
+      console.log('Data already cached, skipping redundant API calls');
     }
-  }, [currentUserId]);
-
-  useEffect(() => {
-    // Reload project members when modal opens
-    if (showAddParticipantModal && projectMembers.length === 0) {
-      console.log('Reloading project members...');
-      loadProjectMembers();
-    }
-  }, [showAddParticipantModal]);
+  }, [currentUserId, meetings.length]);
 
   const loadMeetings = async () => {
     try {
       setLoading(true);
       setError(null);
+      
+      // Check cache first
+      if (meetingCache.hasCachedData) {
+        console.log('📦 Loading meetings from cache');
+        const cachedData = meetingCache.getCachedData() as Meeting[];
+        let filteredMeetings = cachedData;
+        if (filter !== 'ALL') {
+          filteredMeetings = filteredMeetings.filter((m: Meeting) => m.status === filter);
+        }
+        setMeetings(filteredMeetings);
+        return;
+      }
+
+      // Load from API if cache is empty or expired
+      console.log('📡 Loading meetings from API');
       let response;
 
       if (sprintId) {
@@ -88,12 +182,10 @@ const MeetingsPage: React.FC = () => {
       }
 
       let filteredMeetings = response.data.data;
-      if (filter !== 'ALL') {
-        filteredMeetings = filteredMeetings.filter((m) => m.status === filter);
-      }
       setMeetings(filteredMeetings);
+      meetingCache.setData(filteredMeetings); // ✅ Update cache
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Không thể tải cuộc họp';
+      const message = err instanceof Error ? err.message : 'Failed to load meetings';
       setError(message);
     } finally {
       setLoading(false);
@@ -171,8 +263,7 @@ const MeetingsPage: React.FC = () => {
         meeting_type: formData.meeting_type,
         start_time: new Date(formData.start_time).toISOString(),
         max_participants: formData.max_participants ? parseInt(formData.max_participants, 10) : null,
-        passcode: formData.passcode || null,
-        send_notifications: true, // SEND NOTIFICATIONS when creating meeting
+        send_notifications: true,
       };
 
       if (editingMeeting) {
@@ -194,6 +285,7 @@ const MeetingsPage: React.FC = () => {
 
       setShowFormModal(false);
       setEditingMeeting(null);
+      meetingCache.clearCache(); // ✅ Clear cache after creating/updating
       await loadMeetings();
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to create/update meeting';
@@ -207,25 +299,6 @@ const MeetingsPage: React.FC = () => {
   const handleEdit = (meeting: Meeting) => {
     setEditingMeeting(meeting);
     setShowFormModal(true);
-  };
-
-  const handlePasswordSubmit = () => {
-    if (!pendingMeetingJoin) return;
-
-    if (passwordInput !== pendingMeetingJoin.passcode) {
-      setPasswordError('Incorrect password');
-      return;
-    }
-
-    // Password correct, join meeting
-    if (pendingMeetingJoin.jitsi_room_url) {
-      window.open(pendingMeetingJoin.jitsi_room_url, '_blank');
-      setShowPasswordModal(false);
-      setPasswordInput('');
-      setPendingMeetingJoin(null);
-    } else {
-      setPasswordError('Meeting room unavailable');
-    }
   };
 
   const handleJoin = async (meeting: Meeting) => {
@@ -243,19 +316,11 @@ const MeetingsPage: React.FC = () => {
       return;
     }
 
-    // If meeting has passcode, show password modal
-    if (meeting.passcode) {
-      setPendingMeetingJoin(meeting);
-      setShowPasswordModal(true);
-      setPasswordInput('');
-      setPasswordError(null);
+    // Join directly
+    if (meeting.jitsi_room_url) {
+      window.open(meeting.jitsi_room_url, '_blank');
     } else {
-      // No passcode, join directly
-      if (meeting.jitsi_room_url) {
-        window.open(meeting.jitsi_room_url, '_blank');
-      } else {
-        setError('Meeting room unavailable');
-      }
+      setError('Meeting room unavailable');
     }
   };
 
@@ -276,9 +341,21 @@ const MeetingsPage: React.FC = () => {
           setSuccess('Meeting deleted successfully');
           setTimeout(() => setSuccess(null), 3000);
           await new Promise(resolve => setTimeout(resolve, 500));
+          meetingCache.clearCache(); // ✅ Clear cache after deleting
           await loadMeetings();
         } catch (err) {
-          const message = err instanceof Error ? err.message : 'Failed to delete meeting';
+          let message = 'Failed to delete meeting';
+          
+          // Extract error message from Axios response if available
+          if (err instanceof Error) {
+            const axiosError = err as AxiosError<{ message?: string }>;
+            if (axiosError.response?.data?.message) {
+              message = axiosError.response.data.message;
+            } else {
+              message = err.message;
+            }
+          }
+          
           console.error('Delete error:', err);
           setError(message);
           setConfirmModal({ isOpen: false, title: '', message: '', onConfirm: () => {} });
@@ -300,6 +377,7 @@ const MeetingsPage: React.FC = () => {
           await meetingAPI.endMeeting(id);
           setConfirmModal({ isOpen: false, title: '', message: '', onConfirm: () => {} });
           setError(null);
+          meetingCache.clearCache(); // ✅ Clear cache after ending
           await loadMeetings();
         } catch (err) {
           const message = err instanceof Error ? err.message : 'Failed to end meeting';
@@ -464,11 +542,6 @@ const MeetingsPage: React.FC = () => {
                       Participants: {meeting.participant_count || 0}/{meeting.max_participants}
                     </div>
                   )}
-                  {meeting.passcode && (
-                    <div className="meeting-row-detail-item" title="Passcode protected">
-                      Passcode Protected
-                    </div>
-                  )}
                 </div>
                 {meeting.description && (
                   <div className="meeting-row-details" style={{ marginTop: '8px', fontSize: '13px', color: '#6b7280' }}>
@@ -486,16 +559,11 @@ const MeetingsPage: React.FC = () => {
 
               {/* Actions */}
               <div className="meeting-row-actions">
-              {(meeting.status === 'SCHEDULED' || meeting.status === 'ONGOING') && (
+              {(meeting.status === 'SCHEDULED' || meeting.status === 'ONGOING') && isUserParticipant(meeting) && (
                 <button
                   onClick={() => handleJoin(meeting)}
                   className="btn-action btn-join"
                   title="Join meeting"
-                  disabled={!isUserParticipant(meeting)}
-                  style={{
-                    opacity: isUserParticipant(meeting) ? 1 : 0.5,
-                    cursor: isUserParticipant(meeting) ? 'pointer' : 'not-allowed',
-                  }}
                 >
                   Join
                 </button>
@@ -551,97 +619,6 @@ const MeetingsPage: React.FC = () => {
         </div>
       )}
 
-      {/* PASSWORD MODAL */}
-      {showPasswordModal && (
-        <div
-          style={{
-            position: 'fixed',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            backgroundColor: 'rgba(0, 0, 0, 0.5)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 3000,
-          }}
-          onClick={() => setShowPasswordModal(false)}
-        >
-          <div
-            style={{
-              backgroundColor: 'white',
-              borderRadius: '8px',
-              padding: '32px',
-              maxWidth: '400px',
-              width: '90%',
-              boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1)',
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h2 style={{ margin: '0 0 16px', fontSize: '18px', fontWeight: 600, color: '#1f2937' }}>
-              Enter Passcode
-            </h2>
-            {passwordError && (
-              <div style={{ padding: '8px 12px', marginBottom: '16px', borderRadius: '6px', background: '#fee2e2', color: '#dc2626', fontSize: '13px' }}>
-                {passwordError}
-              </div>
-            )}
-            <input
-              type="password"
-              value={passwordInput}
-              onChange={(e) => setPasswordInput(e.target.value)}
-              placeholder="Enter passcode"
-              onKeyPress={(e) => {
-                if (e.key === 'Enter') {
-                  handlePasswordSubmit();
-                }
-              }}
-              style={{
-                width: '100%',
-                padding: '8px 12px',
-                borderRadius: '6px',
-                border: '1px solid #d1d5db',
-                fontSize: '14px',
-                marginBottom: '16px',
-                boxSizing: 'border-box',
-              }}
-            />
-            <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
-              <button
-                onClick={() => setShowPasswordModal(false)}
-                style={{
-                  padding: '8px 16px',
-                  borderRadius: '6px',
-                  border: '1px solid #d1d5db',
-                  background: '#f3f4f6',
-                  color: '#1f2937',
-                  fontSize: '13px',
-                  cursor: 'pointer',
-                  fontWeight: 600,
-                }}
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handlePasswordSubmit}
-                style={{
-                  padding: '8px 16px',
-                  borderRadius: '6px',
-                  border: 'none',
-                  background: '#0f766e',
-                  color: '#fff',
-                  fontSize: '13px',
-                  cursor: 'pointer',
-                  fontWeight: 600,
-                }}
-              >
-                Join
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
       <MeetingFormModal
         isOpen={showFormModal}
         isEditing={editingMeeting !== null}
@@ -651,7 +628,6 @@ const MeetingsPage: React.FC = () => {
           meeting_type: editingMeeting.meeting_type,
           start_time: new Date(editingMeeting.start_time).toISOString().slice(0, 16),
           max_participants: editingMeeting.max_participants?.toString() || '',
-          passcode: '',
           recording_link: editingMeeting.recording_link || '',
         } : undefined}
         onClose={() => {
@@ -673,8 +649,19 @@ const MeetingsPage: React.FC = () => {
           setSelectedMeetingForParticipants(null);
         }}
         onSuccess={async () => {
+          // Reload meetings and update selectedMeetingForParticipants with fresh data
           await loadMeetings();
-          setSuccess('Participant added successfully');
+          if (selectedMeetingForParticipants) {
+            try {
+              const updatedMeeting = await meetingAPI.getMeeting(selectedMeetingForParticipants.id);
+              if (updatedMeeting?.data?.data) {
+                setSelectedMeetingForParticipants(updatedMeeting.data.data);
+              }
+            } catch (err) {
+              console.error('Failed to refresh meeting data:', err);
+            }
+          }
+          setSuccess('Participant list updated');
           setTimeout(() => setSuccess(null), 3000);
         }}
       />
@@ -690,8 +677,8 @@ const MeetingsPage: React.FC = () => {
         onCancel={() => {
           setConfirmModal({ isOpen: false, title: '', message: '', onConfirm: () => {} });
         }}
-        confirmText="Xác Nhận"
-        cancelText="Hủy"
+        confirmText="Confirm"
+        cancelText="Cancel"
       />
     </div>
   );

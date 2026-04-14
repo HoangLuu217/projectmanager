@@ -6,7 +6,6 @@ export interface MeetingFormData {
   meeting_type: 'CUSTOM' | 'SPRINT_SYNC' | 'STANDUP' | 'RETROSPECTIVE' | 'PLANNING';
   start_time: string;
   max_participants: string;
-  passcode: string;
   recording_link?: string;
 }
 
@@ -33,7 +32,6 @@ const MeetingFormModal: React.FC<MeetingFormModalProps> = ({
     meeting_type: 'CUSTOM',
     start_time: '',
     max_participants: '',
-    passcode: '',
   });
 
   useEffect(() => {
@@ -46,7 +44,6 @@ const MeetingFormModal: React.FC<MeetingFormModalProps> = ({
         meeting_type: 'CUSTOM',
         start_time: '',
         max_participants: '',
-        passcode: '',
       });
     }
   }, [initialData, isOpen]);
@@ -64,11 +61,11 @@ const MeetingFormModal: React.FC<MeetingFormModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.title.trim()) {
-      alert('Vui lòng nhập tên cuộc họp');
+      alert('Please enter meeting name');
       return;
     }
     if (!formData.start_time) {
-      alert('Vui lòng chọn thời gian bắt đầu');
+      alert('Please select a start time');
       return;
     }
     try {
@@ -120,7 +117,7 @@ const MeetingFormModal: React.FC<MeetingFormModalProps> = ({
           }}
         >
           <h2 style={{ margin: 0, fontSize: '20px', fontWeight: 600, color: '#1f2937' }}>
-            {isEditing ? 'Cập Nhật Cuộc Họp' : 'Tạo Cuộc Họp Mới'}
+            {isEditing ? 'Update Meeting' : 'Create New Meeting'}
           </h2>
           <button
             onClick={onClose}
@@ -142,14 +139,14 @@ const MeetingFormModal: React.FC<MeetingFormModalProps> = ({
           {/* Title */}
           <div>
             <label style={{ fontSize: '14px', fontWeight: 500, color: '#374151', marginBottom: '6px', display: 'block' }}>
-              Tên Cuộc Họp *
+              Meeting Name *
             </label>
             <input
               type="text"
               name="title"
               value={formData.title}
               onChange={handleChange}
-              placeholder="Nhập tên cuộc họp"
+              placeholder="Enter meeting name"
               style={{
                 width: '100%',
                 padding: '10px 12px',
@@ -165,7 +162,7 @@ const MeetingFormModal: React.FC<MeetingFormModalProps> = ({
           {/* Meeting Type */}
           <div>
             <label style={{ fontSize: '14px', fontWeight: 500, color: '#374151', marginBottom: '6px', display: 'block' }}>
-              Loại Cuộc Họp
+              Meeting Type
             </label>
             <select
               name="meeting_type"
@@ -181,7 +178,7 @@ const MeetingFormModal: React.FC<MeetingFormModalProps> = ({
                 backgroundColor: 'white',
               }}
             >
-              <option value="CUSTOM">Tùy Chỉnh</option>
+              <option value="CUSTOM">Custom</option>
               <option value="SPRINT_SYNC">Sprint Sync</option>
               <option value="STANDUP">Standup</option>
               <option value="RETROSPECTIVE">Retrospective</option>
@@ -192,13 +189,13 @@ const MeetingFormModal: React.FC<MeetingFormModalProps> = ({
           {/* Description */}
           <div>
             <label style={{ fontSize: '14px', fontWeight: 500, color: '#374151', marginBottom: '6px', display: 'block' }}>
-              Mô Tả
+              Description
             </label>
             <textarea
               name="description"
               value={formData.description}
               onChange={handleChange}
-              placeholder="Nhập mô tả cuộc họp (tùy chọn)"
+              placeholder="Enter meeting description (optional)"
               style={{
                 width: '100%',
                 padding: '10px 12px',
@@ -216,7 +213,7 @@ const MeetingFormModal: React.FC<MeetingFormModalProps> = ({
           {/* Start Time */}
           <div>
             <label style={{ fontSize: '14px', fontWeight: 500, color: '#374151', marginBottom: '6px', display: 'block' }}>
-              Thời Gian Bắt Đầu *
+              Start Time *
             </label>
             <input
               type="datetime-local"
@@ -238,14 +235,14 @@ const MeetingFormModal: React.FC<MeetingFormModalProps> = ({
           {/* Max Participants */}
           <div>
             <label style={{ fontSize: '14px', fontWeight: 500, color: '#374151', marginBottom: '6px', display: 'block' }}>
-              Số Lượng Tối Đa (Tùy Chọn)
+              Max Participants (Optional)
             </label>
             <input
               type="number"
               name="max_participants"
               value={formData.max_participants}
               onChange={handleChange}
-              placeholder="Không giới hạn nếu để trống"
+              placeholder="No limit if left empty"
               style={{
                 width: '100%',
                 padding: '10px 12px',
@@ -258,33 +255,11 @@ const MeetingFormModal: React.FC<MeetingFormModalProps> = ({
             />
           </div>
 
-          {/* Passcode */}
-          <div>
-            <label style={{ fontSize: '14px', fontWeight: 500, color: '#374151', marginBottom: '6px', display: 'block' }}>
-              Mật Khẩu (Tùy Chọn)
-            </label>
-            <input
-              type="password"
-              name="passcode"
-              value={formData.passcode}
-              onChange={handleChange}
-              placeholder="Nhập mật khẩu để bảo vệ cuộc họp"
-              style={{
-                width: '100%',
-                padding: '10px 12px',
-                border: '1px solid #d1d5db',
-                borderRadius: '8px',
-                fontSize: '14px',
-                boxSizing: 'border-box',
-              }}
-            />
-          </div>
-
           {/* Recording Link (only in edit mode) */}
           {isEditing && (
             <div>
               <label style={{ fontSize: '14px', fontWeight: 500, color: '#374151', marginBottom: '6px', display: 'block' }}>
-                Link Lưu Trữ Record (Tùy Chọn)
+                Recording Storage Link (Optional)
               </label>
               <input
                 type="url"
@@ -329,7 +304,7 @@ const MeetingFormModal: React.FC<MeetingFormModalProps> = ({
                 opacity: loading ? 0.6 : 1,
               }}
             >
-              Hủy
+              Cancel
             </button>
             <button
               type="submit"
@@ -346,7 +321,7 @@ const MeetingFormModal: React.FC<MeetingFormModalProps> = ({
                 opacity: loading ? 0.6 : 1,
               }}
             >
-              {loading ? 'Đang Xử Lý...' : isEditing ? 'Cập Nhật' : 'Tạo'}
+              {loading ? 'Processing...' : isEditing ? 'Update' : 'Create'}
             </button>
           </div>
         </form>

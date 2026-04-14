@@ -330,13 +330,13 @@ export async function removeParticipant(req: Request, res: Response) {
  * Delete meeting
  */
 export async function deleteMeeting(req: Request, res: Response) {
+  const { id } = req.params as { id: string };
+  
   try {
     const userId = req.user?.sub;
     if (!userId) {
       return res.status(401).json({ message: 'Unauthorized' });
     }
-
-    const { id } = req.params as { id: string };
 
     await meetingService.deleteMeeting(parseInt(id, 10), userId);
 
@@ -345,9 +345,10 @@ export async function deleteMeeting(req: Request, res: Response) {
       message: 'Meeting deleted successfully',
     });
   } catch (error: any) {
+    console.error(`[DELETE /meetings/:id] Error deleting meeting ID ${id}:`, error);
     res.status(400).json({
       success: false,
-      message: error.message,
+      message: error.message || 'Failed to delete meeting',
     });
   }
 }

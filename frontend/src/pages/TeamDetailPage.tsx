@@ -151,9 +151,19 @@ export const TeamDetailPage = () => {
       }
 
       setUser(currentUser);
-      setTeam(teams.find((item) => item.id === parsedTeamId) ?? null);
+      const currentTeam = teams.find((item) => item.id === parsedTeamId) ?? null;
+      setTeam(currentTeam);
       setMembers(teamMembers);
       setProjectMembers(membersOfProject);
+      
+      // Store current team context for sprint creation
+      if (currentTeam) {
+        sessionStorage.setItem(`currentTeam-project-${parsedProjectId}`, JSON.stringify({
+          id: parsedTeamId,
+          name: currentTeam.name,
+          timestamp: Date.now()
+        }));
+      }
 
       const requesterCanManage = membersOfProject.some(
         (projectMember) =>

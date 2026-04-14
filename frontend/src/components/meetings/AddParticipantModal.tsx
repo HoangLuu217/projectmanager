@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { meetingAPI } from '../../api/meeting.api';
 
 export interface User {
@@ -28,14 +28,25 @@ const AddParticipantModal: React.FC<AddParticipantModalProps> = ({
   const [selectedUserId, setSelectedUserId] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [removingParticipantId, setRemovingParticipantId] = useState<number | null>(null);
+  const [removedParticipantIds, setRemovedParticipantIds] = useState<number[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [openDropdown, setOpenDropdown] = useState(false);
 
-  // Filter out already added users
-  const addedUserIds = currentParticipants
+  // Filter out already added users and removed participants
+  const visibleParticipants = currentParticipants.filter(
+    (p: any) => !removedParticipantIds.includes(p.id)
+  );
+  const addedUserIds = visibleParticipants
     .map((p: any) => p.user_id || p.userId || p.id)
     .filter(Boolean);
   const unaddedUsers = availableUsers.filter((user: User) => !addedUserIds.includes(user.id));
+
+  // Reset removed participant list when modal closes or participants change
+  useEffect(() => {
+    if (!isOpen) {
+      setRemovedParticipantIds([]);
+    }
+  }, [isOpen]);
 
   const handleAdd = async () => {
     if (!selectedUserId) {
@@ -63,11 +74,16 @@ const AddParticipantModal: React.FC<AddParticipantModalProps> = ({
     try {
       setRemovingParticipantId(participantId);
       setError(null);
+      // Optimistically remove from UI
+      setRemovedParticipantIds(prev => [...prev, participantId]);
+      
       await meetingAPI.removeParticipant(meetingId, participantId);
       await onSuccess();
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Error removing participant';
       setError(message);
+      // Revert optimistic update on error
+      setRemovedParticipantIds(prev => prev.filter(id => id !== participantId));
     } finally {
       setRemovingParticipantId(null);
     }
@@ -130,11 +146,11 @@ const AddParticipantModal: React.FC<AddParticipantModalProps> = ({
         {/* Current Participants */}
         <div style={{ marginBottom: '20px' }}>
           <h3 style={{ fontSize: '13px', fontWeight: 600, marginBottom: '8px', color: '#374151' }}>
-            Current Participants ({currentParticipants?.length || 0})
+            Current Participants ({visibleParticipants?.length || 0})
           </h3>
-          {currentParticipants && currentParticipants.length > 0 ? (
+          {visibleParticipants && visibleParticipants.length > 0 ? (
             <div style={{ maxHeight: '200px', overflowY: 'auto', border: '1px solid #d1d5db', borderRadius: '8px' }}>
-              {currentParticipants.map((p: any) => (
+              {visibleParticipants.map((p: any) => (
                 <div key={p.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', fontSize: '13px', color: '#1f2937', borderBottom: '1px solid #e5e7eb' }}>
                   <span>{p.user?.full_name || p.full_name || p.username || 'Unknown'}</span>
                   <button

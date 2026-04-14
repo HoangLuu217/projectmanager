@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type DragEvent } from 'react';
+import { useEffect, useMemo, useState, type DragEvent, memo, useCallback } from 'react';
 import { taskService } from '../../services/task.service';
 import { permissionService } from '../../services/permission.service';
 import TaskModal from './TaskModal';
@@ -10,6 +10,118 @@ const columns = [
   { key: 'IN_TEST', label: 'Testing' },
   { key: 'DONE', label: 'Done' },
 ];
+
+//  Memoized TaskCard component to prevent unnecessary re-renders
+const TaskCard = memo(({
+  task,
+  isEditingTaskId,
+  editingTaskTitle,
+  draggingTaskId,
+  isColumnLocked,
+  onSelect,
+  onDragStart,
+  onDragEnd,
+  onDelete,
+  onStartEditing,
+  onCancelEditing,
+  onSaveEditing,
+  onEditTitleChange
+}: {
+  task: any;
+  isEditingTaskId: boolean;
+  editingTaskTitle: string;
+  draggingTaskId: number | null;
+  isColumnLocked: boolean;
+  onSelect: (task: any) => void;
+  onDragStart: (e: DragEvent<HTMLDivElement>, task: any) => void;
+  onDragEnd: () => void;
+  onDelete: (taskId: number) => void;
+  onStartEditing: (task: any) => void;
+  onCancelEditing: () => void;
+  onSaveEditing: (taskId: number) => void;
+  onEditTitleChange: (title: string) => void;
+}) => {
+  return (
+    <div
+      className={`notification-card cursor-pointer ${draggingTaskId === task.id ? 'dragging' : ''}`}
+      draggable={!isColumnLocked}
+      onClick={() => onSelect(task)}
+      onDragStart={(e) => onDragStart(e, task)}
+      onDragEnd={onDragEnd}
+    >
+      <div className="flex-1">
+        {isEditingTaskId ? (
+          <input
+            className="input-field"
+            value={editingTaskTitle}
+            onChange={(e) => onEditTitleChange(e.target.value)}
+            onBlur={() => onSaveEditing(task.id)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') onSaveEditing(task.id);
+              if (e.key === 'Escape') onCancelEditing();
+            }}
+            autoFocus
+          />
+        ) : (
+          <h4
+            onDoubleClick={(e) => {
+              e.stopPropagation();
+              if (!isColumnLocked) onStartEditing(task);
+            }}
+          >
+            {task.title}
+          </h4>
+        )}
+        <div className="flex items-center justify-between mt-2">
+          <span className="muted text-xs">#{task.id}</span>
+          {/* Priority badge */}
+          <span className={`text-xs px-2 py-1 rounded font-medium ${
+            task.priority === 'CRITICAL' ? 'bg-red-100 text-red-700' :
+            task.priority === 'HIGH' ? 'bg-orange-100 text-orange-700' :
+            task.priority === 'MEDIUM' ? 'bg-yellow-100 text-yellow-700' :
+            'bg-gray-100 text-gray-700'
+          }`}>
+            {task.priority?.slice(0, 1) || 'M'}
+          </span>
+        </div>
+
+        {/* Primary Assignee - No Avatar */}
+        {task.assigned_to_user && (
+          <div className="mt-2 pt-2 border-t border-gray-200">
+            <p className="text-xs text-gray-600">
+              👤 <span className="font-medium text-gray-700">{task.assigned_to_user?.full_name}</span>
+            </p>
+          </div>
+        )}
+      </div>
+
+      {/* ACTIONS */}
+      <div className="flex gap-2 absolute top-2 right-2">
+        <button
+          className="icon-button danger opacity-0 group-hover:opacity-100 transition"
+          onClick={(e) => {
+            e.stopPropagation();
+            onDelete(task.id);
+          }}
+          title="Delete task"
+        >
+          🗑
+        </button>
+      </div>
+    </div>
+  );
+}, (prevProps, nextProps) => {
+  // Custom comparison: only re-render if task content or state truly changed
+  return (
+    prevProps.task.id === nextProps.task.id &&
+    prevProps.task.title === nextProps.task.title &&
+    prevProps.task.priority === nextProps.task.priority &&
+    prevProps.task.assigned_to_user?.id === nextProps.task.assigned_to_user?.id &&
+    prevProps.isEditingTaskId === nextProps.isEditingTaskId &&
+    prevProps.draggingTaskId === nextProps.draggingTaskId &&
+    prevProps.isColumnLocked === nextProps.isColumnLocked
+  );
+});
 
 export default function TaskBoard({ sprintId, projectId }: { sprintId: number; projectId?: number }) {
   const [tasks, setTasks] = useState<any[]>([]);
@@ -265,74 +377,22 @@ export default function TaskBoard({ sprintId, projectId }: { sprintId: number; p
                   <div className="empty-card">Add tasks to this column or drag one here</div>
                 ) : (
                   colTasks.map((task) => (
-                    <div
+                    <TaskCard
                       key={task.id}
-                      className={`notification-card cursor-pointer ${draggingTaskId === task.id ? 'dragging' : ''}`}
-                      draggable={!lockedColumns[task.status]}
-                      onClick={() => setSelectedTask(task)}
-                      onDragStart={(e) => handleDragStart(e, task)}
+                      task={task}
+                      isEditingTaskId={editingTaskId === task.id}
+                      editingTaskTitle={editingTaskTitle}
+                      draggingTaskId={draggingTaskId}
+                      isColumnLocked={lockedColumns[task.status] || false}
+                      onSelect={setSelectedTask}
+                      onDragStart={handleDragStart}
                       onDragEnd={handleDragEnd}
-                    >
-                      <div className="flex-1">
-                        {editingTaskId === task.id ? (
-                          <input
-                            className="input-field"
-                            value={editingTaskTitle}
-                            onChange={(e) => setEditingTaskTitle(e.target.value)}
-                            onBlur={() => saveEditingTask(task.id)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') saveEditingTask(task.id);
-                              if (e.key === 'Escape') cancelEditingTask();
-                            }}
-                            autoFocus
-                          />
-                        ) : (
-                          <h4
-                            onDoubleClick={(e) => {
-                              e.stopPropagation();
-                              if (!lockedColumns[task.status]) startEditingTask(task);
-                            }}
-                          >
-                            {task.title}
-                          </h4>
-                        )}
-                        <div className="flex items-center justify-between mt-2">
-                          <span className="muted text-xs">#{task.id}</span>
-                          {/* Priority badge */}
-                          <span className={`text-xs px-2 py-1 rounded font-medium ${
-                            task.priority === 'CRITICAL' ? 'bg-red-100 text-red-700' :
-                            task.priority === 'HIGH' ? 'bg-orange-100 text-orange-700' :
-                            task.priority === 'MEDIUM' ? 'bg-yellow-100 text-yellow-700' :
-                            'bg-gray-100 text-gray-700'
-                          }`}>
-                            {task.priority?.slice(0, 1) || 'M'}
-                          </span>
-                        </div>
-
-                        {/* Primary Assignee - No Avatar */}
-                        {task.assigned_to_user && (
-                          <div className="mt-2 pt-2 border-t border-gray-200">
-                            <p className="text-xs text-gray-600">
-                              👤 <span className="font-medium text-gray-700">{task.assigned_to_user?.full_name}</span>
-                            </p>
-                          </div>
-                        )}
-                      </div>
-
-                      {/* ACTIONS */}
-                      <div className="flex gap-2 absolute top-2 right-2">
-                        <button
-                          className="icon-button danger opacity-0 group-hover:opacity-100 transition"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleDelete(task.id);
-                          }}
-                          title="Delete task"
-                        >
-                          🗑
-                        </button>
-                      </div>
-                    </div>
+                      onDelete={handleDelete}
+                      onStartEditing={startEditingTask}
+                      onCancelEditing={cancelEditingTask}
+                      onSaveEditing={saveEditingTask}
+                      onEditTitleChange={setEditingTaskTitle}
+                    />
                   ))
                 )}
               </div>
