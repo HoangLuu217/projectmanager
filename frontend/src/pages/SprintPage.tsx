@@ -122,9 +122,34 @@ export default function SprintPage() {
       const teams = await teamService.getTeamsByProject(id);
       setUserTeams(teams || []);
       
-      // Auto-select first team if user only belongs to one
-      if (teams && teams.length === 1) {
-        setForm(prev => ({ ...prev, team_id: teams[0].id }));
+      // Auto-assign team based on priority:
+      // 1. Use team from recent context (where user just came from)
+      // 2. Use first team user belongs to
+      let selectedTeamId: number | undefined;
+      
+      // First, check if there's a recent team context stored
+      const storedTeamContext = sessionStorage.getItem(`currentTeam-project-${id}`);
+      if (storedTeamContext) {
+        try {
+          const context = JSON.parse(storedTeamContext);
+          const contextTeamId = context.id;
+          
+          // Verify this team still exists and user is in it
+          if (teams && teams.find((t: any) => t.id === contextTeamId)) {
+            selectedTeamId = contextTeamId;
+          }
+        } catch (e) {
+          // Ignore parsing errors
+        }
+      }
+      
+      // If no team selected from context, use first team user belongs to
+      if (!selectedTeamId && teams && teams.length > 0) {
+        selectedTeamId = teams[0].id;
+      }
+      
+      if (selectedTeamId) {
+        setForm(prev => ({ ...prev, team_id: selectedTeamId }));
       }
     } catch (err: any) {
       console.error('Failed to load teams', err);
@@ -502,24 +527,14 @@ export default function SprintPage() {
                   </div>
                 </div>
 
-                {userTeams.length > 1 && (
-                  <div>
-                    <label style={{ fontSize: '12px', display: 'block', marginBottom: '6px', fontWeight: '600' }}>Team</label>
-                    <select
-                      className="input-field"
-                      value={form.team_id || ''}
-                      onChange={(e) => setForm({ ...form, team_id: e.target.value ? Number(e.target.value) : undefined })}
-                      style={{ width: '100%' }}
-                    >
-                      <option value="">Select Team</option>
-                      {userTeams.map((team) => (
-                        <option key={team.id} value={team.id}>
-                          {team.name}
-                        </option>
-                      ))}
-                    </select>
+                {form.team_id && (
+                  <div style={{ padding: '10px 12px', backgroundColor: '#f0f9ff', border: '1px solid #bfdbfe', borderRadius: '6px', fontSize: '13px' }}>
+                    <span style={{ color: '#1e40af', fontWeight: '500' }}>✓ Team: {userTeams.find(t => t.id === form.team_id)?.name || 'Team'}</span>
                   </div>
                 )}
+
+
+
               </div>
 
               <div style={{ display: 'flex', gap: '10px', marginTop: '24px', justifyContent: 'flex-end' }}>
