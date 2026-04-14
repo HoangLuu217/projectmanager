@@ -1,8 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AuthCallback } from './pages/AuthCallback';
-import { HomePage } from './pages/HomePage';
 import { AdminLayout } from './components/layout/AdminLayout';
-import { Dashboard } from './pages/Dashboard';
 import { AdminUsersPage } from './pages/admin/AdminUsersPage';
 import { AdminProjectsPage } from './pages/admin/AdminProjectsPage';
 import { AdminProjectTeamsPage } from './pages/admin/AdminProjectTeamsPage';
@@ -72,7 +70,7 @@ function App() {
       >
         <Route
           path="/home"
-          element={<HomePage />}
+          element={<Navigate to="/my-projects" replace />}
         />
         <Route
           path="/my-projects"
@@ -144,7 +142,7 @@ function App() {
           </ProtectedRoute>
         }
       >
-        <Route index element={<Dashboard />} />
+        <Route index element={<Navigate to="users" replace />} />
         <Route path="users" element={<AdminUsersPage />} />
         <Route path="users/:userId/profile" element={<UserProfileViewPage />} />
         <Route path="projects" element={<AdminProjectsPage />} />
