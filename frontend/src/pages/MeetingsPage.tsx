@@ -10,6 +10,10 @@ import { userService } from '../services/user.service';
 import { usePageCache } from '../hooks/usePageCache';
 import '../styles/meetings.css';
 
+type ProjectMemberForMeeting = User & {
+  role?: string | null;
+};
+
 // ============================================================================
 // MAIN PAGE COMPONENT
 // ============================================================================
@@ -34,7 +38,7 @@ const MeetingsPage: React.FC = () => {
   });
 
   const [meetings, setMeetings] = useState<Meeting[]>(meetingCache.getCachedData() || []);
-  const [projectMembers, setProjectMembers] = useState<User[]>(memberCache.getCachedData() || []);
+  const [projectMembers, setProjectMembers] = useState<ProjectMemberForMeeting[]>(memberCache.getCachedData() || []);
   const [loading, setLoading] = useState(false);
   const [formLoading, setFormLoading] = useState(false);
   const [showFormModal, setShowFormModal] = useState(false);
@@ -44,7 +48,10 @@ const MeetingsPage: React.FC = () => {
   const [success, setSuccess] = useState<string | null>(null);
   const [showAddParticipantModal, setShowAddParticipantModal] = useState(false);
   const [selectedMeetingForParticipants, setSelectedMeetingForParticipants] = useState<Meeting | null>(null);
+  const [viewingMeeting, setViewingMeeting] = useState<Meeting | null>(null);
   const [currentUserId, setCurrentUserId] = useState<number | null>(userCache.getCachedData() || null);
+  const [openActionMenuId, setOpenActionMenuId] = useState<number | null>(null);
+  const [nowMs, setNowMs] = useState<number>(Date.now());
   const [confirmModal, setConfirmModal] = useState<{
     isOpen: boolean;
     title: string;
@@ -63,6 +70,31 @@ const MeetingsPage: React.FC = () => {
     return <div className="page-shell"><p>Error: Project ID not found</p></div>;
   }
 
+  const isOwnerOrMentorRole = (role: unknown) =>
+    ['owner', 'mentor'].includes(String(role || '').toLowerCase());
+
+  const getProjectMemberUserId = (member: any): number | null => {
+    const userId = member?.userId ?? member?.user_id ?? member?.user?.id ?? member?.id;
+    return typeof userId === 'number' ? userId : null;
+  };
+
+  const mapToProjectMembers = (rawMembers: any[]): ProjectMemberForMeeting[] =>
+    rawMembers
+      .map((member: any) => ({
+        id: getProjectMemberUserId(member) || 0,
+        username: member.user?.username || member.username || member.email?.split('@')[0],
+        full_name: member.user?.full_name || member.full_name,
+        email: member.user?.email || member.email,
+        role: member.role || member.project_role || member.projectRole || member.memberRole || null,
+      }))
+      .filter((member) => member.id > 0);
+
+  const canManageMeeting = useMemo(() => {
+    if (!currentUserId) return false;
+    const currentMembership = projectMembers.find((member) => member.id === currentUserId);
+    return isOwnerOrMentorRole(currentMembership?.role);
+  }, [projectMembers, currentUserId]);
+
   useEffect(() => {
     // ✅ Consolidated initial load: all data at once, with caching
     const initializeData = async () => {
@@ -71,8 +103,12 @@ const MeetingsPage: React.FC = () => {
         
         // Check cache first
         const cachedMeetings = meetingCache.getCachedData();
-        const cachedMembers = memberCache.getCachedData();
+        const cachedMembers = memberCache.getCachedData() as ProjectMemberForMeeting[] | null;
         const cachedUser = userCache.getCachedData();
+        const shouldFetchMembers =
+          !cachedMembers ||
+          cachedMembers.length === 0 ||
+          !cachedMembers.some((member) => Boolean(member.role));
         
         // Load all data in parallel only if cache is empty
         const [meetingsRes, membersRes, userRes] = await Promise.all([
@@ -81,7 +117,7 @@ const MeetingsPage: React.FC = () => {
                 ? meetingAPI.getMeetingsBySprint(parseInt(sprintId, 10))
                 : meetingAPI.getMeetingsByProject(parseInt(projectId, 10)))
             : Promise.resolve(null),
-          !cachedMembers || cachedMembers.length === 0
+          shouldFetchMembers
             ? api.get<{ success: boolean; data: any[] }>(`/projects/${parseInt(projectId, 10)}/members`)
             : Promise.resolve(null),
           !cachedUser
@@ -98,25 +134,15 @@ const MeetingsPage: React.FC = () => {
         if (meetingsRes) meetingCache.setData(filteredMeetings); // Update cache if fetched
 
         // Process members
-        let processedMembers: User[] = [];
+        let processedMembers: ProjectMemberForMeeting[] = [];
         if (cachedMembers && cachedMembers.length > 0) {
           processedMembers = cachedMembers;
         } else if (membersRes?.data) {
           const memberData = membersRes.data;
           if (Array.isArray(memberData)) {
-            processedMembers = memberData.map((member: any) => ({
-              id: member.userId || member.user?.id,
-              username: member.user?.username || member.username || member.email?.split('@')[0],
-              full_name: member.user?.full_name || member.full_name,
-              email: member.user?.email || member.email,
-            }));
+            processedMembers = mapToProjectMembers(memberData);
           } else if (memberData?.data && Array.isArray(memberData.data)) {
-            processedMembers = memberData.data.map((member: any) => ({
-              id: member.userId || member.user?.id,
-              username: member.user?.username || member.username || member.email?.split('@')[0],
-              full_name: member.user?.full_name || member.full_name,
-              email: member.user?.email || member.email,
-            }));
+            processedMembers = mapToProjectMembers(memberData.data);
           }
           memberCache.setData(processedMembers); // Update cache if fetched
         }
@@ -153,6 +179,30 @@ const MeetingsPage: React.FC = () => {
       console.log('Data already cached, skipping redundant API calls');
     }
   }, [currentUserId, meetings.length]);
+
+  useEffect(() => {
+    const handleDocumentClick = (event: MouseEvent) => {
+      const target = event.target as HTMLElement;
+      if (!target.closest('.meeting-actions-menu')) {
+        setOpenActionMenuId(null);
+      }
+    };
+
+    document.addEventListener('click', handleDocumentClick);
+    return () => {
+      document.removeEventListener('click', handleDocumentClick);
+    };
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 30000);
+
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, []);
 
   const loadMeetings = async () => {
     try {
@@ -212,22 +262,12 @@ const MeetingsPage: React.FC = () => {
       );
       console.log('Project members API response:', response.data);
       if (response.data && Array.isArray(response.data)) {
-        const members: User[] = response.data.map((member: any) => ({
-          id: member.userId || member.user?.id,
-          username: member.user?.username || member.username || member.email?.split('@')[0],
-          full_name: member.user?.full_name || member.full_name,
-          email: member.user?.email || member.email,
-        }));
+        const members = mapToProjectMembers(response.data);
         console.log('Loaded project members:', members.length, members);
         setProjectMembers(members);
       } else if (response.data?.data && Array.isArray(response.data.data)) {
         // Fallback if response format is different
-        const members: User[] = response.data.data.map((member: any) => ({
-          id: member.userId || member.user?.id,
-          username: member.user?.username || member.username || member.email?.split('@')[0],
-          full_name: member.user?.full_name || member.full_name,
-          email: member.user?.email || member.email,
-        }));
+        const members = mapToProjectMembers(response.data.data);
         setProjectMembers(members);
       }
     } catch (err) {
@@ -238,6 +278,11 @@ const MeetingsPage: React.FC = () => {
 
   const handleFormSubmit = async (formData: MeetingFormData) => {
     try {
+      if (!canManageMeeting) {
+        setError('Only project owner or mentor can perform this action');
+        return;
+      }
+
       setFormLoading(true);
       setError(null);
 
@@ -297,8 +342,22 @@ const MeetingsPage: React.FC = () => {
   };
 
   const handleEdit = (meeting: Meeting) => {
+    if (!canManageMeeting) {
+      setError('Only project owner or mentor can perform this action');
+      return;
+    }
+
     setEditingMeeting(meeting);
     setShowFormModal(true);
+  };
+
+  const handleView = (meeting: Meeting) => {
+    if (!canManageMeeting) {
+      setError('Only project owner or mentor can perform this action');
+      return;
+    }
+
+    setViewingMeeting(meeting);
   };
 
   const handleJoin = async (meeting: Meeting) => {
@@ -325,6 +384,11 @@ const MeetingsPage: React.FC = () => {
   };
 
   const handleDelete = async (id: number) => {
+    if (!canManageMeeting) {
+      setError('Only project owner or mentor can perform this action');
+      return;
+    }
+
     console.log('Delete button clicked for meeting:', id);
     setConfirmModal({
       isOpen: true,
@@ -365,6 +429,11 @@ const MeetingsPage: React.FC = () => {
   };
 
   const handleEndMeeting = async (id: number) => {
+    if (!canManageMeeting) {
+      setError('Only project owner or mentor can perform this action');
+      return;
+    }
+
     setConfirmModal({
       isOpen: true,
       title: 'End Meeting',
@@ -407,6 +476,26 @@ const MeetingsPage: React.FC = () => {
   const formatDateTime = (dateStr: string) => {
     const date = new Date(dateStr);
     return date.toLocaleString('vi-VN');
+  };
+
+  const getTimeUntilStart = (startTime: string, status: Meeting['status']) => {
+    if (status === 'COMPLETED' || status === 'CANCELLED') {
+      return '-';
+    }
+
+    const diffMs = new Date(startTime).getTime() - nowMs;
+    if (diffMs <= 0) {
+      return 'Started';
+    }
+
+    const totalMinutes = Math.floor(diffMs / 60000);
+    const days = Math.floor(totalMinutes / (24 * 60));
+    const hours = Math.floor((totalMinutes % (24 * 60)) / 60);
+    const minutes = totalMinutes % 60;
+
+    if (days > 0) return `${days}d ${hours}h`;
+    if (hours > 0) return `${hours}h ${minutes}m`;
+    return `${minutes}m`;
   };
 
   const isUserParticipant = (meeting: Meeting): boolean => {
@@ -458,21 +547,13 @@ const MeetingsPage: React.FC = () => {
       </div>
 
       {/* HEADER */}
-      <div className="meetings-header">
-        <div>
-          <h2>Meetings</h2>
-          {sprintId && <p style={{ fontSize: '14px', color: '#666' }}>Sprint #{sprintId}</p>}
+      {sprintId && (
+        <div className="meetings-header">
+          <div className="meetings-header-actions">
+            <p style={{ fontSize: '14px', color: '#666' }}>Sprint #{sprintId}</p>
+          </div>
         </div>
-        <button
-          className="btn-primary"
-          onClick={() => {
-            setEditingMeeting(null);
-            setShowFormModal(true);
-          }}
-        >
-          Create Meeting
-        </button>
-      </div>
+      )}
 
       {/* ERROR MESSAGE */}
       {error && (
@@ -502,15 +583,28 @@ const MeetingsPage: React.FC = () => {
 
       {/* FILTERS */}
       <div className="meetings-filters">
-        {(['ALL', 'SCHEDULED', 'ONGOING', 'COMPLETED'] as const).map((f) => (
+        <div className="meetings-filter-tabs">
+          {(['ALL', 'SCHEDULED', 'ONGOING', 'COMPLETED'] as const).map((f) => (
+            <button
+              key={f}
+              onClick={() => setFilter(f)}
+              className={`filter-btn ${filter === f ? 'active' : ''}`}
+            >
+              {f === 'ALL' ? 'All' : f === 'SCHEDULED' ? 'Scheduled' : f === 'ONGOING' ? 'Ongoing' : 'Completed'}
+            </button>
+          ))}
+        </div>
+        {canManageMeeting && (
           <button
-            key={f}
-            onClick={() => setFilter(f)}
-            className={`filter-btn ${filter === f ? 'active' : ''}`}
+            className="btn-primary meetings-filters-create"
+            onClick={() => {
+              setEditingMeeting(null);
+              setShowFormModal(true);
+            }}
           >
-            {f === 'ALL' ? 'All' : f === 'SCHEDULED' ? 'Scheduled' : f === 'ONGOING' ? 'Ongoing' : 'Completed'}
+            Create Meeting
           </button>
-        ))}
+        )}
       </div>
 
       {/* CONTENT */}
@@ -525,97 +619,227 @@ const MeetingsPage: React.FC = () => {
         </div>
       ) : (
         <div className="meetings-list">
-          {meetings.map((meeting) => (
-            <div key={meeting.id} className="meeting-row">
-              {/* Meeting Info */}
-              <div className="meeting-row-info">
-                <h3 className="meeting-row-title">{meeting.title}</h3>
-                <div className="meeting-row-details">
-                  <div className="meeting-row-detail-item">
-                    {meeting.meeting_type}
-                  </div>
-                  <div className="meeting-row-detail-item">
-                    {formatDateTime(meeting.start_time)}
-                  </div>
-                  {meeting.max_participants && (
-                    <div className="meeting-row-detail-item">
-                      Participants: {meeting.participant_count || 0}/{meeting.max_participants}
-                    </div>
-                  )}
-                </div>
-                {meeting.description && (
-                  <div className="meeting-row-details" style={{ marginTop: '8px', fontSize: '13px', color: '#6b7280' }}>
-                    {meeting.description}
-                  </div>
-                )}
-              </div>
+          <div className="meetings-table-wrap">
+            <table className="meetings-table">
+              <thead>
+                <tr>
+                  <th>Title</th>
+                  <th>Host</th>
+                  <th>Type</th>
+                  <th>Start time</th>
+                  <th>Starts in</th>
+                  <th>Status</th>
+                  <th className="actions-col">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {meetings.map((meeting) => (
+                  <tr key={meeting.id}>
+                    <td>
+                      <div className="meeting-cell-title">{meeting.title}</div>
+                      {meeting.description && (
+                        <div className="meeting-cell-description">{meeting.description}</div>
+                      )}
+                    </td>
+                    <td>{meeting.organizer?.full_name || meeting.organizer?.email || '-'}</td>
+                    <td>{meeting.meeting_type}</td>
+                    <td>{formatDateTime(meeting.start_time)}</td>
+                    <td>{getTimeUntilStart(meeting.start_time, meeting.status)}</td>
+                    <td>
+                      <span className={`status-badge status-${meeting.status.toLowerCase()}`}>
+                        {getStatusText(meeting.status)}
+                      </span>
+                    </td>
+                    <td>
+                      <div className="meeting-row-actions">
+                        {(meeting.status === 'SCHEDULED' || meeting.status === 'ONGOING') && isUserParticipant(meeting) && (
+                          <button
+                            type="button"
+                            onClick={() => handleJoin(meeting)}
+                            className="btn-action btn-join"
+                            title="Join meeting"
+                          >
+                            Join
+                          </button>
+                        )}
+                        {meeting.recording_link && (
+                          <button
+                            type="button"
+                            onClick={() => handleRecordingLinkClick(meeting.recording_link)}
+                            className="btn-action btn-recording-link"
+                            title="View recording"
+                          >
+                            Recording
+                          </button>
+                        )}
+                        {canManageMeeting && (
+                          <div className="meeting-actions-menu">
+                            <button
+                              type="button"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                setOpenActionMenuId((prev) => (prev === meeting.id ? null : meeting.id));
+                              }}
+                              className="btn-action btn-more"
+                              title="More actions"
+                              aria-haspopup="menu"
+                              aria-expanded={openActionMenuId === meeting.id}
+                            >
+                              <i className="bi bi-three-dots-vertical" aria-hidden="true" />
+                            </button>
+                            {openActionMenuId === meeting.id && (
+                              <div className="meeting-actions-dropdown" role="menu">
+                                <button
+                                  type="button"
+                                  className="meeting-actions-dropdown-item"
+                                  onClick={() => {
+                                    setOpenActionMenuId(null);
+                                    handleView(meeting);
+                                  }}
+                                >
+                                  View
+                                </button>
+                                {(meeting.status === 'SCHEDULED' || meeting.status === 'ONGOING') && (
+                                  <button
+                                    type="button"
+                                    className="meeting-actions-dropdown-item"
+                                    onClick={() => {
+                                      setOpenActionMenuId(null);
+                                      setSelectedMeetingForParticipants(meeting);
+                                      setShowAddParticipantModal(true);
+                                    }}
+                                  >
+                                    Add member
+                                  </button>
+                                )}
+                                {meeting.status === 'ONGOING' && (
+                                  <button
+                                    type="button"
+                                    className="meeting-actions-dropdown-item"
+                                    onClick={() => {
+                                      setOpenActionMenuId(null);
+                                      handleEndMeeting(meeting.id);
+                                    }}
+                                  >
+                                    End
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  className="meeting-actions-dropdown-item"
+                                  onClick={() => {
+                                    setOpenActionMenuId(null);
+                                    handleEdit(meeting);
+                                  }}
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  className="meeting-actions-dropdown-item danger"
+                                  onClick={() => {
+                                    setOpenActionMenuId(null);
+                                    handleDelete(meeting.id);
+                                  }}
+                                >
+                                  Delete
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
-              {/* Status */}
-              <div className={`meeting-row-status status-${meeting.status.toLowerCase()}`}>
-                <span className="status-badge">
-                  {getStatusText(meeting.status)}
+      {viewingMeeting && (
+        <div className="meeting-view-modal-overlay" onClick={() => setViewingMeeting(null)}>
+          <div className="meeting-view-modal" onClick={(event) => event.stopPropagation()}>
+            <div className="meeting-view-modal-header">
+              <h3>Meeting Details</h3>
+              <button
+                type="button"
+                className="meeting-view-close"
+                onClick={() => setViewingMeeting(null)}
+                aria-label="Close view details"
+              >
+                x
+              </button>
+            </div>
+
+            <div className="meeting-view-grid">
+              <div className="meeting-view-item">
+                <span className="meeting-view-label">Title</span>
+                <span className="meeting-view-value">{viewingMeeting.title}</span>
+              </div>
+              <div className="meeting-view-item">
+                <span className="meeting-view-label">Type</span>
+                <span className="meeting-view-value">{viewingMeeting.meeting_type}</span>
+              </div>
+              <div className="meeting-view-item">
+                <span className="meeting-view-label">Status</span>
+                <span className="meeting-view-value">{getStatusText(viewingMeeting.status)}</span>
+              </div>
+              <div className="meeting-view-item">
+                <span className="meeting-view-label">Start Time</span>
+                <span className="meeting-view-value">{formatDateTime(viewingMeeting.start_time)}</span>
+              </div>
+              <div className="meeting-view-item">
+                <span className="meeting-view-label">End Time</span>
+                <span className="meeting-view-value">
+                  {viewingMeeting.end_time ? formatDateTime(viewingMeeting.end_time) : 'Not ended yet'}
                 </span>
               </div>
-
-              {/* Actions */}
-              <div className="meeting-row-actions">
-              {(meeting.status === 'SCHEDULED' || meeting.status === 'ONGOING') && isUserParticipant(meeting) && (
-                <button
-                  onClick={() => handleJoin(meeting)}
-                  className="btn-action btn-join"
-                  title="Join meeting"
-                >
-                  Join
-                </button>
-              )}
-                {meeting.recording_link && (
-                  <button
-                    onClick={() => handleRecordingLinkClick(meeting.recording_link)}
-                    className="btn-action btn-recording-link"
-                    title="View recording"
+              <div className="meeting-view-item">
+                <span className="meeting-view-label">Participants</span>
+                <span className="meeting-view-value">
+                  {viewingMeeting.max_participants
+                    ? `${viewingMeeting.participant_count || 0}/${viewingMeeting.max_participants}`
+                    : viewingMeeting.participant_count || 0}
+                </span>
+              </div>
+              <div className="meeting-view-item meeting-view-item-full">
+                <span className="meeting-view-label">Description</span>
+                <span className="meeting-view-value">{viewingMeeting.description || 'No description'}</span>
+              </div>
+              <div className="meeting-view-item meeting-view-item-full">
+                <span className="meeting-view-label">Room Link</span>
+                {viewingMeeting.jitsi_room_url ? (
+                  <a
+                    href={viewingMeeting.jitsi_room_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="meeting-view-link"
                   >
-                    Recording
-                  </button>
+                    Open meeting room
+                  </a>
+                ) : (
+                  <span className="meeting-view-value">No room link</span>
                 )}
-                {(meeting.status === 'SCHEDULED' || meeting.status === 'ONGOING') && (
-                  <button
-                    onClick={() => {
-                      setSelectedMeetingForParticipants(meeting);
-                      setShowAddParticipantModal(true);
-                    }}
-                    className="btn-action"
-                    title="Manage participants"
-                    style={{ fontSize: '12px' }}
+              </div>
+              <div className="meeting-view-item meeting-view-item-full">
+                <span className="meeting-view-label">Recording Link</span>
+                {viewingMeeting.recording_link ? (
+                  <a
+                    href={viewingMeeting.recording_link}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="meeting-view-link"
                   >
-                    Members ({meeting.participant_list?.length || 0})
-                  </button>
+                    Open recording
+                  </a>
+                ) : (
+                  <span className="meeting-view-value">No recording link</span>
                 )}
-                {meeting.status === 'ONGOING' && (
-                  <button
-                    onClick={() => handleEndMeeting(meeting.id)}
-                    className="btn-action"
-                    title="End meeting"
-                  >
-                    End
-                  </button>
-                )}
-                <button
-                  onClick={() => handleEdit(meeting)}
-                  className="btn-action btn-edit"
-                  title="Edit meeting"
-                >
-                  Edit
-                </button>
-                <button
-                  onClick={() => handleDelete(meeting.id)}
-                  className="btn-action btn-delete"
-                  title="Delete meeting"
-                >
-                  Delete
-                </button>
               </div>
             </div>
-          ))}
+          </div>
         </div>
       )}
 
@@ -641,6 +865,7 @@ const MeetingsPage: React.FC = () => {
       {/* ADD PARTICIPANT MODAL */}
       <AddParticipantModal
         isOpen={showAddParticipantModal}
+        projectId={parseInt(projectId, 10)}
         meetingId={selectedMeetingForParticipants?.id || 0}
         currentParticipants={selectedMeetingForParticipants?.participant_list || []}
         availableUsers={projectMembers}
@@ -650,6 +875,7 @@ const MeetingsPage: React.FC = () => {
         }}
         onSuccess={async () => {
           // Reload meetings and update selectedMeetingForParticipants with fresh data
+          meetingCache.clearCache();
           await loadMeetings();
           if (selectedMeetingForParticipants) {
             try {

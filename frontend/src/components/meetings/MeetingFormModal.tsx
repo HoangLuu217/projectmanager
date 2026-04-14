@@ -48,6 +48,12 @@ const MeetingFormModal: React.FC<MeetingFormModalProps> = ({
     }
   }, [initialData, isOpen]);
 
+  const getMinDateTimeLocal = () => {
+    const now = new Date();
+    const offsetMs = now.getTimezoneOffset() * 60000;
+    return new Date(now.getTime() - offsetMs).toISOString().slice(0, 16);
+  };
+
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
   ) => {
@@ -68,6 +74,13 @@ const MeetingFormModal: React.FC<MeetingFormModalProps> = ({
       alert('Please select a start time');
       return;
     }
+
+    const selectedStartTime = new Date(formData.start_time).getTime();
+    if (selectedStartTime < Date.now()) {
+      alert('Start time cannot be in the past');
+      return;
+    }
+
     try {
       await onSubmit(formData);
       onClose();
@@ -90,6 +103,7 @@ const MeetingFormModal: React.FC<MeetingFormModalProps> = ({
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
+        padding: '16px',
         zIndex: 2000,
       }}
       onClick={onClose}
@@ -97,12 +111,12 @@ const MeetingFormModal: React.FC<MeetingFormModalProps> = ({
       <div
         style={{
           backgroundColor: 'white',
-          borderRadius: '8px',
-          padding: '32px',
+          borderRadius: '10px',
+          padding: '24px',
           boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1)',
-          maxWidth: '600px',
-          width: '90%',
-          maxHeight: '90vh',
+          maxWidth: '560px',
+          width: '100%',
+          maxHeight: '88vh',
           overflow: 'auto',
         }}
         onClick={(e) => e.stopPropagation()}
@@ -113,7 +127,7 @@ const MeetingFormModal: React.FC<MeetingFormModalProps> = ({
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            marginBottom: '24px',
+            marginBottom: '16px',
           }}
         >
           <h2 style={{ margin: 0, fontSize: '20px', fontWeight: 600, color: '#1f2937' }}>
@@ -135,7 +149,7 @@ const MeetingFormModal: React.FC<MeetingFormModalProps> = ({
         </div>
 
         {/* Form */}
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           {/* Title */}
           <div>
             <label style={{ fontSize: '14px', fontWeight: 500, color: '#374151', marginBottom: '6px', display: 'block' }}>
@@ -149,7 +163,7 @@ const MeetingFormModal: React.FC<MeetingFormModalProps> = ({
               placeholder="Enter meeting name"
               style={{
                 width: '100%',
-                padding: '10px 12px',
+                padding: '9px 12px',
                 border: '1px solid #d1d5db',
                 borderRadius: '8px',
                 fontSize: '14px',
@@ -170,7 +184,7 @@ const MeetingFormModal: React.FC<MeetingFormModalProps> = ({
               onChange={handleChange}
               style={{
                 width: '100%',
-                padding: '10px 12px',
+                padding: '9px 12px',
                 border: '1px solid #d1d5db',
                 borderRadius: '8px',
                 fontSize: '14px',
@@ -198,12 +212,12 @@ const MeetingFormModal: React.FC<MeetingFormModalProps> = ({
               placeholder="Enter meeting description (optional)"
               style={{
                 width: '100%',
-                padding: '10px 12px',
+                padding: '9px 12px',
                 border: '1px solid #d1d5db',
                 borderRadius: '8px',
                 fontSize: '14px',
                 boxSizing: 'border-box',
-                minHeight: '80px',
+                minHeight: '72px',
                 resize: 'vertical',
                 fontFamily: 'inherit',
               }}
@@ -222,12 +236,13 @@ const MeetingFormModal: React.FC<MeetingFormModalProps> = ({
               onChange={handleChange}
               style={{
                 width: '100%',
-                padding: '10px 12px',
+                padding: '9px 12px',
                 border: '1px solid #d1d5db',
                 borderRadius: '8px',
                 fontSize: '14px',
                 boxSizing: 'border-box',
               }}
+              min={getMinDateTimeLocal()}
               required
             />
           </div>
@@ -245,7 +260,7 @@ const MeetingFormModal: React.FC<MeetingFormModalProps> = ({
               placeholder="No limit if left empty"
               style={{
                 width: '100%',
-                padding: '10px 12px',
+                padding: '9px 12px',
                 border: '1px solid #d1d5db',
                 borderRadius: '8px',
                 fontSize: '14px',
@@ -269,7 +284,7 @@ const MeetingFormModal: React.FC<MeetingFormModalProps> = ({
                 placeholder="https://example.com/recording"
                 style={{
                   width: '100%',
-                  padding: '10px 12px',
+                  padding: '9px 12px',
                   border: '1px solid #d1d5db',
                   borderRadius: '8px',
                   fontSize: '14px',
@@ -285,7 +300,7 @@ const MeetingFormModal: React.FC<MeetingFormModalProps> = ({
               display: 'flex',
               gap: '12px',
               justifyContent: 'flex-end',
-              marginTop: '24px',
+              marginTop: '12px',
             }}
           >
             <button
@@ -293,7 +308,7 @@ const MeetingFormModal: React.FC<MeetingFormModalProps> = ({
               onClick={onClose}
               disabled={loading}
               style={{
-                padding: '10px 20px',
+                padding: '9px 16px',
                 backgroundColor: '#9ca3af',
                 color: 'white',
                 border: 'none',
@@ -310,7 +325,7 @@ const MeetingFormModal: React.FC<MeetingFormModalProps> = ({
               type="submit"
               disabled={loading}
               style={{
-                padding: '10px 20px',
+                padding: '9px 16px',
                 backgroundColor: '#3b82f6',
                 color: 'white',
                 border: 'none',

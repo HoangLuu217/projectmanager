@@ -18,6 +18,34 @@ type NotificationItemRowProps = {
   onAcceptInvite: (item: NotificationItem, token: string) => void;
 };
 
+const formatTimeAgo = (isoString: string) => {
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) {
+    return isoString;
+  }
+
+  const diffInSeconds = Math.round((date.getTime() - Date.now()) / 1000);
+  const rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
+  const ranges: Array<{ amount: number; unit: Intl.RelativeTimeFormatUnit }> = [
+    { amount: 60, unit: 'second' },
+    { amount: 60, unit: 'minute' },
+    { amount: 24, unit: 'hour' },
+    { amount: 7, unit: 'day' },
+    { amount: 4.34524, unit: 'week' },
+    { amount: 12, unit: 'month' },
+  ];
+
+  let value = diffInSeconds;
+  for (const range of ranges) {
+    if (Math.abs(value) < range.amount) {
+      return rtf.format(value, range.unit);
+    }
+    value = Math.round(value / range.amount);
+  }
+
+  return rtf.format(value, 'year');
+};
+
 export const NotificationItemRow = ({
   item,
   expanded,
@@ -69,7 +97,9 @@ export const NotificationItemRow = ({
     >
       <div className="notification-row__content">
         <strong>{titleNode}</strong>
-        <span>{new Date(item.created_at).toLocaleString()}</span>
+        <span title={new Date(item.created_at).toLocaleString('en-US')}>
+          {formatTimeAgo(item.created_at)}
+        </span>
       </div>
       {!item.is_read && <span className="notification-unread-dot" aria-hidden="true" />}
       {canInlineJoin && (
