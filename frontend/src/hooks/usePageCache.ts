@@ -97,7 +97,9 @@ export const usePageCache = (
     setData,
     isLoading: isLoadingRef.current,
     setIsLoading,
-    hasCachedData: isCacheValid(),
+    get hasCachedData() {
+      return isCacheValid();
+    },
     clearCache,
     clearAllCache,
     getCachedData

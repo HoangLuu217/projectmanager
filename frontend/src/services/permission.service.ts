@@ -29,10 +29,17 @@ export const permissionService = {
   },
 
   /**
-   * Check if user can update/delete sprint
+   * Check if user can update sprint
    */
   canUpdateSprint(permissions: string[]): boolean {
     return this.hasPermission(permissions, 'UPDATE_SPRINT');
+  },
+
+  /**
+   * Check if user can delete sprint
+   */
+  canDeleteSprint(permissions: string[]): boolean {
+    return this.hasPermission(permissions, 'DELETE_SPRINT');
   },
 
   /**

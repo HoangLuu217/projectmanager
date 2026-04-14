@@ -37,6 +37,7 @@ export default function SprintPage() {
   const [loadingPermissions, setLoadingPermissions] = useState(true);
   const [selectedSprintForMenu, setSelectedSprintForMenu] = useState<any | null>(null);
   const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null);
+  const [deletingSprintId, setDeletingSprintId] = useState<number | null>(null);
 
   const defaultForm = {
     name: '',
@@ -68,7 +69,7 @@ export default function SprintPage() {
       }
 
       // Load from API if cache is empty or expired
-      console.log('📡 Loading sprints from API');
+      console.log(' Loading sprints from API');
       const res = await sprintService.getByProject(id);
       const data = res.data || [];
       setSprints(data);
@@ -334,21 +335,32 @@ export default function SprintPage() {
         : 'No incomplete tasks in this sprint.';
       
       showConfirm(`Delete sprint "${sprint.name}"?\n\n${taskList}`, async () => {
+        setDeletingSprintId(id);
         try {
-          if (!permissionService.canUpdateSprint(permissions)) {
+          if (!permissionService.canDeleteSprint(permissions)) {
             showToast('Bạn không có quyền xóa sprint', 'error');
+            setDeletingSprintId(null);
             return;
           }
+          
+          // Perform delete
           await sprintService.delete(id);
-          sprintCache.clearCache(); // ✅ Invalidate cache
+          
+          // Wait a bit for backend to finish cascade delete
+          await new Promise(resolve => setTimeout(resolve, 300));
+          
+          // Clear cache and reload
+          sprintCache.clearCache();
           await loadSprints();
-          showToast('Sprint deleted', 'success');
+          
+          showToast('Sprint deleted successfully', 'success');
         } catch (err: any) {
           console.error('Delete sprint failed:', err);
           console.error('Error response:', err?.response?.data);
           const backendMsg = err?.response?.data?.message || err?.response?.data?.error || err?.message || 'Failed to delete';
           showToast(`Delete failed: ${backendMsg}`, 'error');
         } finally {
+          setDeletingSprintId(null);
           setConfirmDialog(null);
         }
       });
@@ -531,7 +543,37 @@ export default function SprintPage() {
       )}
 
       {/* TABLE */}
-      <div className="sprint-table-wrapper" style={{ marginTop: 16 }}>
+      <div className="sprint-table-wrapper" style={{ marginTop: 16, position: 'relative' }}>
+        {deletingSprintId && (
+          <div style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(255, 255, 255, 0.7)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 50,
+            borderRadius: '8px',
+            backdropFilter: 'blur(2px)'
+          }}>
+            <div style={{ textAlign: 'center' }}>
+              <div style={{
+                display: 'inline-block',
+                width: '40px',
+                height: '40px',
+                border: '3px solid #e5e7eb',
+                borderTop: '3px solid #3b82f6',
+                borderRadius: '50%',
+                animation: 'spin 0.8s linear infinite',
+                marginBottom: '12px'
+              }} />
+              <p style={{ margin: '0', color: '#6b7280', fontSize: '14px', fontWeight: '500' }}>Deleting sprint...</p>
+            </div>
+          </div>
+        )}
         <div className="sprint-table-content">
           <div className="sprint-table-row table-header">
             <div style={{ minWidth: '90px' }}>Name</div>
@@ -708,18 +750,48 @@ export default function SprintPage() {
       )}
 
       {confirmDialog?.open && (
-        <div className="modal-overlay" onClick={() => setConfirmDialog(null)}>
+        <div className="modal-overlay" onClick={() => !deletingSprintId && setConfirmDialog(null)}>
           <div className="notification-modal" onClick={(e) => e.stopPropagation()} style={{ minWidth: '500px', maxWidth: '600px', maxHeight: '80vh', overflowY: 'auto' }}>
             <div style={{ padding: '24px' }}>
               <p style={{ marginBottom: '20px', whiteSpace: 'pre-wrap', wordWrap: 'break-word', fontSize: '14px', lineHeight: '1.6' }}>
                 {confirmDialog.message}
               </p>
               <div className="flex gap-2" style={{ marginTop: 20, justifyContent: 'flex-end' }}>
-                <button className="btn btn-secondary" onClick={() => setConfirmDialog(null)}>
+                <button 
+                  className="btn btn-secondary" 
+                  onClick={() => setConfirmDialog(null)}
+                  disabled={!!deletingSprintId}
+                >
                   Cancel
                 </button>
-                <button className="btn btn-primary" onClick={() => confirmDialog.onConfirm()}>
-                  Delete
+                <button 
+                  className="btn btn-primary" 
+                  onClick={() => confirmDialog.onConfirm()}
+                  disabled={!!deletingSprintId}
+                  style={{
+                    opacity: deletingSprintId ? 0.6 : 1,
+                    cursor: deletingSprintId ? 'not-allowed' : 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px'
+                  }}
+                >
+                  {deletingSprintId ? (
+                    <>
+                      <span style={{
+                        display: 'inline-block',
+                        width: '14px',
+                        height: '14px',
+                        border: '2px solid #f3f4f6',
+                        borderTop: '2px solid #3b82f6',
+                        borderRadius: '50%',
+                        animation: 'spin 0.8s linear infinite'
+                      }} />
+                      Deleting...
+                    </>
+                  ) : (
+                    'Delete'
+                  )}
                 </button>
               </div>
             </div>
@@ -879,7 +951,7 @@ export default function SprintPage() {
             {/* DELETE BUTTON */}
             <button
               onClick={() => {
-                if (!permissionService.canUpdateSprint(permissions)) {
+                if (!permissionService.canDeleteSprint(permissions)) {
                   showToast('You do not have permission to delete', 'error');
                   setSelectedSprintForMenu(null);
                   setMenuPosition(null);
@@ -889,23 +961,23 @@ export default function SprintPage() {
                 setSelectedSprintForMenu(null);
                 setMenuPosition(null);
               }}
-              disabled={!permissionService.canUpdateSprint(permissions)}
+              disabled={!permissionService.canDeleteSprint(permissions)}
               style={{
                 width: '100%',
                 padding: '10px 16px',
                 border: 'none',
                 backgroundColor: 'transparent',
-                cursor: permissionService.canUpdateSprint(permissions) ? 'pointer' : 'not-allowed',
+                cursor: permissionService.canDeleteSprint(permissions) ? 'pointer' : 'not-allowed',
                 fontSize: '14px',
                 fontWeight: '500',
                 textAlign: 'left',
-                color: permissionService.canUpdateSprint(permissions) ? '#dc2626' : '#d1d5db',
-                opacity: permissionService.canUpdateSprint(permissions) ? 1 : 0.5,
+                color: permissionService.canDeleteSprint(permissions) ? '#dc2626' : '#d1d5db',
+                opacity: permissionService.canDeleteSprint(permissions) ? 1 : 0.5,
                 transition: 'background-color 0.15s',
                 display: 'block'
               }}
               onMouseEnter={(e) => {
-                if (permissionService.canUpdateSprint(permissions)) {
+                if (permissionService.canDeleteSprint(permissions)) {
                   e.currentTarget.style.backgroundColor = '#fef2f2';
                 }
               }}

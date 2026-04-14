@@ -283,7 +283,7 @@ export class SprintService {
 
     // Skip permission check for admins (member is null for admins)
     if (member) {
-      await this.checkPermission(member.id, ProjectPermission.UPDATE_SPRINT);
+      await this.checkPermission(member.id, ProjectPermission.DELETE_SPRINT);
     }
 
     // If sprint has a team, verify user is a member of that team
