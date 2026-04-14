@@ -300,13 +300,17 @@ export const TeamDetailPage = () => {
     const candidates = projectMembers.filter(
       (projectMember) => {
         const role = String(projectMember.role || '').toLowerCase();
-        const isOwner = role === 'owner';
+
+        // Owner joins team via the dedicated Join Team action.
+        if (role === 'owner') {
+          return false;
+        }
 
         if (currentTeamUserIds.has(projectMember.userId)) {
           return false;
         }
 
-        if (!isOwner && occupiedUserIds.has(projectMember.userId)) {
+        if (occupiedUserIds.has(projectMember.userId)) {
           return false;
         }
 
