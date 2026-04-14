@@ -186,16 +186,7 @@ export default function GitlabMembers() {
                       )}
                     </td>
                     <td>
-                      {projectId ? (
-                        <Link
-                          to={`/projects/${projectId}/gitlab/issues?status=OPENED&overdue=1&assigneeId=${encodeURIComponent(String(member.user_id))}&assigneeName=${encodeURIComponent(member.full_name ?? member.email ?? 'Unknown')}`}
-                          className="gitlab-member-commit-link"
-                        >
-                          {member.overdue_tasks}
-                        </Link>
-                      ) : (
-                        member.overdue_tasks
-                      )}
+                      {member.overdue_tasks}
                     </td>
                   </tr>
                 ))}

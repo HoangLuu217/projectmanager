@@ -274,15 +274,6 @@ export const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
                   <i className="bi bi-shield-check sidebar-sub-link__icon" aria-hidden="true" />
                   <span>Security</span>
                 </NavLink>
-                <NavLink
-                  to={`/projects/${projectId}/gitlab/issues`}
-                  className={({ isActive }) => `sidebar-sub-link${isActive ? ' active' : ''}`}
-                  role="menuitem"
-                  onClick={() => setGitlabPinned(true)}
-                >
-                  <i className="bi bi-exclamation-circle sidebar-sub-link__icon" aria-hidden="true" />
-                  <span>Issues</span>
-                </NavLink>
               </div>
             </div>
             <div

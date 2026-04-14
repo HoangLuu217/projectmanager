@@ -3,7 +3,6 @@ import { AppDataSource } from '../config/database'
 import { GitlabConfig } from '../models/gitlab-config.model'
 import { Project } from '../models/project.model'
 import { ProjectMember, ProjectRole } from '../models/project-member.model'
-import { GitlabIssue } from '../models/gitlab-issue.model'
 import { Vulnerability, VulnerabilityStatus, VulnerabilitySeverity, VulnerabilityScanner } from '../models/vulnerability.model'
 import * as gitlabService from '../services/gitlab.service'
 import { emitProjectActivityChanged } from '../socket/team-realtime.socket'
@@ -98,9 +97,6 @@ function runWebhookSyncInBackground(projectId: number, eventType: string): void 
       } else if (eventType === 'Pipeline Hook') {
         const saved = await gitlabService.syncPipelines(projectId);
         result.pipelines_synced = saved;
-      } else if (eventType === 'Issues Hook') {
-        const saved = await gitlabService.syncIssues(projectId);
-        result.issues_synced = saved;
       } else {
         result.message = `Event "${eventType}" received but not handled`;
       }
@@ -920,176 +916,6 @@ async syncVulnerabilities(req: Request, res: Response): Promise<Response> {
       });
     }
 
-    return res.status(500).json({ message });
-  }
-}
-
-// POST /api/gitlab/sync/:projectId/issues
-async syncIssues(req: Request, res: Response): Promise<Response> {
-  try {
-    const saved = await gitlabService.syncIssues(Number(req.params.projectId));
-    return res.status(200).json({ message: `Đã sync ${saved} issues mới`, count: saved });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Lỗi sync issues';
-    return res.status(500).json({ message });
-  }
-}
-
-// GET /api/gitlab/:projectId/issues
-async getIssues(req: Request, res: Response): Promise<Response> {
-  try {
-    const projectId = Number(req.params.projectId);
-    console.log('[getIssues] Controller - fetching for project:', projectId);
-    
-    const data = await gitlabService.getIssues(projectId);
-    console.log('[getIssues] Controller - received', data.length, 'issues');
-    
-    return res.status(200).json(data);
-  } catch (error: any) {
-    const errorMsg = error?.message || 'Lỗi lấy issues';
-    console.error('[getIssues] Controller error:', {
-      message: errorMsg,
-      code: error?.code,
-      detail: error?.detail,
-      stack: error?.stack
-    });
-    
-    // Return empty array instead of 500 error
-    console.log('[getIssues] Returning empty array to prevent 500');
-    return res.status(200).json([]);
-  }
-}
-
-// GET /api/gitlab/:projectId/issues/:issueId
-async getIssue(req: Request, res: Response): Promise<Response> {
-  try {
-    const data = await gitlabService.getIssueById(Number(req.params.projectId), Number(req.params.issueId));
-    if (!data) {
-      return res.status(404).json({ message: 'Không tìm thấy issue' });
-    }
-    return res.status(200).json(data);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Lỗi lấy issue';
-    return res.status(500).json({ message });
-  }
-}
-
-// POST /api/gitlab/:projectId/issues
-async createIssue(req: Request, res: Response): Promise<Response> {
-  try {
-    const { title, description, labels, assignee_id, task_id, due_date } = req.body;
-    const projectId = Number(req.params.projectId);
-    console.log('[createIssue] Request:', { projectId, title, description, labels, assignee_id, task_id, due_date });
-    
-    if (!title) {
-      return res.status(400).json({ message: 'Title là bắt buộc' });
-    }
-    
-    const parsedDueDate = due_date ? new Date(due_date) : null;
-    
-    try {
-      const issue = await gitlabService.createGitlabIssue(
-        projectId,
-        title,
-        description,
-        labels,
-        assignee_id ?? null,
-        task_id ?? null,
-        parsedDueDate
-      );
-      
-      console.log('[createIssue] Successfully created issue:', { id: issue.id, iid: issue.gitlab_issue_id });
-      return res.status(201).json(issue);
-    } catch (serviceError: any) {
-      console.error('[createIssue] Service error:', {
-        message: serviceError?.message,
-        code: serviceError?.code,
-        detail: serviceError?.detail,
-        stack: serviceError?.stack
-      });
-      throw serviceError;
-    }
-  } catch (error: any) {
-    const message = error instanceof Error ? error.message : 'Lỗi tạo issue';
-    console.error('[createIssue] Controller error:', {
-      message,
-      code: error?.code,
-      detail: error?.detail,
-      stack: error?.stack
-    });
-    return res.status(500).json({ 
-      message, 
-      debug: {
-        error: message,
-        code: error?.code,
-        detail: error?.detail,
-      }
-    });
-  }
-}
-
-// PUT /api/gitlab/:projectId/issues/:issueId
-async updateIssue(req: Request, res: Response): Promise<Response> {
-  try {
-    const { title, description, labels, assignee_id } = req.body;
-    console.log('[updateIssue Controller] Request body:', { title, description, labels, assignee_id });
-    const issue = await gitlabService.updateGitlabIssue(
-      Number(req.params.projectId),
-      Number(req.params.issueId),
-      { title, description, labels, assignee_id }
-    );
-    console.log('[updateIssue Controller] Response issue:', {
-      id: issue?.id,
-      title: issue?.title,
-      assignee_id: issue?.assignee_id,
-      assignee: issue?.assignee ? { id: issue.assignee.id, full_name: issue.assignee.full_name } : null,
-    });
-    return res.status(200).json(issue);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Lỗi cập nhật issue';
-    console.error('[updateIssue Controller] Error:', message);
-    return res.status(500).json({ message });
-  }
-}
-
-// POST /api/gitlab/:projectId/issues/:issueId/close
-async closeIssue(req: Request, res: Response): Promise<Response> {
-  try {
-    const issue = await gitlabService.closeGitlabIssue(
-      Number(req.params.projectId),
-      Number(req.params.issueId)
-    );
-    return res.status(200).json(issue);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Lỗi đóng issue';
-    return res.status(500).json({ message });
-  }
-}
-
-// POST /api/gitlab/:projectId/issues/:issueId/reopen
-async reopenIssue(req: Request, res: Response): Promise<Response> {
-  try {
-    const issue = await gitlabService.reopenGitlabIssue(
-      Number(req.params.projectId),
-      Number(req.params.issueId)
-    );
-    return res.status(200).json(issue);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Lỗi mở lại issue';
-    return res.status(500).json({ message });
-  }
-}
-
-// DELETE /api/gitlab/:projectId/issues/:issueId
-async deleteIssue(req: Request, res: Response): Promise<Response> {
-  try {
-    const deleted = await gitlabService.deleteGitlabIssue(
-      Number(req.params.projectId),
-      Number(req.params.issueId)
-    );
-    return res.status(200).json({ message: 'Đã xóa issue', data: deleted });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Lỗi xóa issue';
     return res.status(500).json({ message });
   }
 }
