@@ -90,14 +90,29 @@ function runWebhookSyncInBackground(projectId: number, eventType: string): void 
       });
 
       if (eventType === 'Push Hook' || eventType === 'Tag Push Hook') {
-        const saved = await gitlabService.syncCommits(projectId);
-        result.commits_synced = saved;
+        try {
+          const saved = await gitlabService.syncCommits(projectId, { maxPages: 2 });
+          result.commits_synced = saved;
+        } catch (commitsError) {
+          console.error('[gitlab-webhook] commits sync error:', commitsError);
+          result.commits_warning = commitsError instanceof Error ? commitsError.message : 'Error syncing commits';
+        }
       } else if (eventType === 'Merge Request Hook') {
-        const saved = await gitlabService.syncMergeRequests(projectId);
-        result.merge_requests_synced = saved;
+        try {
+          const saved = await gitlabService.syncMergeRequests(projectId, { maxPages: 2 });
+          result.merge_requests_synced = saved;
+        } catch (mrError) {
+          console.error('[gitlab-webhook] merge requests sync error:', mrError);
+          result.merge_requests_warning = mrError instanceof Error ? mrError.message : 'Error syncing merge requests';
+        }
       } else if (eventType === 'Pipeline Hook') {
-        const saved = await gitlabService.syncPipelines(projectId);
-        result.pipelines_synced = saved;
+        try {
+          const saved = await gitlabService.syncPipelines(projectId, { maxPages: 2 });
+          result.pipelines_synced = saved;
+        } catch (pipelineError) {
+          console.error('[gitlab-webhook] pipelines sync error:', pipelineError);
+          result.pipelines_warning = pipelineError instanceof Error ? pipelineError.message : 'Error syncing pipelines';
+        }
 
         try {
           const vulnerabilitiesSaved = await gitlabService.syncVulnerabilities(projectId);
@@ -569,6 +584,37 @@ export class GitlabController {
         return res.status(403).json({ message: 'GitLab token does not have permission to read changes.' });
       }
 
+      return res.status(500).json({ message });
+    }
+  }
+
+  // POST /api/gitlab/:projectId/merge-requests/:mrIid/files/viewed
+  async setMergeRequestFileViewed(req: Request, res: Response): Promise<Response> {
+    try {
+      const projectId = Number(req.params.projectId);
+      const mrIid = String(req.params.mrIid || '');
+      const filePath = String(req.body?.file_path || '').trim();
+      const viewed = Boolean(req.body?.viewed);
+      const actorUserId = Number((req as AuthenticatedRequest).user?.sub);
+
+      if (!Number.isFinite(projectId) || !mrIid || !filePath) {
+        return res.status(400).json({ message: 'projectId, mrIid, file_path are required' });
+      }
+
+      if (!Number.isFinite(actorUserId) || actorUserId <= 0) {
+        return res.status(401).json({ message: 'Unauthorized' });
+      }
+
+      const result = await gitlabService.setMergeRequestFileViewed(projectId, mrIid, filePath, viewed, actorUserId);
+      return res.status(200).json({
+        viewed,
+        file_path: filePath,
+        synced: result.synced,
+        mode: result.mode,
+        detail: result.detail,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to set viewed state';
       return res.status(500).json({ message });
     }
   }

@@ -827,12 +827,13 @@ export async function testProjectWebhook(
 	throw new Error(getAxiosErrorMessage(lastError));
 }
 
-export async function syncCommits(projectId: number): Promise<number> {
+export async function syncCommits(projectId: number, options?: { maxPages?: number }): Promise<number> {
 	const config = await getConfig(projectId);
 	let data: any[] = [];
 	let page = 1;
 	const perPage = 100;
-	while (page <= 20) {
+	const maxPages = options?.maxPages ?? 20;
+	while (page <= maxPages) {
 		const response = await axios.get(
 			`${gitlabApiBaseUrl}/projects/${config.repo_id}/repository/commits`,
 			{
@@ -899,12 +900,13 @@ export async function syncCommits(projectId: number): Promise<number> {
 	return saved;
 }
 
-export async function syncMergeRequests(projectId: number): Promise<number> {
+export async function syncMergeRequests(projectId: number, options?: { maxPages?: number }): Promise<number> {
 	const config = await getConfig(projectId);
 	let data: any[] = [];
 	let page = 1;
 	const perPage = 100;
-	while (page <= 20) {
+	const maxPages = options?.maxPages ?? 20;
+	while (page <= maxPages) {
 		const response = await axios.get(
 			`${gitlabApiBaseUrl}/projects/${config.repo_id}/merge_requests`,
 			{
@@ -985,12 +987,13 @@ export async function syncMergeRequests(projectId: number): Promise<number> {
 	return saved;
 }
 
-export async function syncPipelines(projectId: number): Promise<number> {
+export async function syncPipelines(projectId: number, options?: { maxPages?: number }): Promise<number> {
 	const config = await getConfig(projectId);
 	let data: any[] = [];
 	let page = 1;
 	const perPage = 100;
-	while (page <= 20) {
+	const maxPages = options?.maxPages ?? 20;
+	while (page <= maxPages) {
 		const response = await axios.get(
 			`${gitlabApiBaseUrl}/projects/${config.repo_id}/pipelines`,
 			{
@@ -1742,6 +1745,123 @@ export async function getChangedFiles(
 	throw new Error('Either mr_iid or commit_sha is required');
 }
 
+export async function setMergeRequestFileViewed(
+	projectId: number,
+	mrIid: string,
+	filePath: string,
+	viewed: boolean,
+	userId: number,
+): Promise<{ synced: boolean; mode: 'gitlab' | 'local'; detail: string }> {
+	const config = await getConfig(projectId);
+	const userProviderRepo = AppDataSource.getRepository(UserProvider);
+	const provider = await userProviderRepo.findOne({
+		where: { user_id: userId, provider: AuthProvider.GITLAB },
+	});
+
+	const headers: Record<string, string> =
+		provider?.access_token
+			? { Authorization: `Bearer ${provider.access_token}` }
+			: { 'PRIVATE-TOKEN': config.access_token };
+
+	const encodedMrIid = encodeURIComponent(mrIid);
+	const encodedPath = encodeURIComponent(filePath);
+	const method = viewed ? 'post' : 'delete';
+
+	const restCandidates = [
+		`${gitlabApiBaseUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}/viewed_files?path=${encodedPath}`,
+		`${gitlabApiBaseUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}/viewed?path=${encodedPath}`,
+	];
+
+	for (const url of restCandidates) {
+		try {
+			const response = await axios({
+				method,
+				url,
+				headers,
+				data: { path: filePath, viewed },
+				validateStatus: () => true,
+			});
+
+			if ([200, 201, 202, 204].includes(response.status)) {
+				return { synced: true, mode: 'gitlab', detail: 'Synced via REST viewed endpoint' };
+			}
+		} catch {
+			// Continue to next strategy.
+		}
+	}
+
+	const graphqlBase = process.env.GITLAB_BASE_URL ?? gitlabApiBaseUrl.replace(/\/api\/v4\/?$/, '');
+	const graphqlUrl = `${graphqlBase.replace(/\/$/, '')}/api/graphql`;
+	const projectPath = (() => {
+		const repoUrl = config.gitlab_repo_url;
+		if (repoUrl && repoUrl.includes('/')) {
+			try {
+				const parsed = new URL(repoUrl);
+				return parsed.pathname.replace(/^\//, '').replace(/\.git$/, '');
+			} catch {
+				const cleaned = repoUrl.replace(/\.git$/, '');
+				const idx = cleaned.indexOf('gitlab.com/');
+				if (idx >= 0) return cleaned.slice(idx + 'gitlab.com/'.length);
+			}
+		}
+		return String(config.repo_id);
+	})();
+
+	const graphqlMutations = [
+		`mutation($projectPath: ID!, $iid: String!, $path: String!, $viewed: Boolean!) {
+			markMergeRequestDiffFileViewed(input: { projectPath: $projectPath, iid: $iid, path: $path, viewed: $viewed }) { errors }
+		}`,
+		`mutation($projectPath: ID!, $iid: String!, $path: String!, $viewed: Boolean!) {
+			mergeRequestSetFileViewed(input: { projectPath: $projectPath, iid: $iid, path: $path, viewed: $viewed }) { errors }
+		}`,
+		`mutation($projectPath: ID!, $iid: String!, $path: String!, $viewed: Boolean!) {
+			mergeRequestSetViewed(input: { projectPath: $projectPath, iid: $iid, path: $path, viewed: $viewed }) { errors }
+		}`,
+	];
+
+	for (const mutation of graphqlMutations) {
+		try {
+			const response = await axios.post(
+				graphqlUrl,
+				{
+					query: mutation,
+					variables: {
+						projectPath,
+						iid: String(mrIid),
+						path: filePath,
+						viewed,
+					},
+				},
+				{
+					headers: { ...headers, 'Content-Type': 'application/json' },
+					validateStatus: () => true,
+				},
+			);
+
+			if (response.status !== 200) {
+				continue;
+			}
+
+			const errors = response.data?.errors;
+			if (Array.isArray(errors) && errors.length > 0) {
+				continue;
+			}
+
+			if (response.data?.data) {
+				return { synced: true, mode: 'gitlab', detail: 'Synced via GraphQL viewed mutation' };
+			}
+		} catch {
+			// Continue to fallback.
+		}
+	}
+
+	return {
+		synced: false,
+		mode: 'local',
+		detail: 'GitLab does not expose a compatible viewed-file API for this token/version',
+	};
+}
+
 export async function syncVulnerabilities(projectId: number): Promise<number> {
 	const config = await getConfig(projectId);
 	const headers = { 'PRIVATE-TOKEN': config.access_token };
@@ -1943,6 +2063,23 @@ export async function getMergeRequestSummary(projectId: number, mrIid: string) {
   const headers = { 'PRIVATE-TOKEN': config.access_token };
   const encodedMrIid = encodeURIComponent(mrIid);
   const gbUrl = process.env.GITLAB_API_BASE_URL || 'https://gitlab.com/api/v4';
+
+	const normalizePipelineStatus = (status?: string | null): PipelineStatus | null => {
+		const normalized = String(status ?? '').toLowerCase();
+		if (normalized === 'success' || normalized === 'skipped') return PipelineStatus.SUCCESS;
+		if (normalized === 'failed' || normalized === 'canceled') return PipelineStatus.FAILED;
+		if (
+			normalized === 'running' ||
+			normalized === 'pending' ||
+			normalized === 'created' ||
+			normalized === 'preparing' ||
+			normalized === 'waiting_for_resource' ||
+			normalized === 'manual'
+		) {
+			return PipelineStatus.RUNNING;
+		}
+		return null;
+	};
   
   const [mrResponse, commitsResponse, changesResponse, pipelinesResponse] = await Promise.all([
     axios.get(`${gbUrl}/projects/${config.repo_id}/merge_requests/${encodedMrIid}`, { headers }),
@@ -1954,6 +2091,11 @@ export async function getMergeRequestSummary(projectId: number, mrIid: string) {
   const commitsCountHeader = Number(commitsResponse.headers?.['x-total']);
   const pipelinesCountHeader = Number(pipelinesResponse.headers?.['x-total']);
   const changes = Array.isArray(changesResponse.data?.changes) ? changesResponse.data.changes : [];
+	const pipelineRows = Array.isArray(pipelinesResponse.data) ? pipelinesResponse.data : [];
+	const headPipeline = mrResponse.data?.head_pipeline ?? null;
+	const latestPipeline = headPipeline || pipelineRows[0] || null;
+	const latestPipelineId = Number(latestPipeline?.id);
+	const latestPipelineStatus = normalizePipelineStatus(latestPipeline?.status);
   
   return {
     id: mrResponse.data?.id,
@@ -1966,8 +2108,11 @@ export async function getMergeRequestSummary(projectId: number, mrIid: string) {
     sha: mrResponse.data?.sha ?? null,
     web_url: mrResponse.data?.web_url ?? null,
     updated_at: mrResponse.data?.updated_at ?? null,
+		pipeline_id: Number.isFinite(latestPipelineId) ? latestPipelineId : null,
+		pipeline_status: latestPipelineStatus,
+		pipeline_updated_at: latestPipeline?.updated_at ?? null,
     commits_count: Number.isFinite(commitsCountHeader) ? commitsCountHeader : (Array.isArray(commitsResponse.data) ? commitsResponse.data.length : 0),
-    pipelines_count: Number.isFinite(pipelinesCountHeader) ? pipelinesCountHeader : (Array.isArray(pipelinesResponse.data) ? pipelinesResponse.data.length : 0),
+		pipelines_count: Number.isFinite(pipelinesCountHeader) ? pipelinesCountHeader : pipelineRows.length,
     changes_count: changes.length,
       force_remove_source_branch: mrResponse.data?.force_remove_source_branch ?? false,
       squash: mrResponse.data?.squash ?? false,
