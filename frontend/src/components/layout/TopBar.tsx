@@ -157,6 +157,45 @@ export const TopBar = ({ user, notificationsCount, onToggleSidebar }: TopBarProp
     };
   }, [toastMessage]);
 
+  useEffect(() => {
+    if (!isNotificationOpen) {
+      setNotificationPopoverStyle(undefined);
+      return;
+    }
+
+    const updateNotificationPopoverPosition = () => {
+      const buttonRect = notificationButtonRef.current?.getBoundingClientRect();
+      if (!buttonRect) return;
+
+      const viewportPadding = window.innerWidth <= 560 ? 12 : 16;
+      const preferredWidth = 420;
+      const isNarrowScreen = window.innerWidth <= 560;
+      const width = Math.min(preferredWidth, Math.max(260, window.innerWidth - viewportPadding * 2));
+      const top = buttonRect.bottom + 10;
+      const maxHeight = Math.max(220, window.innerHeight - top - viewportPadding);
+
+      setNotificationPopoverStyle({
+        position: 'fixed',
+        top: `${Math.round(top)}px`,
+        right: `${viewportPadding}px`,
+        left: isNarrowScreen ? `${viewportPadding}px` : 'auto',
+        width: isNarrowScreen ? 'auto' : `${Math.round(width)}px`,
+        maxWidth: `calc(100vw - ${viewportPadding * 2}px)`,
+        maxHeight: `${Math.round(maxHeight)}px`,
+      });
+    };
+
+    const rafId = window.requestAnimationFrame(updateNotificationPopoverPosition);
+    window.addEventListener('resize', updateNotificationPopoverPosition);
+    window.addEventListener('scroll', updateNotificationPopoverPosition, true);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', updateNotificationPopoverPosition);
+      window.removeEventListener('scroll', updateNotificationPopoverPosition, true);
+    };
+  }, [isNotificationOpen]);
+
   const loadNotifications = async () => {
     if (!user?.id) return;
     try {
@@ -351,7 +390,7 @@ export const TopBar = ({ user, notificationsCount, onToggleSidebar }: TopBarProp
             {displayCount > 0 && <span className="badge">{displayCount}</span>}
           </button>
           {isNotificationOpen && (
-            <div className="notification-popover">
+            <div className="notification-popover" style={notificationPopoverStyle}>
               <div className="notification-popover__header">
                 <p className="notification-title">Notifications</p>
                 <div className="notification-popover__actions">
