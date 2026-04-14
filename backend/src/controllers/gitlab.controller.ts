@@ -625,28 +625,25 @@ export class GitlabController {
       const previousStatus = vuln.status;
       const previousAssigneeId = vuln.assigned_to;
       const actorUserId = (req as AuthenticatedRequest).user?.sub ?? null;
+      if (!actorUserId) return res.status(401).json({ message: 'Unauthorized' });
+
+      const configRepo = AppDataSource.getRepository(GitlabConfig);
+      const config = await configRepo.findOneBy({ id: vuln.gitlab_config_id });
+      if (!config) {
+        return res.status(404).json({ message: 'Khong tim thay GitLab config cua vulnerability' });
+      }
+
+      const memberRepo = AppDataSource.getRepository(ProjectMember);
+      const actorMember = await memberRepo.findOne({
+        where: { projectId: config.project_id, userId: actorUserId },
+      });
+      if (!actorMember) return res.status(403).json({ message: 'Forbidden' });
 
       // Owner-only cho việc gán assignee và đặt/chỉnh deadline.
       const isAssigneeUpdate = Object.prototype.hasOwnProperty.call(req.body, 'assigned_to');
       const isDeadlineUpdate = Object.prototype.hasOwnProperty.call(req.body, 'due_date');
       if (isAssigneeUpdate || isDeadlineUpdate) {
-        const userId = (req as AuthenticatedRequest).user?.sub;
-        if (!userId) {
-          return res.status(401).json({ message: 'Unauthorized' });
-        }
-
-        const configRepo = AppDataSource.getRepository(GitlabConfig);
-        const config = await configRepo.findOneBy({ id: vuln.gitlab_config_id });
-        if (!config) {
-          return res.status(404).json({ message: 'Khong tim thay GitLab config cua vulnerability' });
-        }
-
-        const memberRepo = AppDataSource.getRepository(ProjectMember);
-        const member = await memberRepo.findOne({
-          where: { projectId: config.project_id, userId },
-        });
-
-        if (!member || member.role !== ProjectRole.OWNER) {
+        if (actorMember.role !== ProjectRole.OWNER) {
           return res.status(403).json({
             message: 'Chi Owner moi duoc set assignee va deadline cho vulnerability',
           });
@@ -716,41 +713,47 @@ export class GitlabController {
         }
       }
 
+      const effectiveAssigneeIdForValidation =
+        Object.prototype.hasOwnProperty.call(req.body, 'assigned_to')
+          ? (assigned_to ?? null)
+          : vuln.assigned_to;
+
+      // Phân quyền cho update evidence links
+      if (hasFixEvidenceInput) {
+        if (actorUserId !== effectiveAssigneeIdForValidation && actorMember.role !== ProjectRole.OWNER) {
+          return res.status(403).json({
+             message: 'Chỉ người được phân công (Assignee) mới được phép cập nhật link Merge Request (fix evidence).',
+          });
+        }
+        if (actorUserId !== effectiveAssigneeIdForValidation && actorMember.role === ProjectRole.OWNER) {
+          return res.status(403).json({
+             message: 'Owner không được phép điền hoặc sửa link Merge Request của developer đang xử lý.',
+          });
+        }
+      }
+
+      if (hasVerifyEvidenceInput) {
+        if (actorMember.role !== ProjectRole.OWNER) {
+          return res.status(403).json({
+             message: 'Chỉ Owner mới được phép điền link Verify và đánh giá.',
+          });
+        }
+      }
+
       // Phân quyền chuyển trạng thái theo workflow:
       // Chỉ người đang được assign mới được đổi trạng thái (kể cả owner).
       if (status && nextStatus !== previousStatus) {
-        if (!actorUserId) {
-          return res.status(401).json({ message: 'Unauthorized' });
-        }
-
-        const config = await AppDataSource.getRepository(GitlabConfig).findOneBy({ id: vuln.gitlab_config_id });
-        if (!config) {
-          return res.status(404).json({ message: 'Khong tim thay GitLab config cua vulnerability' });
-        }
-
-        const actorMember = await AppDataSource.getRepository(ProjectMember).findOne({
-          where: { projectId: config.project_id, userId: actorUserId },
-        });
-        if (!actorMember) {
-          return res.status(403).json({ message: 'Forbidden' });
-        }
-
-        const effectiveAssigneeId =
-          Object.prototype.hasOwnProperty.call(req.body, 'assigned_to')
-            ? (assigned_to ?? null)
-            : vuln.assigned_to;
-
         // Nếu là chuyển từ FIXED sang VERIFIED, thường là do Mentor/QA làm
-        // Chúng ta cho phép Project Owner hoặc chính Assignee thực hiện việc này
+        // Yêu cầu: CHỈ Owner mới được duyệt
         if (nextStatus === VulnerabilityStatus.VERIFIED && previousStatus === VulnerabilityStatus.FIXED) {
-          if (actorMember.role !== ProjectRole.OWNER && actorUserId !== effectiveAssigneeId) {
+          if (actorMember.role !== ProjectRole.OWNER) {
              return res.status(403).json({
-               message: 'Chỉ Owner hoặc người xử lý (Assignee) mới được chuyển trạng thái sang VERIFIED',
+               message: 'Chỉ Owner mới được phép chuyển trạng thái sang VERIFIED',
              });
           }
         } else {
           // Các trạng thái khác (OPEN -> IN_PROGRESS -> FIXED) chỉ cho chính Assignee làm
-          if (!effectiveAssigneeId || actorUserId !== effectiveAssigneeId) {
+          if (!effectiveAssigneeIdForValidation || actorUserId !== effectiveAssigneeIdForValidation) {
             return res.status(403).json({
               message: 'Chỉ người đang được assign mới được chuyển trạng thái vulnerability',
             });
@@ -759,10 +762,6 @@ export class GitlabController {
       }
 
       // Chỉ cho phép đổi trạng thái khi đã có người được assign xử lý.
-      const effectiveAssigneeIdForValidation =
-        Object.prototype.hasOwnProperty.call(req.body, 'assigned_to')
-          ? (assigned_to ?? null)
-          : vuln.assigned_to;
       if (status && nextStatus !== VulnerabilityStatus.OPEN && !effectiveAssigneeIdForValidation) {
         return res.status(400).json({
           message: 'Vulnerability chua duoc assign. Owner can set assignee + deadline truoc khi doi status.',
@@ -873,6 +872,26 @@ export class GitlabController {
         } catch (notifyError) {
           console.error('[vulnerability] owner fixed-notification failed:', notifyError);
         }
+      }
+
+      try {
+        const configRepo = AppDataSource.getRepository(GitlabConfig);
+        const config = await configRepo.findOneBy({ id: vuln.gitlab_config_id });
+        if (config) {
+          emitProjectActivityChanged({
+            type: 'changed',
+            team_id: 0,
+            project_id: config.project_id,
+            source: 'gitlab-activity',
+            occurred_at: new Date().toISOString(),
+            data: {
+              event: 'vulnerability_updated',
+              phase: 'synced',
+            },
+          });
+        }
+      } catch (err) {
+        console.error('[vulnerability] emit project activity failed:', err);
       }
 
       return res.status(200).json(vuln);
