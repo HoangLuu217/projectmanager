@@ -50,6 +50,22 @@ class NotificationService {
   private notificationRepo = AppDataSource.getRepository(Notification);
   private userRepo = AppDataSource.getRepository(User);
 
+  private async sendEmailNotification(
+    input: CreateNotificationInput,
+    user: User,
+    from: string,
+  ): Promise<void> {
+    const { subject, text, html } = this.buildEmailContent(input, user);
+
+    await mailerTransporter.sendMail({
+      from,
+      to: user.email,
+      subject,
+      text,
+      html,
+    });
+  }
+
   async getByUserId(userId: number, options?: { isRead?: boolean; limit?: number }) {
     const qb = this.notificationRepo
       .createQueryBuilder("n")
@@ -224,9 +240,9 @@ class NotificationService {
     }
 
     if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
-      console.log(`[Notification] SMTP configured, attempting to send email to ${user.email}`);
-      try {
-        const { subject, text, html } = this.buildEmailContent(
+      console.log(`[Notification] SMTP configured, queueing email to ${user.email}`);
+      setImmediate(() => {
+        void this.sendEmailNotification(
           {
             userEmail: user.email,
             type: input.type,
@@ -237,23 +253,16 @@ class NotificationService {
             actionUrl: input.actionUrl,
             actionLabel: input.actionLabel,
           },
-          user
-        );
-
-        await mailerTransporter.sendMail({
+          user,
           from,
-          to: user.email,
-          subject,
-          text,
-          html,
-        });
-        console.log(`[Notification] Email sent successfully to ${user.email}`);
-      } catch (error) {
-        console.error(
-          "[notification] Failed to send email notification by user id",
-          error
-        );
-      }
+        )
+          .then(() => {
+            console.log(`[Notification] Email sent successfully to ${user.email}`);
+          })
+          .catch((error) => {
+            console.error("[notification] Failed to send email notification by user id", error);
+          });
+      });
     } else {
       console.log(`[Notification] SMTP not configured (SMTP_HOST: ${!!process.env.SMTP_HOST}, SMTP_USER: ${!!process.env.SMTP_USER}, SMTP_PASS: ${!!process.env.SMTP_PASS})`);
     }
@@ -394,19 +403,11 @@ class NotificationService {
 
     // Send email if SMTP is fully configured
     if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
-      try {
-        const { subject, text, html } = this.buildEmailContent(input, user);
-
-        await mailerTransporter.sendMail({
-          from,
-          to: user.email,
-          subject,
-          text,
-          html,
+      setImmediate(() => {
+        void this.sendEmailNotification(input, user, from).catch((error) => {
+          console.error("[notification] Failed to send email notification", error);
         });
-      } catch (error) {
-        console.error("[notification] Failed to send email notification", error);
-      }
+      });
     }
 
     return saved;

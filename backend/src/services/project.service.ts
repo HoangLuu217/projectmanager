@@ -476,7 +476,7 @@ export class ProjectService {
         where: {
           ...vulnBaseWhere,
           status: VulnerabilityStatus.OPEN,
-          due_date: LessThan(todayDate.toISOString().slice(0, 10)),
+          due_date: LessThan(todayDate.toISOString().slice(0, 10) as any),
         },
       });
     }
@@ -499,7 +499,7 @@ export class ProjectService {
       where: {
         ...taskBaseWhere,
         status: Not(TaskStatus.DONE),
-        due_date: LessThan(todayDate.toISOString().slice(0, 10)),
+        due_date: LessThan(todayDate.toISOString().slice(0, 10) as any),
       },
     });
     const totalSprints = await this.sprintRepo.count({
@@ -556,26 +556,42 @@ export class ProjectService {
 
     const calculateFallbackMemberScore = (
       codeActivity: { commits_last_30_days: number; active_days_last_30_days: number },
-      pipelineQuality: { success_rate: number; average_coverage: number },
-      mergeRequestMetrics: { review_cycles_estimated: number; pending_review_over_24h: number; pending_review_over_48h: number },
-      securityMetrics: { critical_or_high_open: number; overdue_vulnerabilities: number },
-      deliveryMetrics: { overdue_tasks: number; sprint_completion_rate: number },
+      pipelineMetrics: { success_rate: number; failed_pipelines: number },
+      mergeRequestMetrics: {
+        open_merge_requests: number;
+        merged_merge_requests: number;
+        review_cycles_estimated: number;
+        pending_review_over_24h: number;
+        pending_review_over_48h: number;
+      },
+      securityMetrics: { open_vulnerabilities: number },
     ) => {
       const codeActivityScore = Math.min(100, Math.round(codeActivity.commits_last_30_days * 2 + codeActivity.active_days_last_30_days * 2));
-      const pipelineQualityScore = Math.min(100, Math.round(pipelineQuality.success_rate * 0.55 + pipelineQuality.average_coverage * 0.45));
-      const reviewEffectivenessScore = Math.max(
+
+      const pipelineScore = Math.max(
         0,
-        Math.round(100 - mergeRequestMetrics.pending_review_over_24h * 4 - mergeRequestMetrics.pending_review_over_48h * 6 - mergeRequestMetrics.review_cycles_estimated * 2),
+        Math.min(100, Math.round(pipelineMetrics.success_rate - pipelineMetrics.failed_pipelines * 3)),
       );
-      const securityDeliveryScore = Math.max(
+
+      const reviewScore = Math.max(
         0,
-        Math.round(
-          100 - securityMetrics.critical_or_high_open * 8 - securityMetrics.overdue_vulnerabilities * 5 - deliveryMetrics.overdue_tasks * 1 - (100 - deliveryMetrics.sprint_completion_rate) * 0.5,
+        Math.min(
+          100,
+          Math.round(
+            60 +
+              mergeRequestMetrics.merged_merge_requests * 4 -
+              mergeRequestMetrics.open_merge_requests * 2 -
+              mergeRequestMetrics.pending_review_over_24h * 4 -
+              mergeRequestMetrics.pending_review_over_48h * 6 -
+              mergeRequestMetrics.review_cycles_estimated * 2,
+          ),
         ),
       );
 
+      const securityScore = Math.max(0, Math.min(100, Math.round(100 - securityMetrics.open_vulnerabilities * 8)));
+
       return Math.round(
-        (codeActivityScore * 0.2 + pipelineQualityScore * 0.25 + reviewEffectivenessScore * 0.25 + securityDeliveryScore * 0.3) * 10,
+        (codeActivityScore * 0.25 + pipelineScore * 0.25 + reviewScore * 0.3 + securityScore * 0.2) * 10,
       ) / 10;
     };
 
@@ -725,7 +741,7 @@ export class ProjectService {
                 gitlab_config_id: configId,
                 assigned_to: member.userId,
                 status: VulnerabilityStatus.OPEN,
-                due_date: LessThan(todayDate.toISOString().slice(0, 10)),
+                due_date: LessThan(todayDate.toISOString().slice(0, 10) as any),
               },
             }),
             this.taskRepo.count({
@@ -788,10 +804,18 @@ export class ProjectService {
           const fallbackScore = hasAnyActivity
             ? calculateFallbackMemberScore(
                 { commits_last_30_days: commits, active_days_last_30_days: activeDays },
-                { success_rate: totalPipelines > 0 ? Math.round((successPipelines / totalPipelines) * 100) : 0, average_coverage: Math.round(avgPipelineCoverage * 10) / 10 },
-                { review_cycles_estimated: reviewCyclesEstimated, pending_review_over_24h: pendingReview24h, pending_review_over_48h: pendingReview48h },
-                { critical_or_high_open: criticalOrHighOpen, overdue_vulnerabilities: overdueVulns },
-                { overdue_tasks: overdueTasks, sprint_completion_rate: totalSprintTasksCount > 0 ? Math.round((completedSprintTasksCount / totalSprintTasksCount) * 100) : 0 },
+                {
+                  success_rate: totalPipelines > 0 ? Math.round((successPipelines / totalPipelines) * 100) : 0,
+                  failed_pipelines: failedPipelines,
+                },
+                {
+                  open_merge_requests: openMrs,
+                  merged_merge_requests: mergedMrs,
+                  review_cycles_estimated: reviewCyclesEstimated,
+                  pending_review_over_24h: pendingReview24h,
+                  pending_review_over_48h: pendingReview48h,
+                },
+                { open_vulnerabilities: openVulns },
               )
             : 0;
 

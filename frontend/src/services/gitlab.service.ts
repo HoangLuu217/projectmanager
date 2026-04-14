@@ -177,6 +177,9 @@ export type Vulnerability = {
   cve?: string | null;
   fix_evidence_url?: string | null;
   verify_evidence_url?: string | null;
+  review_note?: string | null;
+  reviewed_by?: number | null;
+  reviewed_at?: string | null;
 };
 
 export type UpdateVulnerabilityPayload = {
@@ -185,6 +188,8 @@ export type UpdateVulnerabilityPayload = {
   due_date?: string | null;
   fix_evidence_url?: string | null;
   verify_evidence_url?: string | null;
+  review_action?: 'reject';
+  review_note?: string | null;
 };
 
 export type GitlabProjectWebhook = {

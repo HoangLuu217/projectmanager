@@ -147,11 +147,6 @@ export default function GitlabPipelines() {
           Running <span>{runningCount}</span>
         </button>
 
-        <div className="gl-filter-actions-right" style={{ alignSelf: 'center' }}>
-          <button type="button" className="gl-btn-light">View analytics</button>
-          <button type="button" className="gl-btn-light">Clear runner caches</button>
-          <button type="button" className="gl-btn-primary">New pipeline</button>
-        </div>
       </div>
 
       <div className="gl-pipeline-filterbar second-row">
