@@ -84,30 +84,30 @@ export default function GitlabOverview() {
   const { projectId } = useParams();
 
   const cards = [
-    { key: 'commits', title: 'Commits (30 ngày)', value: String(kpis.commits), tone: 'good' as KpiTone, note: 'Mức độ hoạt động mã nguồn' },
-    { key: 'mrs', title: 'Open MRs', value: String(kpis.openMrs), tone: 'good' as KpiTone, note: 'Hàng chờ review' },
+    { key: 'commits', title: 'Commits (30 days)', value: String(kpis.commits), tone: 'good' as KpiTone, note: 'Code activity level' },
+    { key: 'mrs', title: 'Open MRs', value: String(kpis.openMrs), tone: 'good' as KpiTone, note: 'Review backlog' },
     {
       key: 'pipeline',
       title: 'Pipeline Success',
       value: kpis.hasPipelineData ? `${kpis.successRate}%` : '-',
       tone: kpis.hasPipelineData ? getTone('pipeline', kpis.successRate) : 'warn',
-      note: kpis.hasPipelineData ? 'Tỉ lệ pipeline thành công' : 'Chưa có dữ liệu pipeline',
+      note: kpis.hasPipelineData ? 'Pipeline success rate' : 'No pipeline data yet',
     },
     {
       key: 'vulns',
       title: 'Open Vulns',
       value: String(kpis.openVulns),
       tone: getTone('vuln', kpis.openVulns),
-      note: 'Lỗ hổng chưa xử lý',
+      note: 'Unresolved vulnerabilities',
     },
   ];
 
   if (configMissing) {
     return (
       <div className="empty-card">
-        <h3>Project chua co GitLab config</h3>
+        <h3>Project has no GitLab config</h3>
         <p>
-          Chua the hien thi commits, merge requests, pipelines va vulnerabilities. Vui long cau hinh GitLab cho project truoc khi test dashboard.
+          Commits, merge requests, pipelines, and vulnerabilities are unavailable until GitLab is configured for this project.
         </p>
       </div>
     );
@@ -118,7 +118,7 @@ export default function GitlabOverview() {
       <div className="gitlab-overview-topbar">
         {projectId ? (
           <Link to={`/projects/${projectId}/gitlab/members`} className="gitlab-overview-summary-button gitlab-overview-summary-button--secondary">
-            Xem chi tiết điểm thành viên
+            View member score details
           </Link>
         ) : <div />}
         <div className="gitlab-overview-riskline-right">
@@ -154,12 +154,12 @@ export default function GitlabOverview() {
                 ))}
               </ul>
             ) : (
-              <p>Không có gợi ý nào được tạo tự động.</p>
+              <p>No automated suggestions available.</p>
             )}
           </div>
 
           <div className="gitlab-overview-extra-details">
-            <h3 className="gitlab-overview-extra-title">Top thành viên</h3>
+            <h3 className="gitlab-overview-extra-title">Top members</h3>
             {topMembers.length > 0 ? (
               <div className="gitlab-top-members-list">
                 {topMembers.map((member) => (
@@ -170,9 +170,9 @@ export default function GitlabOverview() {
                 ))}
               </div>
             ) : hasMemberScoreData ? (
-              <p>Đang lấy dữ liệu thành viên...</p>
+              <p>Loading member data...</p>
             ) : (
-              <p>Chưa có dữ liệu điểm cá nhân cho thành viên.</p>
+              <p>No member score data available yet.</p>
             )}
           </div>
         </div>

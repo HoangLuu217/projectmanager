@@ -6,7 +6,7 @@ type SearchBoxProps = {
   placeholder?: string;
 };
 
-export const SearchBox = ({ onResultSelect, placeholder = 'Search projects, tasks, teams...' }: SearchBoxProps) => {
+export const SearchBox = ({ onResultSelect, placeholder = 'Search projects, users...' }: SearchBoxProps) => {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResult[]>([]);
   const [isOpen, setIsOpen] = useState(false);

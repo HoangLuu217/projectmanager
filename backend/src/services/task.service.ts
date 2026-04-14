@@ -4,13 +4,13 @@ import { CreateTaskDto, UpdateTaskDto } from "../dtos/task.dto";
 import { TaskHistoryService } from "./taskHistory.service";
 import { notificationService } from "./notification.service";
 import { TaskHistoryField, TaskHistory } from "../models/task-history.model";
-import { ProjectMember } from "../models/project-member.model";
+import { ProjectMember, ProjectRole } from "../models/project-member.model";
 import { ProjectMemberPermission, ProjectPermission } from "../models/project-member-permission.model";
 import { TeamMember, TeamMemberStatus } from "../models/team-member.model";
 import { Sprint } from "../models/sprint.model";
+import { Team } from "../models/team.model";
 import { In, ILike } from "typeorm";
 import { TaskComment } from "../models/task-comment.model";
-import { GitlabIssue } from "../models/gitlab-issue.model";
 import { GitlabCommit } from "../models/gitlab-commit.model";
 import { GitlabMergeRequest } from "../models/gitlab-merge-request.model";
 import { User, UserRole } from "../models/user.model";
@@ -25,6 +25,122 @@ export class TaskService {
   private userRepo = AppDataSource.getRepository(User);
   private teamMemberRepo = AppDataSource.getRepository(TeamMember);
   private sprintRepo = AppDataSource.getRepository(Sprint);
+  private teamRepo = AppDataSource.getRepository(Team);
+
+  // Helper: Check if task is due soon (within 3 days)
+  private isTaskDueSoon(dueDate: string | null): boolean {
+    if (!dueDate) return false;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const due = new Date(dueDate);
+    due.setHours(0, 0, 0, 0);
+    const daysUntilDue = Math.ceil((due.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+    return daysUntilDue >= 1 && daysUntilDue <= 3;
+  }
+
+  // Helper: Send due date notification
+  private async sendDueDateNotification(task: Task) {
+    if (!task.assigned_to || !task.due_date) return;
+    
+    try {
+      const assignee = await this.userRepo.findOne({
+        where: { id: task.assigned_to }
+      });
+
+      if (assignee) {
+        const appUrl = process.env.APP_URL || 'http://localhost:5173';
+        const actionUrl = task.sprint_id 
+          ? `${appUrl}/projects/${task.project_id}/sprint/${task.sprint_id}/tasks/${task.id}`
+          : `${appUrl}/projects/${task.project_id}/tasks/${task.id}`;
+
+        const dueDate = new Date(task.due_date).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+        
+        await notificationService.sendAndSaveByUserId({
+          userId: assignee.id,
+          type: NotificationType.TASK_ASSIGNED,
+          title: `Task due soon: ${task.title}`,
+          content: `Your task "${task.title}" is due on ${dueDate}.\n\nPlease ensure it is completed on time.`,
+          refId: String(task.id),
+          refTable: NotificationRefTable.TASK,
+          actionUrl
+        });
+      }
+    } catch (error) {
+      console.error('[TaskService] Failed to send due date notification:', error);
+    }
+  }
+
+  // Helper: Send ready for demo notification to mentors
+  private async sendReadyForDemoNotification(task: Task) {
+    if (!task.gitlab_mr_url || !task.sprint_id) {
+      console.log(`[TaskService] Skipping sendReadyForDemoNotification: hasMRUrl=${!!task.gitlab_mr_url}, hasSprint=${!!task.sprint_id}`);
+      return;
+    }
+    
+    try {
+      // Get sprint to find team
+      const sprint = await this.sprintRepo.findOne({
+        where: { id: task.sprint_id }
+      });
+
+      if (!sprint || !sprint.team_id) {
+        console.log(`[TaskService] Sprint not found or no team_id`);
+        return;
+      }
+
+      // Get all mentors in the team
+      const mentors = await this.teamMemberRepo.find({
+        where: {
+          team_id: sprint.team_id,
+          status: TeamMemberStatus.ACTIVE
+        },
+        relations: ['user']
+      });
+
+      console.log(`[TaskService] Found ${mentors.length} team members in team ${sprint.team_id}`);
+
+      // Filter for mentors by their project role
+      for (const mentor of mentors) {
+        try {
+          const projectMember = await this.memberRepo.findOne({
+            where: {
+              projectId: task.project_id,
+              userId: mentor.user_id,
+            }
+          });
+
+          console.log(`[TaskService] Mentor ${mentor.user_id}: projectRole=${projectMember?.role}`);
+
+          // Send to mentors and owners
+          if (projectMember?.role === ProjectRole.MENTOR || projectMember?.role === ProjectRole.OWNER) {
+            const mentorUser = await this.userRepo.findOne({
+              where: { id: mentor.user_id }
+            });
+
+            if (mentorUser) {
+              console.log(`[TaskService] Sending READY_FOR_DEMO notification to ${mentorUser.email}`);
+              const appUrl = process.env.APP_URL || 'http://localhost:5173';
+              const actionUrl = `${appUrl}/projects/${task.project_id}/sprint/${task.sprint_id}/tasks/${task.id}`;
+
+              await notificationService.sendAndSaveByUserId({
+                userId: mentorUser.id,
+                type: NotificationType.TASK_ASSIGNED,
+                title: `Task ready for demo: ${task.title}`,
+                content: `Task "${task.title}" is ready for review and demo.\n\nMerge Request: ${task.gitlab_mr_url}\n\nPlease review and approve the task if it meets the requirements.`,
+                refId: String(task.id),
+                refTable: NotificationRefTable.TASK,
+                actionUrl
+              });
+            }
+          }
+        } catch (error) {
+          console.error('[TaskService] Failed to send ready for demo notification to mentor:', error);
+        }
+      }
+    } catch (error) {
+      console.error('[TaskService] Failed to send ready for demo notifications:', error);
+    }
+  }
 
   async checkProjectMember(projectId: number, userId: number) {
 
@@ -182,6 +298,11 @@ export class TaskService {
       console.log(`[TaskService.create] No notification sent: assigned_to=${savedTask.assigned_to}`);
     }
 
+    // Send due date notification if task is due soon
+    if (this.isTaskDueSoon(savedTask.due_date)) {
+      await this.sendDueDateNotification(savedTask);
+    }
+
     return savedTask;
   }
 
@@ -195,19 +316,42 @@ export class TaskService {
     const oldStatus = task.status;
     const member = await this.checkProjectMember(task.project_id, userId);
 
-    // Skip permission check for admins (member is null for admins)
+    // For admins, skip all permission checks (member is null for admins)
     if (member) {
+      // Non-admin users: Only OWNER, MENTOR, or assigned person can change status
+      const isOwnerOrMentor = member.role === ProjectRole.OWNER || member.role === ProjectRole.MENTOR;
+      const isAssignedToTask = task.assigned_to === userId;
+
+      if (!isOwnerOrMentor && !isAssignedToTask) {
+        throw new Error("You do not have permission to change task status. Only project owner, mentor, or the assigned person can change task status.");
+      }
+
+      // Only MENTOR or OWNER can move to DONE status
+      if (status === TaskStatus.DONE && !isOwnerOrMentor) {
+        throw new Error("Only project owner or mentor can mark task as done.");
+      }
+
+      // Also need UPDATE_TASK permission
       await this.checkPermission(member.id, ProjectPermission.UPDATE_TASK);
+    } else {
+      // Admin bypass: can always change status
+      return;
     }
 
     // If task has a sprint with a team, verify user is a member of that team
-    if (task.sprint_id) {
-      const sprint = await this.sprintRepo.findOne({
-        where: { id: task.sprint_id }
-      });
+    // OWNER and MENTOR bypass this check since they manage the project
+    if (task.sprint_id && member) {
+      const isOwnerOrMentor = member.role === ProjectRole.OWNER || member.role === ProjectRole.MENTOR;
+      
+      // Only check team membership for non-owner/mentor users
+      if (!isOwnerOrMentor) {
+        const sprint = await this.sprintRepo.findOne({
+          where: { id: task.sprint_id }
+        });
 
-      if (sprint && sprint.team_id) {
-        await this.checkTeamMember(sprint.team_id, userId);
+        if (sprint && sprint.team_id) {
+          await this.checkTeamMember(sprint.team_id, userId);
+        }
       }
     }
 
@@ -224,6 +368,13 @@ export class TaskService {
         oldStatus,
         status
       );
+
+      // Send notification to mentors if task moved to READY_FOR_DEMO with MR link
+      console.log(`[TaskService] Status changed: ${oldStatus} → ${status}, hasMRUrl: ${!!updatedTask.gitlab_mr_url}`);
+      if (status === TaskStatus.READY_FOR_DEMO && updatedTask.gitlab_mr_url) {
+        console.log(`[TaskService] Calling sendReadyForDemoNotification for task ${updatedTask.id}`);
+        await this.sendReadyForDemoNotification(updatedTask);
+      }
 
       return updatedTask;
     }
@@ -371,17 +522,20 @@ export class TaskService {
       hasChanges = true;
     }
 
-    if (data.status !== undefined && data.status !== task.status) {
-      changes.push({
-        field: TaskHistoryField.STATUS,
-        oldValue: task.status,
-        newValue: data.status
-      });
-      task.status = data.status;
-      hasChanges = true;
-    }
+    // Note: Status changes should only be done via changeStatus() method to enforce permission checks
+    // Status cannot be updated through the update() method
+    // if (data.status !== undefined && data.status !== task.status) { ... }
 
     if (data.assigned_to !== undefined && data.assigned_to !== task.assigned_to) {
+      // Only OWNER, MENTOR, or current assignee can change assigned_to
+      // Prevent DEVELOPER from reassigning tasks to others
+      const isOwnerOrMentor = member?.role === ProjectRole.OWNER || member?.role === ProjectRole.MENTOR;
+      const isCurrentAssignee = task.assigned_to === userId;
+      
+      if (member && !isOwnerOrMentor && !isCurrentAssignee) {
+        throw new Error("You do not have permission to change the assigned person. Only project owner, mentor, or current assignee can reassign this task.");
+      }
+      
       changes.push({
         field: TaskHistoryField.ASSIGNEE,
         oldValue: task.assigned_to ? String(task.assigned_to) : null,
@@ -405,6 +559,7 @@ export class TaskService {
       hasChanges = true;
     }
 
+    const oldGitlabMrUrl = task.gitlab_mr_url;
     if (data.gitlab_mr_url !== undefined && data.gitlab_mr_url !== task.gitlab_mr_url) {
       task.gitlab_mr_url = data.gitlab_mr_url;
       hasChanges = true;
@@ -459,8 +614,25 @@ export class TaskService {
           console.error('[TaskService.update] Failed to send assignment notification:', error);
           // Don't throw - continue even if notification fails
         }
+
+        // Send due date notification if task is due soon after assignment change
+        if (this.isTaskDueSoon(updatedTask.due_date)) {
+          await this.sendDueDateNotification(updatedTask);
+        }
       } else {
         console.log(`[TaskService.update] No notification sent: condition check failed`);
+      }
+
+      // Send ready for demo notification if:
+      // 1. Task status just changed to READY_FOR_DEMO and has MR link
+      // 2. OR Task was already READY_FOR_DEMO and MR link was just added/updated
+      if (updatedTask.status === TaskStatus.READY_FOR_DEMO && updatedTask.gitlab_mr_url) {
+        const mrWasJustUpdated = oldGitlabMrUrl !== updatedTask.gitlab_mr_url;
+        const statusJustChangedToReadyForDemo = changes.some(c => c.field === TaskHistoryField.STATUS && c.newValue === TaskStatus.READY_FOR_DEMO);
+        
+        if (mrWasJustUpdated || statusJustChangedToReadyForDemo) {
+          await this.sendReadyForDemoNotification(updatedTask);
+        }
       }
 
       return updatedTask;
@@ -523,13 +695,16 @@ async delete(id: number, userId: number) {
   // Delete related records first to avoid foreign key constraint violations
   const historyRepo = AppDataSource.getRepository(TaskHistory);
   const commentRepo = AppDataSource.getRepository(TaskComment);
-  const issueRepo = AppDataSource.getRepository(GitlabIssue);
   const commitRepo = AppDataSource.getRepository(GitlabCommit);
   const mergeRequestRepo = AppDataSource.getRepository(GitlabMergeRequest);
 
   await historyRepo.delete({ task_id: id });
   await commentRepo.delete({ task_id: id });
-  await issueRepo.delete({ task_id: id });
+  await AppDataSource.createQueryBuilder()
+    .delete()
+    .from('gitlab_issues')
+    .where('task_id = :taskId', { taskId: id })
+    .execute();
   await commitRepo.delete({ task_id: id });
   await mergeRequestRepo.delete({ task_id: id });
 

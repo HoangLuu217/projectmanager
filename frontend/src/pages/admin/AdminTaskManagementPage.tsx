@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { AdminBreadcrumb } from '../../components/admin/AdminBreadcrumb';
 import { adminTaskService, adminCommentService } from '../../services/adminTask.service';
-import { gitlabService } from '../../services/gitlab.service';
 import { teamService } from '../../services/team.service';
 import { sprintService } from '../../services/sprint.service';
+import { userService } from '../../services/user.service';
 
 interface Task {
   id: number;
@@ -66,7 +66,6 @@ export const AdminTaskManagementPage = () => {
   const { projectId, sprintId } = useParams();
   const [tasks, setTasks] = useState<Task[]>([]);
   const [comments, setComments] = useState<Map<number, Comment[]>>(new Map());
-  const [issues, setIssues] = useState<any[]>([]);
   const [projectMembers, setProjectMembers] = useState<UserMap>({});
   const [initialShowLoading, setInitialShowLoading] = useState(true);
   const [loading, setLoading] = useState(true);
@@ -112,10 +111,6 @@ export const AdminTaskManagementPage = () => {
     return authorName || `User #${userId}`;
   };
 
-  const getIssueCountForTask = (taskId: number): number => {
-    return issues.filter((issue) => issue.task_id === taskId).length;
-  };
-
   const getTasksForDate = (date: Date): Task[] => {
     const year = date.getFullYear();
     const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -148,14 +143,13 @@ export const AdminTaskManagementPage = () => {
       setLoading(true);
       setError(null);
       
-      // Load project members for user names
-      try {
-        const memberMap: UserMap = {};
+      const memberMap: UserMap = {};
 
-        const sprintRes = await sprintService.getById(Number(sprintId)) as any;
-        const teamId = sprintRes?.data?.team_id;
+      const sprintRes = await sprintService.getById(Number(sprintId)) as any;
+      const teamId = sprintRes?.data?.team_id;
 
-        if (teamId) {
+      if (teamId) {
+        try {
           const membersRes = await teamService.getTeamMembers(Number(projectId), Number(teamId));
           const teamMembers = Array.isArray(membersRes) ? membersRes : [];
 
@@ -169,31 +163,54 @@ export const AdminTaskManagementPage = () => {
               email: member.user?.email || member.email,
             };
           });
+        } catch (err) {
+          console.warn('Warning: Could not load team members, will load user profiles on demand:', err);
         }
-
-        setProjectMembers(memberMap);
-      } catch (err) {
-        console.error('Error loading members:', err);
       }
 
       const response = await adminTaskService.getBySprint(Number(sprintId));
       const tasksData = (response.data || []) as Task[];
 
-      // Load comments and issues for each task
+      // Collect all unique assigned_to user IDs
+      const assignedUserIds = new Set<number>();
+      tasksData.forEach((task) => {
+        if (task.assigned_to && !memberMap[task.assigned_to]) {
+          assignedUserIds.add(task.assigned_to);
+        }
+      });
+
+      // Load user profiles for assigned users not in team
+      const userIdsToLoad = Array.from(assignedUserIds);
+      const updatedMemberMap = { ...memberMap };
+
+      for (const userId of userIdsToLoad) {
+        try {
+          const userProfile = await userService.getUserProfileById(userId);
+          if (userProfile?.user) {
+            updatedMemberMap[userId] = {
+              id: userId,
+              name: userProfile.user.full_name,
+              email: userProfile.user.email,
+            };
+          }
+        } catch (err) {
+          console.error(`Error loading user ${userId}:`, err);
+        }
+      }
+
+      setProjectMembers(updatedMemberMap);
+
+      // Load comments for each task
       const enhancedTasks = await Promise.all(
         tasksData.map(async (task: Task) => {
           try {
             const commentsRes = await adminCommentService.getByTask(task.id);
             const taskComments = Array.isArray(commentsRes.data) ? commentsRes.data : [];
-            
-            const issuesRes = await gitlabService.getIssues(Number(projectId)) as any;
-            const issuesArray = Array.isArray(issuesRes) ? issuesRes : issuesRes?.data || [];
-            const taskIssues = issuesArray.filter((i: any) => i.task_id === task.id);
 
-            return { ...task, comments: taskComments, gitlab_issues: taskIssues };
+            return { ...task, comments: taskComments };
           } catch (err) {
             console.error(`Error loading data for task ${task.id}:`, err);
-            return { ...task, comments: [], gitlab_issues: [] };
+            return { ...task, comments: [] };
           }
         })
       );
@@ -206,11 +223,6 @@ export const AdminTaskManagementPage = () => {
         commentsMap.set(task.id, task.comments || []);
       }
       setComments(commentsMap);
-
-      // Load issues
-      const issuesRes = await gitlabService.getIssues(Number(projectId)) as any;
-      const issuesArray = Array.isArray(issuesRes) ? issuesRes : issuesRes?.data || [];
-      setIssues(issuesArray);
 
     } catch (err: unknown) {
       setError('Unable to load tasks');
@@ -387,8 +399,8 @@ export const AdminTaskManagementPage = () => {
             <>
               {/* KANBAN BOARD */}
               {showKanban && (
-                <div style={{ flex: 1, backgroundColor: '#f6f7f9', display: 'flex', overflowX: 'auto', overflowY: 'hidden', padding: '20px', gap: '16px', alignItems: 'flex-start', scrollBehavior: 'smooth', width: '100%', minHeight: 0 }}>
-                  <div style={{ display: 'flex', flexDirection: 'row', gap: '12px', width: 'fit-content' }}>
+                <div style={{ flex: 1, backgroundColor: '#f6f7f9', display: 'flex', overflowX: 'auto', overflowY: 'visible', padding: '20px', gap: '16px', alignItems: 'stretch', scrollBehavior: 'smooth', width: '100%', minHeight: 0 }}>
+                  <div style={{ display: 'flex', flexDirection: 'row', gap: '12px', width: 'fit-content', alignItems: 'stretch' }}>
                     {STATUS_COLUMNS.map((status) => {
                       const tasksInColumn = tasksByStatus[status] || [];
                       const taskCount = tasksInColumn.length;
@@ -401,7 +413,8 @@ export const AdminTaskManagementPage = () => {
                           flex: '0 0 192px',
                           width: '192px',
                           minWidth: '192px',
-                          height: 'auto',
+                          height: 'calc(100vh - 280px)',
+                          maxHeight: 'calc(100vh - 280px)',
                           display: 'flex',
                           flexDirection: 'column',
                           gap: '10px',
@@ -427,7 +440,7 @@ export const AdminTaskManagementPage = () => {
                         </div>
 
                         {/* TASKS */}
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', flex: 1, overflowY: 'auto', overflowX: 'hidden', paddingRight: '6px', minHeight: '200px', maxHeight: 'calc(100vh - 280px)' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', flex: 1, overflow: 'auto', paddingRight: '4px', minHeight: 0 }}>
                           {tasksInColumn.length === 0 ? (
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 1, minHeight: '200px', color: '#b3b8bf', fontSize: '13px', fontWeight: '500', textAlign: 'center' }}>
                               No tasks
@@ -470,15 +483,6 @@ export const AdminTaskManagementPage = () => {
                                     }
                                   }}
                                 >
-                                  {/* ISSUES COUNT - TOP RIGHT */}
-                                  {getIssueCountForTask(task.id) > 0 && (
-                                    <div style={{ position: 'absolute', top: '8px', right: '8px' }}>
-                                      <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: '24px', height: '24px', borderRadius: '12px', backgroundColor: '#fecaca', fontSize: '12px', fontWeight: '600', color: '#991b1b' }}>
-                                        {getIssueCountForTask(task.id)}
-                                      </span>
-                                    </div>
-                                  )}
-
                                   {/* TITLE */}
                                   <h4 style={{ margin: '0 0 12px 0', fontSize: '14px', fontWeight: '600', color: '#1f2937', lineHeight: '1.4', wordBreak: 'break-word' }}>
                                     {task.title}
@@ -680,14 +684,6 @@ export const AdminTaskManagementPage = () => {
                       ... {(comments.get(selectedTask.id) || []).length} {(comments.get(selectedTask.id) || []).length === 1 ? 'comment' : 'comments'}
                     </button>
                   </div>
-                  {getIssueCountForTask(selectedTask.id) > 0 && (
-                    <div style={{ marginBottom: '16px' }}>
-                      <h3 style={{ fontSize: '12px', fontWeight: '600', color: '#6b7280', marginBottom: '8px', textTransform: 'uppercase' }}>GitLab Issues</h3>
-                      <button onClick={() => { setShowDetailModal(false); }} style={{ background: 'none', border: 'none', color: '#3b82f6', cursor: 'pointer', fontSize: '14px', fontWeight: '600', padding: 0 }}>
-                        {getIssueCountForTask(selectedTask.id)} {getIssueCountForTask(selectedTask.id) === 1 ? 'issue' : 'issues'}
-                      </button>
-                    </div>
-                  )}
                 </div>
               </div>
             </div>

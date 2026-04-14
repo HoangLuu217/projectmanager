@@ -57,12 +57,6 @@ export const AdminBreadcrumb = () => {
           <strong>Meetings</strong>
         </>
       )}
-      {location.pathname.includes('/gitlab-issues') && (
-        <>
-          <span>/</span>
-          <strong>GitLab Issues</strong>
-        </>
-      )}
     </nav>
   );
 };

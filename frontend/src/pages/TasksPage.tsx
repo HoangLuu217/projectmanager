@@ -1,12 +1,12 @@
 import { useParams, useNavigate } from 'react-router-dom';
 import { useEffect, useState, useMemo } from 'react';
+import { usePageCache } from '../hooks/usePageCache';
 import '../styles/kanban-notion.css';
 import { sprintService } from '../services/sprint.service';
 import { taskService } from '../services/task.service';
 import { commentService } from '../services/comment.service';
 import { permissionService } from '../services/permission.service';
 import { projectService } from '../services/project.service';
-import { gitlabService } from '../services/gitlab.service';
 import { teamService } from '../services/team.service';
 import { userService } from '../services/user.service';
 
@@ -117,13 +117,20 @@ export default function TaskPage() {
   const projectId = Number(projectIdStr);
   const taskId = taskIdStr ? Number(taskIdStr) : null;
 
+  // ✅ Cache tasks with 5 min TTL
+  const taskCache = usePageCache(`task-sprint-${sprintId}`, {
+    initialData: [],
+    ttl: 5 * 60 * 1000 // 5 minutes
+  });
+
   const [sprint, setSprint] = useState<any>(null);
+  const [teamName, setTeamName] = useState<string | null>(null);
   const [_projectIdFromSprint, setProjectIdFromSprint] = useState<number | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [comments, setComments] = useState<Map<number, Comment[]>>(new Map());
-  const [issues, setIssues] = useState<any[]>([]);
   const [projectMembers, setProjectMembers] = useState<UserMap>({});
   const [currentUserId, setCurrentUserId] = useState<number | null>(null);
+  const [currentUserRole, setCurrentUserRole] = useState<string | null>(null);
   const [selectedDateTasks, setSelectedDateTasks] = useState<Task[]>([]);
   const [showDateModal, setShowDateModal] = useState(false);
   const [selectedDateForModal, setSelectedDateForModal] = useState<Date | null>(null);
@@ -143,6 +150,7 @@ export default function TaskPage() {
   const [editingTask, setEditingTask] = useState<any>(null);
   const [showEditModal, setShowEditModal] = useState(false);
   const [editingComment, setEditingComment] = useState<any>(null);
+  const [newCommentContent, setNewCommentContent] = useState<string>('');
   const [showCommentsModal, setShowCommentsModal] = useState(false);
   const [draggedTaskId, setDraggedTaskId] = useState<number | null>(null);
   const [draggedTaskSourceStatus, setDraggedTaskSourceStatus] = useState<string>('');
@@ -199,10 +207,6 @@ export default function TaskPage() {
     return days !== null && days <= 3 && days >= 0;
   };
 
-  const getIssueCountForTask = (taskId: number): number => {
-    return issues.filter((issue) => issue.task_id === taskId).length;
-  };
-
   const getTasksForDate = (date: Date): Task[] => {
     const year = date.getFullYear();
     const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -235,17 +239,34 @@ export default function TaskPage() {
         setLoading(false); // Show page UI immediately
         
         // Load current user ID
+        let userId: number | null = null;
         try {
           const currentUser = await userService.getCurrentUser();
-          setCurrentUserId(currentUser.id);
+          userId = currentUser.id;
+          setCurrentUserId(userId);
         } catch (err) {
           console.error('Failed to load current user:', err);
         }
 
         const sprintRes = await sprintService.getById(sprintId) as any;
-        setSprint(sprintRes?.data);
-        const projId = sprintRes.data.project_id;
+        const sprintData = sprintRes?.data;
+        setSprint(sprintData);
+        const projId = sprintData.project_id;
         setProjectIdFromSprint(projId);
+
+        // Try to get team name from sprint data
+        if (sprintData?.team?.name) {
+          setTeamName(sprintData.team.name);
+        } else if (sprintData?.team_id && projId) {
+          try {
+            const teams = await teamService.getTeamsByProject(projId);
+            const team = teams.find((t: any) => t.id === sprintData.team_id);
+            setTeamName(team?.name || `Team ${sprintData.team_id}`);
+          } catch (err) {
+            console.error('Failed to load team name:', err);
+            setTeamName(`Team ${sprintData.team_id}`);
+          }
+        }
 
         const tasksRes = await taskService.getBySprint(sprintId) as any;
         const taskArray = Array.isArray(tasksRes) ? tasksRes : Array.isArray(tasksRes?.data) ? tasksRes.data : [];
@@ -274,7 +295,7 @@ export default function TaskPage() {
         try {
           const teamId = sprintRes?.data?.team_id;
           if (teamId) {
-            const teamMembersRes: any = await teamService.getTeamMembers(projectId, teamId);
+            const teamMembersRes: any = await teamService.getTeamMembers(projId, teamId);
             const memberMap: UserMap = {};
             
             (Array.isArray(teamMembersRes) ? teamMembersRes : teamMembersRes.data || []).forEach((member: any) => {
@@ -294,17 +315,24 @@ export default function TaskPage() {
           setProjectMembers({});
         }
 
-        try {
-          const issuesRes = await gitlabService.getIssues(projectId) as any;
-          const issuesArray = Array.isArray(issuesRes) ? issuesRes : issuesRes?.data || [];
-          setIssues(issuesArray);
-        } catch (err: any) {
-          console.error('Failed to load GitLab issues:', err?.message || err);
-          setIssues([]);
-        }
-
-        const perms = await permissionService.getMyPermissions(projectId);
+        const perms = await permissionService.getMyPermissions(projId);
         setPermissions(perms);
+
+        // Fetch current user's role in project (normalize to lowercase)
+        if (userId) {
+          try {
+            const allMembers: any = await projectService.getProjectMembers(projId);
+            const membersArray = Array.isArray(allMembers) ? allMembers : allMembers?.data || [];
+            const currentMember = membersArray.find((m: any) => m.userId === userId);
+            if (currentMember) {
+              // Normalize role to lowercase for consistent comparison
+              const role = String(currentMember.role || '').toLowerCase();
+              setCurrentUserRole(role);
+            }
+          } catch (err) {
+            console.error('Failed to load current user role:', err);
+          }
+        }
 
         setError(null);
       } catch (err: any) {
@@ -328,6 +356,11 @@ export default function TaskPage() {
       showToast('Title is required', 'error');
       return;
     }
+    // ✅ Due date is now required
+    if (!taskForm.due_date) {
+      showToast('Due date is required', 'error');
+      return;
+    }
 
     try {
       await taskService.create({
@@ -338,7 +371,7 @@ export default function TaskPage() {
         status: taskForm.status,
         priority: taskForm.priority,
         assigned_to: taskForm.assigned_to || null,
-        due_date: taskForm.due_date || null,
+        due_date: taskForm.due_date,
       });
 
       setTaskForm(defaultTaskForm);
@@ -411,6 +444,28 @@ export default function TaskPage() {
       return;
     }
 
+    // Check if user has permission to change status
+    // Only OWNER, MENTOR, or assigned person can change status
+    const isOwnerOrMentor = currentUserRole === 'owner' || currentUserRole === 'mentor';
+    const isAssignedToTask = oldTask.assigned_to === currentUserId;
+    const hasUpdatePermission = permissions.includes('UPDATE_TASK');
+
+    if (!isOwnerOrMentor && !isAssignedToTask) {
+      showToast('You do not have permission to change task status. Only project owner, mentor, or the assigned person can change task status.', 'error');
+      return;
+    }
+
+    if (!hasUpdatePermission) {
+      showToast('You do not have UPDATE_TASK permission', 'error');
+      return;
+    }
+
+    // Only OWNER or MENTOR can move to DONE status
+    if (newStatus === 'DONE' && !isOwnerOrMentor) {
+      showToast('Only project owner or mentor can mark task as done.', 'error');
+      return;
+    }
+
     try {
       // Optimistic update: Update UI first
       const updatedTasks = tasks.map(t => 
@@ -426,13 +481,13 @@ export default function TaskPage() {
       if (selectedTask?.id === taskId) {
         setSelectedTask({ ...selectedTask, status: newStatus });
       }
-    } catch (err) {
+    } catch (err: any) {
       // Revert UI on error
       const revertedTasks = tasks.map(t => 
         t.id === taskId ? { ...t, status: oldStatus } : t
       );
       setTasks(revertedTasks);
-      showToast('Failed to update status', 'error');
+      showToast(err?.response?.data?.message || 'Failed to update status', 'error');
     }
   };
 
@@ -473,10 +528,25 @@ export default function TaskPage() {
       try {
         await commentService.delete(commentId);
         const newComments = new Map(comments);
+        
+        // Update all tasks' comments
         for (const [taskId, taskComments] of newComments.entries()) {
-          newComments.set(taskId, taskComments.filter((c) => c.id !== commentId));
+          const updated = taskComments
+            .filter((c) => c.id !== commentId) // Remove the comment itself
+            .map((c) => ({
+              ...c,
+              replies: (c.replies || []).filter((r) => r.id !== commentId) // Remove replies to deleted comment
+            }));
+          newComments.set(taskId, updated);
         }
         setComments(newComments);
+        
+        // Update selectedTask if viewing comments for this task
+        if (selectedTask) {
+          const taskComments = newComments.get(selectedTask.id) || [];
+          setSelectedTask({ ...selectedTask, comments: taskComments });
+        }
+        
         setEditingComment(null);
         showToast('Comment deleted', 'success');
       } catch (err) {
@@ -537,7 +607,9 @@ export default function TaskPage() {
             {' / '}
             <span onClick={() => navigate(`/projects/${projectId}`)} style={{ cursor: 'pointer', color: '#1f2937', textDecoration: 'none', fontWeight: 400 }}>Projects</span>
             {' / '}
-            <span onClick={() => navigate(`/projects/${projectId}/sprint`)} style={{ cursor: 'pointer', color: '#1f2937', textDecoration: 'none', fontWeight: 400 }}>{sprint?.name || 'Tasks'}</span>
+            <span style={{ color: '#1f2937', fontWeight: 400 }}>{teamName || 'Team'}</span>
+            {' / '}
+            <span onClick={() => navigate(`/projects/${projectId}/sprint`)} style={{ cursor: 'pointer', color: '#1f2937', textDecoration: 'none', fontWeight: 400 }}>{sprint?.name || 'Sprint'}</span>
             {' / '}
             <strong className="text-body">Tasks</strong>
           </p>
@@ -551,7 +623,7 @@ export default function TaskPage() {
 
               {/* CONFIRM DIALOG */}
               {confirmDialog?.open && (
-                <div className="modal-overlay" onClick={() => setConfirmDialog(null)}>
+                <div className="modal-overlay" style={{ zIndex: 9999 }} onClick={() => setConfirmDialog(null)}>
                   <div className="notification-modal" onClick={(e) => e.stopPropagation()}>
                     <div style={{ padding: '20px', textAlign: 'center', minWidth: '300px' }}>
                       <p style={{ marginBottom: '16px' }}>{confirmDialog.message}</p>
@@ -570,9 +642,11 @@ export default function TaskPage() {
                 <button onClick={() => { setShowKanban(true); setShowCalendar(false); }} className={`btn ${showKanban ? 'btn-primary' : 'btn-secondary'}`} style={{ padding: '6px 12px', fontSize: '14px' }}> Board</button>
                 <button onClick={() => { setShowCalendar(true); setShowKanban(false); }} className={`btn ${showCalendar ? 'btn-primary' : 'btn-secondary'}`} style={{ padding: '6px 12px', fontSize: '14px' }}> Calendar</button>
               </div>
-              <button onClick={() => setShowCreateForm(!showCreateForm)} className="btn btn-primary" disabled={!permissionService.canCreateTask(permissions) || loadingPermissions}>
-                {showCreateForm ? '✕ Close' : '+ New Task'}
-              </button>
+              {permissionService.canCreateTask(permissions) && !loadingPermissions && (
+                <button onClick={() => setShowCreateForm(!showCreateForm)} className="btn btn-primary">
+                  {showCreateForm ? '✕ Close' : '+ New Task'}
+                </button>
+              )}
             </div>
 
             {/* CREATE TASK MODAL */}
@@ -604,8 +678,8 @@ export default function TaskPage() {
                           </select>
                         </div>
                         <div>
-                          <label style={{ fontSize: '12px', display: 'block', marginBottom: '6px', fontWeight: '600' }}>Due Date</label>
-                          <input type="date" className="input-field" value={taskForm.due_date} onChange={(e) => setTaskForm({ ...taskForm, due_date: e.target.value })} style={{ width: '100%' }} />
+                          <label style={{ fontSize: '12px', display: 'block', marginBottom: '6px', fontWeight: '600' }}>Due Date <span style={{ color: '#ef4444' }}>*</span></label>
+                          <input type="date" required className="input-field" value={taskForm.due_date} onChange={(e) => setTaskForm({ ...taskForm, due_date: e.target.value })} style={{ width: '100%' }} />
                         </div>
                       </div>
                       <div>
@@ -721,15 +795,6 @@ export default function TaskPage() {
                                   }
                                 }}
                               >
-                                {/* ISSUES COUNT - TOP RIGHT */}
-                                {getIssueCountForTask(task.id) > 0 && (
-                                  <div style={{ position: 'absolute', top: '8px', right: '8px' }}>
-                                    <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: '24px', height: '24px', borderRadius: '12px', backgroundColor: '#fecaca', fontSize: '12px', fontWeight: '600', color: '#991b1b' }}>
-                                      {getIssueCountForTask(task.id)}
-                                    </span>
-                                  </div>
-                                )}
-
                                 {/* TITLE */}
                                 <h4 style={{ margin: '0 0 12px 0', fontSize: '14px', fontWeight: '600', color: '#1f2937', lineHeight: '1.4', wordBreak: 'break-word' }}>
                                   {task.title}
@@ -914,18 +979,10 @@ export default function TaskPage() {
                   </div>
                   <div style={{ marginBottom: '16px', flex: 1 }}>
                     <h3 style={{ fontSize: '14px', fontWeight: '700', color: '#1f2937', marginBottom: '12px', textTransform: 'uppercase' }}>Comments ({(comments.get(selectedTask.id) || []).length})</h3>
-                    <button onClick={() => { setShowDetailModal(false); setShowCommentsModal(true); }} style={{ background: 'none', border: 'none', color: '#3b82f6', cursor: 'pointer', fontSize: '14px', fontWeight: '600', padding: 0 }}>
+                    <button onClick={() => { setShowDetailModal(false); setShowCommentsModal(true); setNewCommentContent(''); setEditingComment(null); }} style={{ background: 'none', border: 'none', color: '#3b82f6', cursor: 'pointer', fontSize: '14px', fontWeight: '600', padding: 0 }}>
                       ... {(comments.get(selectedTask.id) || []).length} {(comments.get(selectedTask.id) || []).length === 1 ? 'comment' : 'comments'}
                     </button>
                   </div>
-                  {getIssueCountForTask(selectedTask.id) > 0 && (
-                    <div style={{ marginBottom: '16px' }}>
-                      <h3 style={{ fontSize: '12px', fontWeight: '600', color: '#6b7280', marginBottom: '8px', textTransform: 'uppercase' }}>GitLab Issues</h3>
-                      <button onClick={() => { setShowDetailModal(false); navigate(`/projects/${projectId}/gitlab/issues`); }} style={{ background: 'none', border: 'none', color: '#3b82f6', cursor: 'pointer', fontSize: '14px', fontWeight: '600', padding: 0 }}>
-                        {getIssueCountForTask(selectedTask.id)} {getIssueCountForTask(selectedTask.id) === 1 ? 'issue' : 'issues'}
-                      </button>
-                    </div>
-                  )}
                 </div>
               </div>
             </div>
@@ -935,73 +992,79 @@ export default function TaskPage() {
 
       {/* COMMENTS MODAL */}
       {showCommentsModal && selectedTask && (
-        <div className="modal-overlay" onClick={() => setShowCommentsModal(false)}>
-          <div className="notification-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '600px', maxHeight: '80vh', overflowY: 'auto' }}>
-            <div style={{ padding: '24px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', borderBottom: '1px solid #e5e7eb', paddingBottom: '12px' }}>
+        <div className="modal-overlay" onClick={() => { setShowCommentsModal(false); setNewCommentContent(''); setEditingComment(null); }}>
+          <div className="notification-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '950px', maxHeight: '85vh', overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
+            <div style={{ padding: '24px', display: 'flex', flexDirection: 'column', height: '100%' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', borderBottom: '1px solid #e5e7eb', paddingBottom: '12px', flexShrink: 0 }}>
                 <h2 style={{ margin: 0, fontSize: '18px' }}>Comments - {selectedTask.title}</h2>
-                <button onClick={() => setShowCommentsModal(false)} style={{ background: 'none', border: 'none', fontSize: '24px', cursor: 'pointer', color: '#999' }}>×</button>
+                <button onClick={() => { setShowCommentsModal(false); setNewCommentContent(''); setEditingComment(null); }} style={{ background: 'none', border: 'none', fontSize: '24px', cursor: 'pointer', color: '#999' }}>×</button>
               </div>
 
-              <div style={{ marginBottom: '20px', maxHeight: '300px', overflowY: 'auto' }}>
-                {(comments.get(selectedTask.id) || []).length === 0 ? (
-                  <div style={{ textAlign: 'center', color: '#999', padding: '20px' }}>No comments yet</div>
-                ) : (
-                  (comments.get(selectedTask.id) || [])
-                    .filter((comment) => !comment.reply_to) // Only show top-level comments
-                    .map((comment) => (
-                      <div key={comment.id}>
-                        {/* Main comment */}
-                        <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '6px', marginBottom: '8px', borderLeft: '3px solid #3b82f6' }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '8px' }}>
-                            <strong style={{ fontSize: '13px', color: '#0c4a6e' }}>{getCommentAuthorName(comment.user_id, comment.authorName)}</strong>
-                            <div style={{ display: 'flex', gap: '12px' }}>
-                              <button onClick={() => setEditingComment({ ...comment })} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '12px', color: '#3b82f6', fontWeight: '600', padding: 0 }}>Edit</button>
-                              <button onClick={() => handleDeleteComment(comment.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '12px', color: '#ef4444', fontWeight: '600', padding: 0 }}>Delete</button>
+              {!editingComment || editingComment.replyTo ? (
+                <div style={{ marginBottom: '20px', flex: 1, overflowY: 'auto', minHeight: 0 }}>
+                  {(comments.get(selectedTask.id) || []).length === 0 ? (
+                    <div style={{ textAlign: 'center', color: '#999', padding: '20px' }}>No comments yet</div>
+                  ) : (
+                    (comments.get(selectedTask.id) || [])
+                      .filter((comment) => !comment.reply_to) // Only show top-level comments
+                      .map((comment) => (
+                        <div key={comment.id}>
+                          {/* Main comment */}
+                          <div style={{ background: '#f8fafc', padding: '14px', borderRadius: '6px', marginBottom: '8px', borderLeft: '3px solid #3b82f6' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '8px' }}>
+                              <strong style={{ fontSize: '14px', color: '#0c4a6e' }}>{getCommentAuthorName(comment.user_id, comment.authorName)}</strong>
+                              <div style={{ display: 'flex', gap: '12px' }}>
+                                <button onClick={() => setEditingComment({ ...comment })} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '12px', color: '#3b82f6', fontWeight: '600', padding: 0 }}>Edit</button>
+                                <button onClick={() => handleDeleteComment(comment.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '12px', color: '#ef4444', fontWeight: '600', padding: 0 }}>Delete</button>
+                              </div>
+                            </div>
+                            <p style={{ margin: '6px 0', fontSize: '14px', color: '#333', lineHeight: '1.5' }}>{comment.content}</p>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px' }}>
+                              <span style={{ color: '#999' }}>{new Date(comment.created_at).toLocaleDateString('en-US')} {new Date(comment.created_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}</span>
+                              <button onClick={() => setEditingComment({ id: comment.id, replyTo: comment.id })} style={{ background: 'none', border: 'none', color: '#0284c7', cursor: 'pointer', fontWeight: '600', fontSize: '11px', padding: 0 }}>Reply</button>
                             </div>
                           </div>
-                          <p style={{ margin: '6px 0', fontSize: '13px', color: '#333', lineHeight: '1.5' }}>{comment.content}</p>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px' }}>
-                            <span style={{ color: '#999' }}>{new Date(comment.created_at).toLocaleDateString('en-US')} {new Date(comment.created_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}</span>
-                            <button onClick={() => setEditingComment({ id: comment.id, replyTo: comment.id })} style={{ background: 'none', border: 'none', color: '#0284c7', cursor: 'pointer', fontWeight: '600', fontSize: '11px', padding: 0 }}>Reply</button>
-                          </div>
-                        </div>
 
-                        {/* Replies to this comment */}
-                        {comment.replies && comment.replies.length > 0 && (
-                          <div style={{ marginLeft: '20px', marginBottom: '12px' }}>
-                            {comment.replies.map((reply) => (
-                              <div key={reply.id} style={{ background: '#f0f9ff', padding: '10px', borderRadius: '4px', marginBottom: '8px', borderLeft: '2px solid #0ea5e9', fontSize: '12px' }}>
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '6px' }}>
-                                  <strong style={{ color: '#0369a1' }}>{getCommentAuthorName(reply.user_id, reply.authorName)}</strong>
-                                  <div style={{ display: 'flex', gap: '10px' }}>
-                                    <button onClick={() => setEditingComment({ ...reply })} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '11px', color: '#3b82f6', fontWeight: '600', padding: 0 }}>Edit</button>
-                                    <button onClick={() => handleDeleteComment(reply.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '11px', color: '#ef4444', fontWeight: '600', padding: 0 }}>Delete</button>
+                          {/* Replies to this comment */}
+                          {comment.replies && comment.replies.length > 0 && (
+                            <div style={{ marginLeft: '20px', marginBottom: '12px' }}>
+                              {comment.replies.map((reply) => (
+                                <div key={reply.id} style={{ background: '#f0f9ff', padding: '12px', borderRadius: '4px', marginBottom: '8px', borderLeft: '2px solid #0ea5e9', fontSize: '13px' }}>
+                                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '6px' }}>
+                                    <strong style={{ color: '#0369a1' }}>{getCommentAuthorName(reply.user_id, reply.authorName)}</strong>
+                                    <div style={{ display: 'flex', gap: '10px' }}>
+                                      <button onClick={() => setEditingComment({ ...reply })} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '11px', color: '#3b82f6', fontWeight: '600', padding: 0 }}>Edit</button>
+                                      <button onClick={() => handleDeleteComment(reply.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '11px', color: '#ef4444', fontWeight: '600', padding: 0 }}>Delete</button>
+                                    </div>
                                   </div>
+                                  <p style={{ margin: '4px 0', fontSize: '13px', color: '#1f2937', lineHeight: '1.4' }}>{reply.content}</p>
+                                  <span style={{ color: '#999', fontSize: '10px' }}>{new Date(reply.created_at).toLocaleDateString('en-US')} {new Date(reply.created_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}</span>
                                 </div>
-                                <p style={{ margin: '4px 0', fontSize: '12px', color: '#1f2937', lineHeight: '1.4' }}>{reply.content}</p>
-                                <span style={{ color: '#999', fontSize: '10px' }}>{new Date(reply.created_at).toLocaleDateString('en-US')} {new Date(reply.created_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}</span>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    ))
-                )}
-              </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      ))
+                  )}
+                </div>
+              ) : (
+                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', color: '#999', textAlign: 'center' }}>
+                  <p style={{ fontSize: '14px' }}>Editing comment...</p>
+                </div>
+              )}
 
               {editingComment && !editingComment.replyTo && (
-                <div style={{ borderTop: '1px solid #e5e7eb', paddingTop: '16px', marginBottom: '16px' }}>
-                  <h3 style={{ fontSize: '14px', marginBottom: '12px' }}>Edit Comment</h3>
-                  <textarea className="input-field" value={editingComment.content || ''} onChange={(e) => setEditingComment({ ...editingComment, content: e.target.value })} rows={3} style={{ width: '100%', marginBottom: '12px' }} />
+                <div style={{ borderTop: '1px solid #e5e7eb', paddingTop: '16px', marginBottom: '0', flexShrink: 0 }}>
+                  <h3 style={{ fontSize: '14px', marginBottom: '12px', marginTop: 0 }}>Edit Comment</h3>
+                  <textarea className="input-field" value={editingComment.content || ''} onChange={(e) => setEditingComment({ ...editingComment, content: e.target.value })} rows={4} style={{ width: '100%', marginBottom: '12px', fontSize: '14px' }} />
                   <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
                     <button className="btn btn-secondary" onClick={() => setEditingComment(null)}>Cancel</button>
-                    <button className="btn btn-primary" onClick={handleUpdateComment}>Save</button>
+                    <button className="btn btn-primary" onClick={handleUpdateComment}>Save Changes</button>
                   </div>
                 </div>
               )}
 
-              <div style={{ marginTop: '16px', paddingTop: '16px', borderTop: '1px solid #e5e7eb' }}>
+              <div style={{ marginTop: editingComment && !editingComment.replyTo ? 0 : '16px', paddingTop: editingComment && !editingComment.replyTo ? 0 : '16px', borderTop: editingComment && !editingComment.replyTo ? 'none' : '1px solid #e5e7eb', flexShrink: 0 }}>
                 {editingComment?.replyTo ? (
                   <div style={{ marginBottom: '12px' }}>
                     <p style={{ fontSize: '12px', color: '#6b7280', marginBottom: '8px' }}>Replying to comment from {getCommentAuthorName(
@@ -1015,10 +1078,12 @@ export default function TaskPage() {
                     </div>
                   </div>
                 ) : (
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    <textarea className="input-field comment-input" placeholder="Add a comment..." value={editingComment?.content || ''} onChange={(e) => setEditingComment({ ...editingComment, content: e.target.value })} style={{ flex: 1, padding: '10px', borderRadius: '6px', border: '1px solid #d1d5db', fontSize: '13px' }} />
-                    <button onClick={() => { if (editingComment?.content?.trim()) handleAddComment(selectedTask.id, editingComment?.content); setEditingComment(null); }} className="btn btn-primary" style={{ padding: '8px 14px', whiteSpace: 'nowrap' }}>Post</button>
-                  </div>
+                  !editingComment && (
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      <textarea className="input-field comment-input" placeholder="Add a comment..." value={newCommentContent} onChange={(e) => setNewCommentContent(e.target.value)} style={{ flex: 1, padding: '10px', borderRadius: '6px', border: '1px solid #d1d5db', fontSize: '13px' }} />
+                      <button onClick={() => { if (newCommentContent?.trim()) { handleAddComment(selectedTask.id, newCommentContent); setNewCommentContent(''); } }} className="btn btn-primary" style={{ padding: '8px 14px', whiteSpace: 'nowrap' }}>Post</button>
+                    </div>
+                  )
                 )}
               </div>
             </div>
@@ -1052,13 +1117,7 @@ export default function TaskPage() {
                   <label style={{ fontSize: '12px', display: 'block', marginBottom: '6px', fontWeight: '600' }}>Description</label>
                   <textarea className="input-field" value={editingTask.description || ''} onChange={(e) => setEditingTask({ ...editingTask, description: e.target.value })} rows={3} style={{ width: '100%' }} />
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                  <div>
-                    <label style={{ fontSize: '12px', display: 'block', marginBottom: '6px', fontWeight: '600' }}>Status</label>
-                    <select className="input-field" value={editingTask.status} onChange={(e) => setEditingTask({ ...editingTask, status: e.target.value })} style={{ width: '100%' }}>
-                      {STATUS_COLUMNS.map((s) => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}
-                    </select>
-                  </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '12px' }}>
                   <div>
                     <label style={{ fontSize: '12px', display: 'block', marginBottom: '6px', fontWeight: '600' }}>Priority</label>
                     <select className="input-field" value={editingTask.priority} onChange={(e) => setEditingTask({ ...editingTask, priority: e.target.value })} style={{ width: '100%' }}>
@@ -1087,7 +1146,15 @@ export default function TaskPage() {
                 </div>
                 <div>
                   <label style={{ fontSize: '12px', display: 'block', marginBottom: '6px', fontWeight: '600' }}>Assigned To</label>
-                  <select className="input-field" value={editingTask.assigned_to || ''} onChange={(e) => setEditingTask({ ...editingTask, assigned_to: e.target.value ? Number(e.target.value) : undefined })} style={{ width: '100%' }}>
+                  {/* Only OWNER, MENTOR, or current assignee can change assigned person */}
+                  <select 
+                    className="input-field" 
+                    value={editingTask.assigned_to || ''} 
+                    onChange={(e) => setEditingTask({ ...editingTask, assigned_to: e.target.value ? Number(e.target.value) : undefined })} 
+                    disabled={currentUserRole === 'developer' && editingTask.assigned_to !== currentUserId}
+                    title={currentUserRole === 'developer' && editingTask.assigned_to !== currentUserId ? 'Only owner, mentor, or currently assigned person can change assignment' : ''}
+                    style={{ width: '100%', opacity: currentUserRole === 'developer' && editingTask.assigned_to !== currentUserId ? 0.6 : 1, cursor: currentUserRole === 'developer' && editingTask.assigned_to !== currentUserId ? 'not-allowed' : 'pointer' }}
+                  >
                     <option value="">Unassigned</option>
                     {Object.entries(projectMembers).sort(([, a], [, b]) => (a.name || a.email || '').localeCompare(b.name || b.email || '')).map(([userId, user]) => (
                       <option key={userId} value={userId}>{user.name || user.email || `User #${userId}`}</option>
@@ -1112,16 +1179,16 @@ export default function TaskPage() {
       {/* CALENDAR DATE TASKS MODAL */}
       {showDateModal && selectedDateForModal && (
         <div className="modal-overlay" onClick={() => setShowDateModal(false)}>
-          <div className="notification-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '900px', maxHeight: '90vh', overflowY: 'auto' }}>
+          <div className="notification-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '1200px', maxHeight: '90vh', overflowY: 'auto', width: '90%' }}>
             <div style={{ padding: '24px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', borderBottom: '1px solid #e5e7eb', paddingBottom: '16px' }}>
-                <h2 style={{ margin: 0, fontSize: '20px', fontWeight: '700' }}>
+                <h2 style={{ margin: 0, fontSize: '24px', fontWeight: '700' }}>
                   Tasks for {selectedDateForModal.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
                 </h2>
                 <button onClick={() => setShowDateModal(false)} style={{ background: 'none', border: 'none', fontSize: '24px', cursor: 'pointer', color: '#999' }}>×</button>
               </div>
 
-              <div style={{ display: 'grid', gap: '12px' }}>
+              <div style={{ display: 'grid', gap: '16px' }}>
                 {selectedDateTasks.map((task) => (
                   <div 
                     key={task.id} 
@@ -1132,7 +1199,7 @@ export default function TaskPage() {
                       setShowDetailModal(true); 
                     }}
                     style={{
-                      padding: '16px',
+                      padding: '20px',
                       borderRadius: '8px',
                       backgroundColor: '#f9fafb',
                       border: '1px solid #e5e7eb',
@@ -1146,18 +1213,17 @@ export default function TaskPage() {
                     onMouseLeave={(e) => { (e.currentTarget as HTMLDivElement).style.backgroundColor = '#f9fafb'; (e.currentTarget as HTMLDivElement).style.boxShadow = 'none'; }}
                   >
                     <div style={{ flex: 1 }}>
-                      <h3 style={{ margin: '0 0 8px 0', fontSize: '15px', fontWeight: '600', color: '#111111' }}>{task.title}</h3>
-                      <div style={{ display: 'flex', gap: '16px', fontSize: '13px', color: '#6b7280' }}>
-                        <span>#{task.id}</span>
-                        <span style={{ display: 'inline-block', padding: '2px 8px', borderRadius: '4px', backgroundColor: STATUS_COLUMN_COLORS[task.status] + '20', color: STATUS_COLUMN_COLORS[task.status], fontWeight: '500' }}>
+                      <h3 style={{ margin: '0 0 12px 0', fontSize: '17px', fontWeight: '600', color: '#111111' }}>{task.title}</h3>
+                      <div style={{ display: 'flex', gap: '20px', fontSize: '14px', color: '#000000' }}>
+                        <span style={{ fontWeight: '500' }}>
                           {STATUS_LABELS[task.status]}
                         </span>
-                        <span style={{ display: 'inline-block', padding: '2px 8px', borderRadius: '4px', backgroundColor: PRIORITY_COLORS[task.priority] + '20', color: PRIORITY_COLORS[task.priority], fontWeight: '500' }}>
+                        <span style={{ fontWeight: '500' }}>
                           {task.priority}
                         </span>
                         {task.assigned_to && projectMembers[task.assigned_to] && (
-                          <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            <div style={{ width: '20px', height: '20px', borderRadius: '50%', backgroundColor: '#3b82f6', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ffffff', fontSize: '11px', fontWeight: '600' }}>
+                          <span style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: '500' }}>
+                            <div style={{ width: '24px', height: '24px', borderRadius: '50%', backgroundColor: '#3b82f6', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ffffff', fontSize: '12px', fontWeight: '600' }}>
                               {projectMembers[task.assigned_to]?.name?.[0]?.toUpperCase() || projectMembers[task.assigned_to]?.email?.[0]?.toUpperCase()}
                             </div>
                             {getUserName(task.assigned_to)}
@@ -1166,7 +1232,7 @@ export default function TaskPage() {
                       </div>
                     </div>
                     {task.description && (
-                      <div style={{ fontSize: '12px', color: '#9ca3af', marginLeft: '16px', maxWidth: '300px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <div style={{ fontSize: '13px', color: '#6b7280', marginLeft: '16px', maxWidth: '300px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {task.description}
                       </div>
                     )}

@@ -9,7 +9,6 @@ import { TeamMember, TeamMemberStatus } from "../models/team-member.model";
 import { Sprint } from "../models/sprint.model";
 import { In, ILike } from "typeorm";
 import { TaskComment } from "../models/task-comment.model";
-import { GitlabIssue } from "../models/gitlab-issue.model";
 import { GitlabCommit } from "../models/gitlab-commit.model";
 import { GitlabMergeRequest } from "../models/gitlab-merge-request.model";
 import { User, UserRole } from "../models/user.model";
@@ -520,13 +519,16 @@ export class AdminTaskService {
 
     const historyRepo = AppDataSource.getRepository(TaskHistory);
     const commentRepo = AppDataSource.getRepository(TaskComment);
-    const issueRepo = AppDataSource.getRepository(GitlabIssue);
     const commitRepo = AppDataSource.getRepository(GitlabCommit);
     const mergeRequestRepo = AppDataSource.getRepository(GitlabMergeRequest);
 
     await historyRepo.delete({ task_id: id });
     await commentRepo.delete({ task_id: id });
-    await issueRepo.delete({ task_id: id });
+    await AppDataSource.createQueryBuilder()
+      .delete()
+      .from('gitlab_issues')
+      .where('task_id = :taskId', { taskId: id })
+      .execute();
     await commitRepo.delete({ task_id: id });
     await mergeRequestRepo.delete({ task_id: id });
 

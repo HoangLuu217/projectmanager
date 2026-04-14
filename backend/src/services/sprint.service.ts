@@ -3,7 +3,6 @@ import { In } from "typeorm";
 import { Sprint, SprintStatus } from "../models/sprint.model";
 import { Task, TaskStatus } from "../models/task.model";
 import { TaskComment } from "../models/task-comment.model";
-import { GitlabIssue } from "../models/gitlab-issue.model";
 import { ProjectMember } from "../models/project-member.model";
 import { ProjectMemberPermission, ProjectPermission } from "../models/project-member-permission.model";
 import { TeamMember, TeamMemberStatus } from "../models/team-member.model";
@@ -16,7 +15,6 @@ export class SprintService {
   private sprintRepo = AppDataSource.getRepository(Sprint);
   private taskRepo = AppDataSource.getRepository(Task);
   private taskCommentRepo = AppDataSource.getRepository(TaskComment);
-  private gitlabIssueRepo = AppDataSource.getRepository(GitlabIssue);
   private memberRepo = AppDataSource.getRepository(ProjectMember);
   private permissionRepo = AppDataSource.getRepository(ProjectMemberPermission);
   private teamMemberRepo = AppDataSource.getRepository(TeamMember);
@@ -92,7 +90,7 @@ export class SprintService {
       });
 
       if (projectTeams.length === 0) {
-        throw new Error('Không có team nào trong project này');
+        throw new Error('No teams found in this project');
       }
 
       // Find user's active team membership in project teams
@@ -105,7 +103,7 @@ export class SprintService {
       });
 
       if (userTeamMemberships.length === 0) {
-        throw new Error('Bạn không thuộc team nào trong project này');
+        throw new Error('You don\'t belong to any team in this project');
       }
 
       // Auto-select the first team user is a member of
@@ -118,7 +116,9 @@ export class SprintService {
     const sprint = this.sprintRepo.create({
       ...data,
       team_id: finalTeamId,
-      status: SprintStatus.PLANNING
+      status: SprintStatus.PLANNING,
+      start_date: data.start_date || '1111-11-11',
+      end_date: data.end_date || '1111-12-11'
     });
 
     return await this.sprintRepo.save(sprint);
@@ -185,6 +185,26 @@ export class SprintService {
       await this.checkTeamMember(sprint.team_id, userId);
     }
 
+    // If changing team, verify user is a member of the new team
+    if (data.team_id && data.team_id !== sprint.team_id) {
+      await this.checkTeamMember(data.team_id, userId);
+    }
+
+    // Handle status transitions with automatic date management
+    if (data.status) {
+      const today = new Date().toISOString().split('T')[0];
+      
+      // If transitioning to ACTIVE, set start_date to today
+      if (data.status === SprintStatus.ACTIVE && sprint.status !== SprintStatus.ACTIVE) {
+        data.start_date = today;
+      }
+      
+      // If transitioning to COMPLETED, set end_date to today
+      if (data.status === SprintStatus.COMPLETED && sprint.status !== SprintStatus.COMPLETED) {
+        data.end_date = today;
+      }
+    }
+
     Object.assign(sprint, data);
 
     return await this.sprintRepo.save(sprint);
@@ -210,6 +230,8 @@ export class SprintService {
     }
 
     sprint.status = SprintStatus.ACTIVE;
+    // Set start_date to today when sprint is activated
+    sprint.start_date = new Date().toISOString().split('T')[0];
 
     return await this.sprintRepo.save(sprint);
   }
@@ -245,6 +267,8 @@ export class SprintService {
     });
 
     sprint.status = SprintStatus.COMPLETED;
+    // Set end_date to today when sprint is completed
+    sprint.end_date = new Date().toISOString().split('T')[0];
 
     await this.sprintRepo.save(sprint);
 
@@ -283,7 +307,7 @@ export class SprintService {
 
     // Skip permission check for admins (member is null for admins)
     if (member) {
-      await this.checkPermission(member.id, ProjectPermission.UPDATE_SPRINT);
+      await this.checkPermission(member.id, ProjectPermission.DELETE_SPRINT);
     }
 
     // If sprint has a team, verify user is a member of that team

@@ -87,9 +87,6 @@ export class Meeting {
   @Column({ type: 'int', default: 0 })
   participant_count: number;
 
-  @Column({ type: 'varchar', length: 255, nullable: true })
-  passcode: string | null;
-
   @Column({ type: 'boolean', default: false })
   send_notifications: boolean;
 

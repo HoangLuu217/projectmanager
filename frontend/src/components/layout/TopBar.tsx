@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { UserInfo } from '../../services/user.service';
 import { userService } from '../../services/user.service';
@@ -38,7 +37,6 @@ export const TopBar = ({ user, notificationsCount, onToggleSidebar }: TopBarProp
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [liveAvatarUrl, setLiveAvatarUrl] = useState<string | null>(null);
-  const [notificationPopoverStyle, setNotificationPopoverStyle] = useState<CSSProperties | undefined>(undefined);
   const notificationButtonRef = useRef<HTMLButtonElement | null>(null);
   const [joinBusy, setJoinBusy] = useState<{ invitationId: number; action: 'approve' | 'reject' } | null>(
     null
@@ -472,7 +470,7 @@ export const TopBar = ({ user, notificationsCount, onToggleSidebar }: TopBarProp
                 <i className="bi bi-x-lg" aria-hidden="true" />
               </button>
             </div>
-            <p className="notification-modal__meta">{new Date(detailModalItem?.created_at || Date.now()).toLocaleString()}</p>
+            <p className="notification-modal__meta">{new Date(detailModalItem?.created_at || Date.now()).toLocaleString('en-US')}</p>
             <p className="notification-modal__content">{detailModalItem?.content}</p>
           </div>
         </div>

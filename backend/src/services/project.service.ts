@@ -5,7 +5,6 @@ import { ProjectMemberPermission, ProjectPermission } from "../models/project-me
 import { ProjectActivity } from "../models/project-activity.model";
 import { GitlabConfig } from "../models/gitlab-config.model";
 import { GitlabCommit } from "../models/gitlab-commit.model";
-import { GitlabIssue } from "../models/gitlab-issue.model";
 import { GitlabPipeline, PipelineStatus } from "../models/gitlab-pipeline.model";
 import { GitlabMergeRequest, MergeRequestStatus } from "../models/gitlab-merge-request.model";
 import { Vulnerability, VulnerabilitySeverity, VulnerabilityStatus } from "../models/vulnerability.model";
@@ -478,7 +477,7 @@ export class ProjectService {
         where: {
           ...vulnBaseWhere,
           status: VulnerabilityStatus.OPEN,
-          due_date: LessThan(todayDate.toISOString().slice(0, 10)),
+          due_date: LessThan(todayDate.toISOString().slice(0, 10) as any),
         },
       });
     }
@@ -501,7 +500,7 @@ export class ProjectService {
       where: {
         ...taskBaseWhere,
         status: Not(TaskStatus.DONE),
-        due_date: LessThan(todayDate.toISOString().slice(0, 10)),
+        due_date: LessThan(todayDate.toISOString().slice(0, 10) as any),
       },
     });
     const totalSprints = await this.sprintRepo.count({
@@ -558,26 +557,42 @@ export class ProjectService {
 
     const calculateFallbackMemberScore = (
       codeActivity: { commits_last_30_days: number; active_days_last_30_days: number },
-      pipelineQuality: { success_rate: number; average_coverage: number },
-      mergeRequestMetrics: { review_cycles_estimated: number; pending_review_over_24h: number; pending_review_over_48h: number },
-      securityMetrics: { critical_or_high_open: number; overdue_vulnerabilities: number },
-      deliveryMetrics: { overdue_tasks: number; sprint_completion_rate: number },
+      pipelineMetrics: { success_rate: number; failed_pipelines: number },
+      mergeRequestMetrics: {
+        open_merge_requests: number;
+        merged_merge_requests: number;
+        review_cycles_estimated: number;
+        pending_review_over_24h: number;
+        pending_review_over_48h: number;
+      },
+      securityMetrics: { open_vulnerabilities: number },
     ) => {
       const codeActivityScore = Math.min(100, Math.round(codeActivity.commits_last_30_days * 2 + codeActivity.active_days_last_30_days * 2));
-      const pipelineQualityScore = Math.min(100, Math.round(pipelineQuality.success_rate * 0.55 + pipelineQuality.average_coverage * 0.45));
-      const reviewEffectivenessScore = Math.max(
+
+      const pipelineScore = Math.max(
         0,
-        Math.round(100 - mergeRequestMetrics.pending_review_over_24h * 4 - mergeRequestMetrics.pending_review_over_48h * 6 - mergeRequestMetrics.review_cycles_estimated * 2),
+        Math.min(100, Math.round(pipelineMetrics.success_rate - pipelineMetrics.failed_pipelines * 3)),
       );
-      const securityDeliveryScore = Math.max(
+
+      const reviewScore = Math.max(
         0,
-        Math.round(
-          100 - securityMetrics.critical_or_high_open * 8 - securityMetrics.overdue_vulnerabilities * 5 - deliveryMetrics.overdue_tasks * 1 - (100 - deliveryMetrics.sprint_completion_rate) * 0.5,
+        Math.min(
+          100,
+          Math.round(
+            60 +
+              mergeRequestMetrics.merged_merge_requests * 4 -
+              mergeRequestMetrics.open_merge_requests * 2 -
+              mergeRequestMetrics.pending_review_over_24h * 4 -
+              mergeRequestMetrics.pending_review_over_48h * 6 -
+              mergeRequestMetrics.review_cycles_estimated * 2,
+          ),
         ),
       );
 
+      const securityScore = Math.max(0, Math.min(100, Math.round(100 - securityMetrics.open_vulnerabilities * 8)));
+
       return Math.round(
-        (codeActivityScore * 0.2 + pipelineQualityScore * 0.25 + reviewEffectivenessScore * 0.25 + securityDeliveryScore * 0.3) * 10,
+        (codeActivityScore * 0.25 + pipelineScore * 0.25 + reviewScore * 0.3 + securityScore * 0.2) * 10,
       ) / 10;
     };
 
@@ -677,12 +692,12 @@ export class ProjectService {
               .andWhere('mr.merged_at IS NOT NULL')
               .andWhere('mr.author_id = :userId', { userId: member.userId })
               .getRawOne(),
-            this.gitlabIssueRepo.count({
+            this.taskRepo.count({
               where: {
-                gitlab_config_id: configId,
-                assignee_id: member.userId,
-                status: Not('CLOSED'),
-                due_date: LessThan(todayDate.toISOString().slice(0, 10) as any),
+                project_id: projectId,
+                assigned_to: member.userId,
+                status: Not(TaskStatus.DONE),
+                due_date: LessThan(todayDate.toISOString().slice(0, 10)),
               },
             }),
             this.vulnerabilityRepo.count({
@@ -727,7 +742,7 @@ export class ProjectService {
                 gitlab_config_id: configId,
                 assigned_to: member.userId,
                 status: VulnerabilityStatus.OPEN,
-                due_date: LessThan(todayDate.toISOString().slice(0, 10)),
+                due_date: LessThan(todayDate.toISOString().slice(0, 10) as any),
               },
             }),
             this.taskRepo.count({
@@ -790,10 +805,18 @@ export class ProjectService {
           const fallbackScore = hasAnyActivity
             ? calculateFallbackMemberScore(
                 { commits_last_30_days: commits, active_days_last_30_days: activeDays },
-                { success_rate: totalPipelines > 0 ? Math.round((successPipelines / totalPipelines) * 100) : 0, average_coverage: Math.round(avgPipelineCoverage * 10) / 10 },
-                { review_cycles_estimated: reviewCyclesEstimated, pending_review_over_24h: pendingReview24h, pending_review_over_48h: pendingReview48h },
-                { critical_or_high_open: criticalOrHighOpen, overdue_vulnerabilities: overdueVulns },
-                { overdue_tasks: overdueTasks, sprint_completion_rate: totalSprintTasksCount > 0 ? Math.round((completedSprintTasksCount / totalSprintTasksCount) * 100) : 0 },
+                {
+                  success_rate: totalPipelines > 0 ? Math.round((successPipelines / totalPipelines) * 100) : 0,
+                  failed_pipelines: failedPipelines,
+                },
+                {
+                  open_merge_requests: openMrs,
+                  merged_merge_requests: mergedMrs,
+                  review_cycles_estimated: reviewCyclesEstimated,
+                  pending_review_over_24h: pendingReview24h,
+                  pending_review_over_48h: pendingReview48h,
+                },
+                { open_vulnerabilities: openVulns },
               )
             : 0;
 
@@ -1166,7 +1189,7 @@ export class ProjectService {
 
     if (gitlabConfigIds.length > 0) {
       await this.vulnerabilityRepo.delete({ gitlab_config_id: In(gitlabConfigIds) });
-      await this.gitlabIssueRepo.delete({ gitlab_config_id: In(gitlabConfigIds) });
+      await AppDataSource.query('DELETE FROM "gitlab_issues" WHERE gitlab_config_id = ANY($1)', [gitlabConfigIds]);
       await this.gitlabMrRepo.delete({ gitlab_config_id: In(gitlabConfigIds) });
       await this.gitlabCommitRepo.delete({ gitlab_config_id: In(gitlabConfigIds) });
       await this.gitlabPipelineRepo.delete({ gitlab_config_id: In(gitlabConfigIds) });
@@ -1512,11 +1535,11 @@ export class ProjectService {
     }
   }
 
-  private getHealthLabel(score: number | null): 'Tốt' | 'Cần chú ý' | 'Nguy cơ' | 'Không xác định' {
-    if (score === null) return 'Không xác định';
-    if (score >= 80) return 'Tốt';
-    if (score >= 60) return 'Cần chú ý';
-    return 'Nguy cơ';
+  private getHealthLabel(score: number | null): 'Good' | 'Needs Attention' | 'At Risk' | 'Unknown' {
+    if (score === null) return 'Unknown';
+    if (score >= 80) return 'Good';
+    if (score >= 60) return 'Needs Attention';
+    return 'At Risk';
   }
 
   private getHealthTone(score: number | null): 'good' | 'warn' | 'bad' {
@@ -1537,34 +1560,34 @@ export class ProjectService {
     const insights: string[] = [];
 
     if (pipelineQuality.failed_pipelines > 0) {
-      insights.push(`Pipeline failed ${pipelineQuality.failed_pipelines} lần, cần kiểm tra CI`);
+      insights.push(`Pipeline failed ${pipelineQuality.failed_pipelines} times, CI needs review`);
     }
     if (pipelineQuality.success_rate < 80 && pipelineQuality.total_pipelines_last_30_days > 0) {
-      insights.push(`Pipeline success rate chỉ ${pipelineQuality.success_rate}%, cần cải thiện CI`);
+      insights.push(`Pipeline success rate is only ${pipelineQuality.success_rate}%, CI needs improvement`);
     }
     if (mergeRequestMetrics.pending_review_over_48h > 0) {
-      insights.push(`${mergeRequestMetrics.pending_review_over_48h} MR chờ review hơn 48h`);
+      insights.push(`${mergeRequestMetrics.pending_review_over_48h} MR waiting for review over 48 hours`);
     }
     if (mergeRequestMetrics.pending_review_over_24h > 0 && mergeRequestMetrics.pending_review_over_48h === 0) {
-      insights.push(`${mergeRequestMetrics.pending_review_over_24h} MR chờ review hơn 24h`);
+      insights.push(`${mergeRequestMetrics.pending_review_over_24h} MR waiting for review over 24 hours`);
     }
     if (securityMetrics.critical_or_high_open > 0) {
-      insights.push(`${securityMetrics.critical_or_high_open} vuln critical chưa fix`);
+      insights.push(`${securityMetrics.critical_or_high_open} critical vulnerabilities not yet fixed`);
     }
     if (deliveryMetrics.overdue_tasks > 0) {
       insights.push(`${deliveryMetrics.overdue_tasks} task quá hạn`);
     }
     if (securityMetrics.open_vulnerabilities > 0 && securityMetrics.new_vulnerabilities_last_30_days > 0) {
-      insights.push(`Có ${securityMetrics.new_vulnerabilities_last_30_days} vuln mới trong 30 ngày`);
+      insights.push(`Có ${securityMetrics.new_vulnerabilities_last_30_days} new vulnerabilities in the last 30 days`);
     }
     if (targetUserId) {
       if (codeActivity.commits_last_30_days === 0) {
-        insights.push('Bạn chưa có commit trong 30 ngày qua');
+        insights.push('You have no commits in the last 30 days');
       }
     }
 
     if (insights.length === 0) {
-      insights.push(targetUserId ? 'Hoạt động ổn định, tiếp tục duy trì.' : 'Dự án có tình trạng ổn định hiện tại.');
+      insights.push(targetUserId ? 'Activity is stable, keep it up.' : 'Project is in stable condition.');
     }
 
     return insights;

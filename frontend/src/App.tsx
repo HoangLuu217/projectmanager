@@ -1,8 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AuthCallback } from './pages/AuthCallback';
-import { HomePage } from './pages/HomePage';
 import { AdminLayout } from './components/layout/AdminLayout';
-import { Dashboard } from './pages/Dashboard';
 import { AdminUsersPage } from './pages/admin/AdminUsersPage';
 import { AdminProjectsPage } from './pages/admin/AdminProjectsPage';
 import { AdminProjectTeamsPage } from './pages/admin/AdminProjectTeamsPage';
@@ -13,7 +11,6 @@ import { AdminSettingsPage } from './pages/admin/AdminSettingsPage';
 import { AdminSprintAnalyticsPage } from './pages/admin/AdminSprintAnalyticsPage';
 import { AdminSprintManagementPage } from './pages/admin/AdminSprintManagementPage';
 import { AdminTaskManagementPage } from './pages/admin/AdminTaskManagementPage';
-import { AdminGitlabIssueManagementPage } from './pages/admin/AdminGitlabIssueManagementPage';
 // import { AdminMeetingManagementPage } from './pages/admin/AdminMeetingManagementPage';
 import { MyProjectsPage } from './pages/MyProjectsPage';
 import { ProfilePage } from './pages/ProfilePage';
@@ -46,7 +43,6 @@ import GitlabMRPipelines from './pages/gitlab/GitlabMRPipelines';
 import GitlabPipelines from './pages/gitlab/GitlabPipelines';
 import GitlabSecurity from './pages/gitlab/GitlabSecurity';
 import GitlabMembers from './pages/gitlab/GitlabMembers';
-import GitlabIssuePage from './pages/GitlabIssuePage';
 import { InviteAcceptancePage } from './pages/InviteAcceptancePage';
 import { ProjectJoinByLinkPage } from './pages/ProjectJoinByLinkPage';
 
@@ -74,7 +70,7 @@ function App() {
       >
         <Route
           path="/home"
-          element={<HomePage />}
+          element={<Navigate to="/my-projects" replace />}
         />
         <Route
           path="/my-projects"
@@ -128,7 +124,6 @@ function App() {
           <Route path="security" element={<GitlabSecurity />} />
           <Route path="members" element={<GitlabMembers />} />
         </Route>
-        <Route path="/projects/:projectId/gitlab/issues" element={<GitlabIssuePage />} />
 
         <Route
           path="/projects/:projectId/members"
@@ -147,7 +142,7 @@ function App() {
           </ProtectedRoute>
         }
       >
-        <Route index element={<Dashboard />} />
+        <Route index element={<Navigate to="users" replace />} />
         <Route path="users" element={<AdminUsersPage />} />
         <Route path="users/:userId/profile" element={<UserProfileViewPage />} />
         <Route path="projects" element={<AdminProjectsPage />} />
@@ -163,7 +158,6 @@ function App() {
         <Route path="projects/:projectId/sprints" element={<AdminSprintManagementPage />} />
         <Route path="projects/:projectId/sprints/:sprintId/analytics" element={<AdminSprintAnalyticsPage />} />
         <Route path="projects/:projectId/sprints/:sprintId/tasks" element={<AdminTaskManagementPage />} />
-        <Route path="projects/:projectId/gitlab-issues" element={<AdminGitlabIssueManagementPage />} />
         {/* <Route path="projects/:projectId/meetings" element={<AdminMeetingManagementPage />} /> */}
       </Route>
       <Route path="*" element={<Navigate to="/home" replace />} />

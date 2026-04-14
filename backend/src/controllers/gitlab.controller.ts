@@ -3,8 +3,8 @@ import { AppDataSource } from '../config/database'
 import { GitlabConfig } from '../models/gitlab-config.model'
 import { Project } from '../models/project.model'
 import { ProjectMember, ProjectRole } from '../models/project-member.model'
-import { GitlabIssue } from '../models/gitlab-issue.model'
 import { Vulnerability, VulnerabilityStatus, VulnerabilitySeverity, VulnerabilityScanner } from '../models/vulnerability.model'
+import { User } from '../models/user.model'
 import * as gitlabService from '../services/gitlab.service'
 import { emitProjectActivityChanged } from '../socket/team-realtime.socket'
 import { AuthenticatedRequest } from '../middlewares/auth.middleware'
@@ -98,9 +98,24 @@ function runWebhookSyncInBackground(projectId: number, eventType: string): void 
       } else if (eventType === 'Pipeline Hook') {
         const saved = await gitlabService.syncPipelines(projectId);
         result.pipelines_synced = saved;
+
+        try {
+          const vulnerabilitiesSaved = await gitlabService.syncVulnerabilities(projectId);
+          result.vulnerabilities_synced = vulnerabilitiesSaved;
+        } catch (vulnerabilityError) {
+          const message =
+            vulnerabilityError instanceof Error
+              ? vulnerabilityError.message
+              : 'Failed to sync vulnerabilities';
+          result.vulnerabilities_warning = message;
+          console.warn('[gitlab-webhook] vulnerability sync warning:', {
+            projectId,
+            eventType,
+            message,
+          });
+        }
       } else if (eventType === 'Issues Hook') {
-        const saved = await gitlabService.syncIssues(projectId);
-        result.issues_synced = saved;
+        result.issues_warning = 'Issues sync is currently unavailable in this backend version';
       } else {
         result.message = `Event "${eventType}" received but not handled`;
       }
@@ -206,7 +221,7 @@ export class GitlabController {
       const data = await gitlabService.getProjectWebhooks(projectId);
       return res.status(200).json(data);
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Lỗi lấy GitLab webhooks';
+      const message = error instanceof Error ? error.message : 'Error retrieving GitLab webhooks';
       return res.status(500).json({ message });
     }
   }
@@ -226,7 +241,7 @@ export class GitlabController {
       const status = data.created ? 201 : 200;
       return res.status(status).json(data);
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Lỗi tạo GitLab webhook';
+      const message = error instanceof Error ? error.message : 'Error creating GitLab webhook';
       return res.status(500).json({ message });
     }
   }
@@ -620,12 +635,15 @@ export class GitlabController {
         return res.status(404).json({ message: 'Không tìm thấy vulnerability' });
       }
 
-      const { status, assigned_to, due_date, fix_evidence_url, verify_evidence_url } = req.body;
+      const { status, assigned_to, due_date, fix_evidence_url, verify_evidence_url, review_action, review_note } = req.body;
       let nextStatus = status ? (status as VulnerabilityStatus) : vuln.status;
       const previousStatus = vuln.status;
       const previousAssigneeId = vuln.assigned_to;
       const actorUserId = (req as AuthenticatedRequest).user?.sub ?? null;
       if (!actorUserId) return res.status(401).json({ message: 'Unauthorized' });
+
+      const normalizedReviewAction = typeof review_action === 'string' ? review_action.trim().toLowerCase() : null;
+      const normalizedReviewNote = normalizeOptionalText(review_note);
 
       const configRepo = AppDataSource.getRepository(GitlabConfig);
       const config = await configRepo.findOneBy({ id: vuln.gitlab_config_id });
@@ -634,18 +652,47 @@ export class GitlabController {
       }
 
       const memberRepo = AppDataSource.getRepository(ProjectMember);
+      const userRepo = AppDataSource.getRepository(User);
       const actorMember = await memberRepo.findOne({
         where: { projectId: config.project_id, userId: actorUserId },
       });
       if (!actorMember) return res.status(403).json({ message: 'Forbidden' });
+      const canReviewVulnerability =
+        actorMember.role === ProjectRole.OWNER || actorMember.role === ProjectRole.MENTOR;
+      const actorUser = await userRepo.findOneBy({ id: actorUserId });
+      const actorDisplayName = actorUser?.full_name?.trim() || 'Một thành viên';
+      const isRejectingFixedReview =
+        normalizedReviewAction === 'reject' &&
+        previousStatus === VulnerabilityStatus.FIXED &&
+        nextStatus === VulnerabilityStatus.IN_PROGRESS;
+
+      if (normalizedReviewAction === 'reject') {
+        if (!canReviewVulnerability) {
+          return res.status(403).json({
+            message: 'Chi Owner/Mentor moi duoc reject MR evidence',
+          });
+        }
+
+        if (!isRejectingFixedReview) {
+          return res.status(400).json({
+            message: 'Reject chi duoc dung khi vulnerability dang o FIXED va gui ve IN_PROGRESS',
+          });
+        }
+
+        if (!normalizedReviewNote) {
+          return res.status(400).json({
+            message: 'Can nhap ly do reject',
+          });
+        }
+      }
 
       // Owner-only cho việc gán assignee và đặt/chỉnh deadline.
       const isAssigneeUpdate = Object.prototype.hasOwnProperty.call(req.body, 'assigned_to');
       const isDeadlineUpdate = Object.prototype.hasOwnProperty.call(req.body, 'due_date');
       if (isAssigneeUpdate || isDeadlineUpdate) {
-        if (actorMember.role !== ProjectRole.OWNER) {
+        if (!canReviewVulnerability) {
           return res.status(403).json({
-            message: 'Chi Owner moi duoc set assignee va deadline cho vulnerability',
+            message: 'Chi Owner/Mentor moi duoc set assignee va deadline cho vulnerability',
           });
         }
       }
@@ -680,6 +727,20 @@ export class GitlabController {
       const normalizedVerifyEvidence = hasVerifyEvidenceInput
         ? normalizeOptionalText(verify_evidence_url)
         : vuln.verify_evidence_url;
+      const normalizedDueDate =
+        Object.prototype.hasOwnProperty.call(req.body, 'due_date')
+          ? normalizeOptionalText(due_date)
+          : vuln.due_date;
+      const previousFixEvidence = vuln.fix_evidence_url;
+      const previousVerifyEvidence = vuln.verify_evidence_url;
+      const fixEvidenceJustSubmitted =
+        hasFixEvidenceInput &&
+        Boolean(normalizedFixEvidence) &&
+        normalizedFixEvidence !== previousFixEvidence;
+      const verifyEvidenceJustSubmitted =
+        hasVerifyEvidenceInput &&
+        Boolean(normalizedVerifyEvidence) &&
+        normalizedVerifyEvidence !== previousVerifyEvidence;
 
       // Validate URL format khi nhập
       if (hasFixEvidenceInput && normalizedFixEvidence && !isValidHttpUrl(normalizedFixEvidence)) {
@@ -703,13 +764,16 @@ export class GitlabController {
       const currentIndex = statusSequence.indexOf(vuln.status);
       const nextIndex = statusSequence.indexOf(nextStatus);
 
-      // Chỉ được chuyển sang state liền kề tiếp theo
-      if (nextIndex !== currentIndex) {
-        if (nextIndex !== currentIndex + 1) {
-          // Không được skip hoặc quay lại
-          return res.status(400).json({
-            message: `Workflow sai: ${vuln.status} chỉ có thể chuyển sang ${statusSequence[currentIndex + 1] || 'END'}, không được sang ${nextStatus}`,
-          });
+      // Reject có luồng riêng: FIXED -> IN_PROGRESS để review lại MR evidence.
+      if (!isRejectingFixedReview) {
+        // Chỉ được chuyển sang state liền kề tiếp theo
+        if (nextIndex !== currentIndex) {
+          if (nextIndex !== currentIndex + 1) {
+            // Không được skip hoặc quay lại
+            return res.status(400).json({
+              message: `Workflow sai: ${vuln.status} chỉ có thể chuyển sang ${statusSequence[currentIndex + 1] || 'END'}, không được sang ${nextStatus}`,
+            });
+          }
         }
       }
 
@@ -720,35 +784,31 @@ export class GitlabController {
 
       // Phân quyền cho update evidence links
       if (hasFixEvidenceInput) {
-        if (actorUserId !== effectiveAssigneeIdForValidation && actorMember.role !== ProjectRole.OWNER) {
+        const fixEvidenceChanged = normalizedFixEvidence !== previousFixEvidence;
+        if (fixEvidenceChanged && actorUserId !== effectiveAssigneeIdForValidation) {
           return res.status(403).json({
              message: 'Chỉ người được phân công (Assignee) mới được phép cập nhật link Merge Request (fix evidence).',
-          });
-        }
-        if (actorUserId !== effectiveAssigneeIdForValidation && actorMember.role === ProjectRole.OWNER) {
-          return res.status(403).json({
-             message: 'Owner không được phép điền hoặc sửa link Merge Request của developer đang xử lý.',
           });
         }
       }
 
       if (hasVerifyEvidenceInput) {
-        if (actorMember.role !== ProjectRole.OWNER) {
+        if (!canReviewVulnerability) {
           return res.status(403).json({
-             message: 'Chỉ Owner mới được phép điền link Verify và đánh giá.',
+             message: 'Chỉ Owner/Mentor mới được phép điền link Verify và đánh giá.',
           });
         }
       }
 
       // Phân quyền chuyển trạng thái theo workflow:
       // Chỉ người đang được assign mới được đổi trạng thái (kể cả owner).
-      if (status && nextStatus !== previousStatus) {
+      if (status && nextStatus !== previousStatus && !isRejectingFixedReview) {
         // Nếu là chuyển từ FIXED sang VERIFIED, thường là do Mentor/QA làm
-        // Yêu cầu: CHỈ Owner mới được duyệt
+        // Yêu cầu: CHỈ Owner/Mentor mới được duyệt
         if (nextStatus === VulnerabilityStatus.VERIFIED && previousStatus === VulnerabilityStatus.FIXED) {
-          if (actorMember.role !== ProjectRole.OWNER) {
+          if (!canReviewVulnerability) {
              return res.status(403).json({
-               message: 'Chỉ Owner mới được phép chuyển trạng thái sang VERIFIED',
+               message: 'Chỉ Owner/Mentor mới được phép chuyển trạng thái sang VERIFIED',
              });
           }
         } else {
@@ -768,11 +828,23 @@ export class GitlabController {
         });
       }
 
-      // Khi hiện tại ở FIXED/VERIFIED, không allowed gửi request mà không kèm evidence
-      // (vì các thông tin khác cũng cần xác nhận đúng với fixed state)
-      if ((vuln.status === VulnerabilityStatus.FIXED || vuln.status === VulnerabilityStatus.VERIFIED) && !hasFixEvidenceInput) {
+      // Bat buoc co deadline khi chuyen tu OPEN sang ACKNOWLEDGED.
+      // Dieu nay ap dung cho ca truong hop Owner assign lan dau (auto-ACKNOWLEDGED).
+      if (
+        previousStatus === VulnerabilityStatus.OPEN &&
+        nextStatus === VulnerabilityStatus.ACKNOWLEDGED &&
+        !normalizedDueDate
+      ) {
         return res.status(400).json({
-          message: 'Khi ở trạng thái FIXED/VERIFIED, mọi thay đổi phải kèm fix_evidence_url để xác nhận',
+          message: 'Can due_date khi chuyen vulnerability tu OPEN sang ACKNOWLEDGED',
+        });
+      }
+
+      // Khi vulnerability đang ở FIXED/VERIFIED thì phải tồn tại fix evidence
+      // (có thể là value cũ hoặc value mới gửi lên)
+      if ((vuln.status === VulnerabilityStatus.FIXED || vuln.status === VulnerabilityStatus.VERIFIED) && !normalizedFixEvidence) {
+        return res.status(400).json({
+          message: 'Vulnerability ở trạng thái FIXED/VERIFIED phải có fix_evidence_url hợp lệ',
         });
       }
 
@@ -808,10 +880,18 @@ export class GitlabController {
         });
       }
 
-      // Chỉ cập nhật field nào được gửi lên, field nào không gửi thì giữ nguyên
-      if (status) vuln.status = status as VulnerabilityStatus;
+      if (isRejectingFixedReview) {
+        vuln.status = VulnerabilityStatus.IN_PROGRESS;
+        vuln.review_note = normalizedReviewNote;
+        vuln.reviewed_by = actorUserId;
+        vuln.reviewed_at = new Date();
+      }
+
+      // Chỉ cập nhật field nào được gửi lên, field nào không gửi thì giữ nguyên.
+      // nextStatus da gom ca auto-transition OPEN -> ACKNOWLEDGED khi assign lan dau.
+      if (!isRejectingFixedReview && (status || nextStatus !== previousStatus)) vuln.status = nextStatus;
       if (assigned_to !== undefined) vuln.assigned_to = assigned_to;
-      if (due_date !== undefined) vuln.due_date = due_date;
+      if (Object.prototype.hasOwnProperty.call(req.body, 'due_date')) vuln.due_date = normalizedDueDate;
       if (hasFixEvidenceInput) vuln.fix_evidence_url = normalizedFixEvidence;
       if (hasVerifyEvidenceInput) vuln.verify_evidence_url = normalizedVerifyEvidence;
 
@@ -828,10 +908,12 @@ export class GitlabController {
           await notificationService.sendAndSaveByUserId({
             userId: assigned_to,
             type: NotificationType.VULNERABILITY_FOUND,
-            title: 'You are assigned to handle new vulnerabilities',
-            content: `Vulnerability #${vuln.id}: ${vuln.title}`,
+            title: 'Bạn được phân công xử lý lỗ hổng bảo mật',
+            content: `Vulnerability #${vuln.id}: bạn đã được đăng ký để fix lỗ hổng bảo mật rồi.\nLỗ hổng: ${vuln.title}`,
             refId: String(vuln.id),
             refTable: NotificationRefTable.VULNERABILITY,
+            actionUrl: `/projects/${config.project_id}/gitlab/security`,
+            actionLabel: 'Open Security Tab',
           });
         } catch (notifyError) {
           console.error('[vulnerability] assign notification failed:', notifyError);
@@ -839,38 +921,118 @@ export class GitlabController {
       }
 
       // Notify owner(s) when assigned developer moves status IN_PROGRESS -> FIXED.
-      const effectiveAssigneeId = typeof assigned_to === 'number' ? assigned_to : previousAssigneeId;
+      const assignedUserId = typeof assigned_to === 'number' ? assigned_to : previousAssigneeId;
       if (
         previousStatus === VulnerabilityStatus.IN_PROGRESS &&
         nextStatus === VulnerabilityStatus.FIXED &&
         actorUserId != null &&
-        effectiveAssigneeId != null &&
-        actorUserId === effectiveAssigneeId
+        assignedUserId != null &&
+        actorUserId === assignedUserId
       ) {
         try {
-          const config = await AppDataSource.getRepository(GitlabConfig).findOneBy({ id: vuln.gitlab_config_id });
-          if (config) {
-            const ownerMembers = await AppDataSource.getRepository(ProjectMember).find({
-              where: { projectId: config.project_id, role: ProjectRole.OWNER },
-            });
+          const ownerMembers = await AppDataSource.getRepository(ProjectMember).find({
+            where: { projectId: config.project_id },
+          });
 
-            await Promise.all(
-              ownerMembers
-                .filter((owner) => owner.userId !== actorUserId)
-                .map((owner) =>
-                  notificationService.sendAndSaveByUserId({
-                    userId: owner.userId,
-                    type: NotificationType.VULNERABILITY_FOUND,
-                    title: 'Vulnerability has been moved to FIXED',
-                    content: `Vulnerability #${vuln.id}: ${vuln.title}`,
-                    refId: String(vuln.id),
-                    refTable: NotificationRefTable.VULNERABILITY,
-                  }),
-                ),
-            );
-          }
+          await Promise.all(
+            ownerMembers
+              .filter((reviewer) => reviewer.role === ProjectRole.OWNER || reviewer.role === ProjectRole.MENTOR)
+              .filter((owner) => owner.userId !== actorUserId)
+              .map((owner) =>
+                notificationService.sendAndSaveByUserId({
+                  userId: owner.userId,
+                  type: NotificationType.VULNERABILITY_FOUND,
+                  title: 'Đã có MR evidence cho vulnerability',
+                  content: `Vulnerability #${vuln.id}: ${actorDisplayName} đã gửi link MR cho người quản lý dự án.\nMR Link: ${normalizedFixEvidence ?? 'N/A'}\nLỗ hổng: ${vuln.title}`,
+                  refId: String(vuln.id),
+                  refTable: NotificationRefTable.VULNERABILITY,
+                  actionUrl: `/projects/${config.project_id}/gitlab/security`,
+                  actionLabel: 'Review Vulnerability',
+                }),
+              ),
+          );
         } catch (notifyError) {
           console.error('[vulnerability] owner fixed-notification failed:', notifyError);
+        }
+      }
+
+      if (isRejectingFixedReview && typeof assignedUserId === 'number' && assignedUserId > 0) {
+        try {
+          await notificationService.sendAndSaveByUserId({
+            userId: assignedUserId,
+            type: NotificationType.VULNERABILITY_FOUND,
+            title: 'MR evidence của bạn cần sửa lại',
+            content: `Vulnerability #${vuln.id}: MR evidence đã bị reject và chuyển về In Progress.\nLý do: ${normalizedReviewNote}\nMR Link: ${normalizedFixEvidence ?? 'N/A'}\nLỗ hổng: ${vuln.title}`,
+            refId: String(vuln.id),
+            refTable: NotificationRefTable.VULNERABILITY,
+            actionUrl: `/projects/${config.project_id}/gitlab/security`,
+            actionLabel: 'View Review Feedback',
+          });
+        } catch (notifyError) {
+          console.error('[vulnerability] reject notification failed:', notifyError);
+        }
+      }
+
+      // Notify owner(s) when assignee submits/updates MR link without changing status to FIXED.
+      if (
+        fixEvidenceJustSubmitted &&
+        actorUserId != null &&
+        effectiveAssigneeIdForValidation != null &&
+        actorUserId === effectiveAssigneeIdForValidation &&
+        !(previousStatus === VulnerabilityStatus.IN_PROGRESS && nextStatus === VulnerabilityStatus.FIXED)
+      ) {
+        try {
+          const ownerMembers = await AppDataSource.getRepository(ProjectMember).find({
+            where: { projectId: config.project_id },
+          });
+
+          await Promise.all(
+            ownerMembers
+              .filter((reviewer) => reviewer.role === ProjectRole.OWNER || reviewer.role === ProjectRole.MENTOR)
+              .filter((owner) => owner.userId !== actorUserId)
+              .map((owner) =>
+                notificationService.sendAndSaveByUserId({
+                  userId: owner.userId,
+                  type: NotificationType.VULNERABILITY_FOUND,
+                  title: 'Đã có MR evidence cho vulnerability',
+                  content: `Vulnerability #${vuln.id}: ${actorDisplayName} đã gửi link MR cho người quản lý dự án.\nMR Link: ${normalizedFixEvidence}`,
+                  refId: String(vuln.id),
+                  refTable: NotificationRefTable.VULNERABILITY,
+                  actionUrl: `/projects/${config.project_id}/gitlab/security`,
+                  actionLabel: 'Review Vulnerability',
+                }),
+              ),
+          );
+        } catch (notifyError) {
+          console.error('[vulnerability] owner mr-evidence notification failed:', notifyError);
+        }
+      }
+
+      // Notify assignee when owner verifies vulnerability with verify evidence.
+      const effectiveAssigneeId =
+        typeof assigned_to === 'number' ? assigned_to : previousAssigneeId;
+      const effectiveVerifyEvidence = normalizedVerifyEvidence ?? previousVerifyEvidence;
+      if (
+        previousStatus === VulnerabilityStatus.FIXED &&
+        nextStatus === VulnerabilityStatus.VERIFIED &&
+        Boolean(effectiveVerifyEvidence) &&
+        canReviewVulnerability &&
+        typeof assignedUserId === 'number' &&
+        assignedUserId > 0
+      ) {
+        try {
+          await notificationService.sendAndSaveByUserId({
+            userId: assignedUserId,
+            type: NotificationType.VULNERABILITY_FOUND,
+            title: 'MR của bạn đã được verified',
+            content: `Vulnerability #${vuln.id}: MR của bạn đã được verified.\nVerification Link: ${effectiveVerifyEvidence}\nLỗ hổng: ${vuln.title}`,
+            refId: String(vuln.id),
+            refTable: NotificationRefTable.VULNERABILITY,
+            actionUrl: `/projects/${config.project_id}/gitlab/security`,
+            actionLabel: 'View Verification',
+          });
+        } catch (notifyError) {
+          console.error('[vulnerability] assignee verified-notification failed:', notifyError);
         }
       }
 
@@ -939,176 +1101,6 @@ async syncVulnerabilities(req: Request, res: Response): Promise<Response> {
       });
     }
 
-    return res.status(500).json({ message });
-  }
-}
-
-// POST /api/gitlab/sync/:projectId/issues
-async syncIssues(req: Request, res: Response): Promise<Response> {
-  try {
-    const saved = await gitlabService.syncIssues(Number(req.params.projectId));
-    return res.status(200).json({ message: `Đã sync ${saved} issues mới`, count: saved });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Lỗi sync issues';
-    return res.status(500).json({ message });
-  }
-}
-
-// GET /api/gitlab/:projectId/issues
-async getIssues(req: Request, res: Response): Promise<Response> {
-  try {
-    const projectId = Number(req.params.projectId);
-    console.log('[getIssues] Controller - fetching for project:', projectId);
-    
-    const data = await gitlabService.getIssues(projectId);
-    console.log('[getIssues] Controller - received', data.length, 'issues');
-    
-    return res.status(200).json(data);
-  } catch (error: any) {
-    const errorMsg = error?.message || 'Lỗi lấy issues';
-    console.error('[getIssues] Controller error:', {
-      message: errorMsg,
-      code: error?.code,
-      detail: error?.detail,
-      stack: error?.stack
-    });
-    
-    // Return empty array instead of 500 error
-    console.log('[getIssues] Returning empty array to prevent 500');
-    return res.status(200).json([]);
-  }
-}
-
-// GET /api/gitlab/:projectId/issues/:issueId
-async getIssue(req: Request, res: Response): Promise<Response> {
-  try {
-    const data = await gitlabService.getIssueById(Number(req.params.projectId), Number(req.params.issueId));
-    if (!data) {
-      return res.status(404).json({ message: 'Không tìm thấy issue' });
-    }
-    return res.status(200).json(data);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Lỗi lấy issue';
-    return res.status(500).json({ message });
-  }
-}
-
-// POST /api/gitlab/:projectId/issues
-async createIssue(req: Request, res: Response): Promise<Response> {
-  try {
-    const { title, description, labels, assignee_id, task_id, due_date } = req.body;
-    const projectId = Number(req.params.projectId);
-    console.log('[createIssue] Request:', { projectId, title, description, labels, assignee_id, task_id, due_date });
-    
-    if (!title) {
-      return res.status(400).json({ message: 'Title là bắt buộc' });
-    }
-    
-    const parsedDueDate = due_date ? new Date(due_date) : null;
-    
-    try {
-      const issue = await gitlabService.createGitlabIssue(
-        projectId,
-        title,
-        description,
-        labels,
-        assignee_id ?? null,
-        task_id ?? null,
-        parsedDueDate
-      );
-      
-      console.log('[createIssue] Successfully created issue:', { id: issue.id, iid: issue.gitlab_issue_id });
-      return res.status(201).json(issue);
-    } catch (serviceError: any) {
-      console.error('[createIssue] Service error:', {
-        message: serviceError?.message,
-        code: serviceError?.code,
-        detail: serviceError?.detail,
-        stack: serviceError?.stack
-      });
-      throw serviceError;
-    }
-  } catch (error: any) {
-    const message = error instanceof Error ? error.message : 'Lỗi tạo issue';
-    console.error('[createIssue] Controller error:', {
-      message,
-      code: error?.code,
-      detail: error?.detail,
-      stack: error?.stack
-    });
-    return res.status(500).json({ 
-      message, 
-      debug: {
-        error: message,
-        code: error?.code,
-        detail: error?.detail,
-      }
-    });
-  }
-}
-
-// PUT /api/gitlab/:projectId/issues/:issueId
-async updateIssue(req: Request, res: Response): Promise<Response> {
-  try {
-    const { title, description, labels, assignee_id } = req.body;
-    console.log('[updateIssue Controller] Request body:', { title, description, labels, assignee_id });
-    const issue = await gitlabService.updateGitlabIssue(
-      Number(req.params.projectId),
-      Number(req.params.issueId),
-      { title, description, labels, assignee_id }
-    );
-    console.log('[updateIssue Controller] Response issue:', {
-      id: issue?.id,
-      title: issue?.title,
-      assignee_id: issue?.assignee_id,
-      assignee: issue?.assignee ? { id: issue.assignee.id, full_name: issue.assignee.full_name } : null,
-    });
-    return res.status(200).json(issue);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Lỗi cập nhật issue';
-    console.error('[updateIssue Controller] Error:', message);
-    return res.status(500).json({ message });
-  }
-}
-
-// POST /api/gitlab/:projectId/issues/:issueId/close
-async closeIssue(req: Request, res: Response): Promise<Response> {
-  try {
-    const issue = await gitlabService.closeGitlabIssue(
-      Number(req.params.projectId),
-      Number(req.params.issueId)
-    );
-    return res.status(200).json(issue);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Lỗi đóng issue';
-    return res.status(500).json({ message });
-  }
-}
-
-// POST /api/gitlab/:projectId/issues/:issueId/reopen
-async reopenIssue(req: Request, res: Response): Promise<Response> {
-  try {
-    const issue = await gitlabService.reopenGitlabIssue(
-      Number(req.params.projectId),
-      Number(req.params.issueId)
-    );
-    return res.status(200).json(issue);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Lỗi mở lại issue';
-    return res.status(500).json({ message });
-  }
-}
-
-// DELETE /api/gitlab/:projectId/issues/:issueId
-async deleteIssue(req: Request, res: Response): Promise<Response> {
-  try {
-    const deleted = await gitlabService.deleteGitlabIssue(
-      Number(req.params.projectId),
-      Number(req.params.issueId)
-    );
-    return res.status(200).json({ message: 'Đã xóa issue', data: deleted });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Lỗi xóa issue';
     return res.status(500).json({ message });
   }
 }

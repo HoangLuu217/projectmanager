@@ -104,27 +104,6 @@ export type GitlabPipelineJob = {
   allow_failure: boolean;
 };
 
-export type GitlabIssue = {
-  id: number;
-  gitlab_config_id: number;
-  gitlab_issue_id: number;
-  title: string;
-  description: string | null;
-  status: 'OPENED' | 'CLOSED' | 'REOPENED';
-  priority: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
-  assignee_id: number | null;
-  assignee?: { id: number; full_name: string } | null;
-  author_id: number | null;
-  task_id: number | null;
-  task?: { id: number; title: string } | null;
-  labels: string[] | null;
-  due_date: string | null;
-  created_at: string;
-  updated_at: string;
-  closed_at: string | null;
-  gitlab_web_url: string | null;
-};
-
 export type GitlabChangedFile = {
   old_path: string;
   new_path: string;
@@ -198,6 +177,9 @@ export type Vulnerability = {
   cve?: string | null;
   fix_evidence_url?: string | null;
   verify_evidence_url?: string | null;
+  review_note?: string | null;
+  reviewed_by?: number | null;
+  reviewed_at?: string | null;
 };
 
 export type UpdateVulnerabilityPayload = {
@@ -206,6 +188,8 @@ export type UpdateVulnerabilityPayload = {
   due_date?: string | null;
   fix_evidence_url?: string | null;
   verify_evidence_url?: string | null;
+  review_action?: 'reject';
+  review_note?: string | null;
 };
 
 export type GitlabProjectWebhook = {
@@ -295,51 +279,58 @@ class GitlabService {
     return response.data;
   }
 
-  async syncIssues(projectId: number): Promise<SyncResponse> {
-    const response = await api.post<SyncResponse>(`/gitlab/sync/${projectId}/issues`);
+  async addMergeRequestComment(projectId: number, mrIid: string, body: string): Promise<any> {
+    const response = await api.post(`/gitlab/${projectId}/merge-requests/${mrIid}/notes`, { body });
     return response.data;
   }
 
-  async getIssues(projectId: number): Promise<GitlabIssue[]> {
-    const response = await api.get<GitlabIssue[]>(`/gitlab/${projectId}/issues`);
+  async updateMergeRequestComment(projectId: number, mrIid: string, noteId: number, body: string): Promise<any> {
+    const response = await api.put(`/gitlab/${projectId}/merge-requests/${mrIid}/notes/${noteId}`, { body });
     return response.data;
   }
 
-  async getIssue(projectId: number, issueId: number): Promise<GitlabIssue> {
-    const response = await api.get<GitlabIssue>(`/gitlab/${projectId}/issues/${issueId}`);
+  async deleteMergeRequestComment(projectId: number, mrIid: string, noteId: number): Promise<any> {
+    const response = await api.delete(`/gitlab/${projectId}/merge-requests/${mrIid}/notes/${noteId}`);
     return response.data;
   }
 
-  async createIssue(projectId: number, data: { 
-    title: string
-    description?: string
-    labels?: string[]
-    priority?: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW'
-    assignee_id?: number | null
-    task_id?: number | null
-    due_date?: string | null
-  }): Promise<GitlabIssue> {
-    const response = await api.post<GitlabIssue>(`/gitlab/${projectId}/issues`, data);
+  async getMergeRequestComments(projectId: number, mrIid: string): Promise<GitlabMergeRequestComment[]> {
+    const response = await api.get<GitlabMergeRequestComment[]>(`/gitlab/${projectId}/merge-requests/${mrIid}/notes`);
     return response.data;
   }
 
-  async updateIssue(projectId: number, issueId: number, data: { title?: string; description?: string; labels?: string[]; priority?: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW'; assignee_id?: number | null }): Promise<GitlabIssue> {
-    const response = await api.put<GitlabIssue>(`/gitlab/${projectId}/issues/${issueId}`, data);
+  async getMergeRequestCommits(projectId: number, mrIid: string): Promise<GitlabCommit[]> {
+    const response = await api.get<GitlabCommit[]>(`/gitlab/${projectId}/merge-requests/${mrIid}/commits`);
     return response.data;
   }
 
-  async closeIssue(projectId: number, issueId: number): Promise<GitlabIssue> {
-    const response = await api.post<GitlabIssue>(`/gitlab/${projectId}/issues/${issueId}/close`);
+  async getMergeRequestPipelines(projectId: number, mrIid: string): Promise<GitlabPipeline[]> {
+    const response = await api.get<GitlabPipeline[]>(`/gitlab/${projectId}/merge-requests/${mrIid}/pipelines`);
     return response.data;
   }
 
-  async reopenIssue(projectId: number, issueId: number): Promise<GitlabIssue> {
-    const response = await api.post<GitlabIssue>(`/gitlab/${projectId}/issues/${issueId}/reopen`);
+  async getMergeRequestSummary(projectId: number, mrIid: string): Promise<GitlabMergeRequestSummary> {
+    const response = await api.get<GitlabMergeRequestSummary>(`/gitlab/${projectId}/merge-requests/${mrIid}/summary`);
     return response.data;
   }
 
-  async deleteIssue(projectId: number, issueId: number): Promise<{ message: string }> {
-    const response = await api.delete<{ message: string }>(`/gitlab/${projectId}/issues/${issueId}`);
+  async updateMergeRequest(projectId: number, mrIid: string, payload: UpdateMergeRequestPayload): Promise<GitlabMergeRequestSummary> {
+    const response = await api.put<GitlabMergeRequestSummary>(`/gitlab/${projectId}/merge-requests/${mrIid}`, payload);
+    return response.data;
+  }
+
+  async acceptMergeRequest(projectId: number, mrIid: string, payload?: any): Promise<any> {
+    const response = await api.put(`/gitlab/${projectId}/merge-requests/${mrIid}/merge`, payload || {});
+    return response.data;
+  }
+
+  async closeMergeRequest(projectId: number, mrIid: string): Promise<GitlabMergeRequestSummary> {
+    const response = await api.post<GitlabMergeRequestSummary>(`/gitlab/${projectId}/merge-requests/${mrIid}/close`);
+    return response.data;
+  }
+
+  async reopenMergeRequest(projectId: number, mrIid: string): Promise<GitlabMergeRequestSummary> {
+    const response = await api.post<GitlabMergeRequestSummary>(`/gitlab/${projectId}/merge-requests/${mrIid}/reopen`);
     return response.data;
   }
 

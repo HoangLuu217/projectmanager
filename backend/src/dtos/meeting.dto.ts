@@ -8,7 +8,6 @@ export class CreateMeetingDto {
   meeting_type: MeetingType;
   start_time: Date;
   max_participants?: number | null;
-  passcode?: string | null;
   send_notifications?: boolean;
 }
 
@@ -18,7 +17,6 @@ export class UpdateMeetingDto {
   meeting_type?: MeetingType;
   start_time?: Date;
   max_participants?: number | null;
-  passcode?: string | null;
   send_notifications?: boolean;
   recording_link?: string | null;
 }

@@ -1,5 +1,6 @@
 ﻿import { useMemo, useState } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import { useGitlabContext } from './GitlabContext.ts';
 import '../../styles/gitlab/GitlabSecurity.css';
 import type { VulnerabilitySeverity, VulnerabilityStatus, Vulnerability } from '../../services/gitlab.service';
@@ -19,6 +20,7 @@ function normalizeText(value: unknown): string | null {
 }
 
 const DUE_SOON_DAYS = 2;
+const statusSequence: VulnerabilityStatus[] = ['OPEN', 'ACKNOWLEDGED', 'IN_PROGRESS', 'FIXED', 'VERIFIED'];
 
 function getDueRisk(dueDate?: string | null): 'none' | 'soon' | 'overdue' {
   if (!dueDate) return 'none';
@@ -43,6 +45,7 @@ export default function GitlabSecurity() {
     canSync,
     syncing,
     canUpdateVulnerability,
+    canReviewVulnerability,
     canManageVulnerabilityPlanning,
     handleUpdateVulnerability,
     handleSyncVulnerabilities,
@@ -73,6 +76,7 @@ export default function GitlabSecurity() {
   const [severityFilter, setSeverityFilter] = useState<'ALL' | VulnerabilitySeverity | 'CRITICAL_HIGH'>(initialSeverityFilter);
   const [statusFilter, setStatusFilter] = useState<'ALL' | VulnerabilityStatus>(initialStatusFilter);
   const [selectedVuln, setSelectedVuln] = useState<Vulnerability | null>(null);
+  const [rejectDraft, setRejectDraft] = useState<{ vulnerability: Vulnerability; reason: string } | null>(null);
   const [evidenceDrafts, setEvidenceDrafts] = useState<Record<number, { fix?: string; verify?: string }>>({});
   const { projectId } = useParams();
   const navigate = useNavigate();
@@ -129,6 +133,33 @@ export default function GitlabSecurity() {
     const draft = evidenceDrafts[vulnId]?.[type];
     if (draft !== undefined) return draft;
     return fallback ?? '';
+  };
+
+  const openRejectDraft = (vulnerability: Vulnerability) => {
+    setRejectDraft({
+      vulnerability,
+      reason: vulnerability.review_note ?? '',
+    });
+  };
+
+  const submitRejectDraft = async () => {
+    if (!rejectDraft) return;
+
+    const reason = rejectDraft.reason.trim();
+    if (!reason) {
+      toast.error('Can nhap ly do reject.');
+      return;
+    }
+
+    const saved = await handleUpdateVulnerability(rejectDraft.vulnerability.id, {
+      status: 'IN_PROGRESS',
+      review_action: 'reject',
+      review_note: reason,
+    });
+
+    if (saved) {
+      setRejectDraft(null);
+    }
   };
 
   const setEvidenceDraftValue = (vulnId: number, type: 'fix' | 'verify', value: string) => {
@@ -283,6 +314,12 @@ export default function GitlabSecurity() {
                 }
                 return <span className="gl-deadline-badge gl-deadline-soon">Due soon</span>;
               })()}
+
+              {item.review_note && item.status === 'IN_PROGRESS' ? (
+                <div className="gl-sec-review-note">
+                  <strong>Review feedback:</strong> {item.review_note}
+                </div>
+              ) : null}
             </div>
 
             <div><span className={`gl-sev-badge sev-${item.severity.toLowerCase()}`}>{item.severity}</span></div>
@@ -294,6 +331,24 @@ export default function GitlabSecurity() {
                   value={item.status}
                   onChange={(e) => {
                     const nextStatus = e.target.value as VulnerabilityStatus;
+
+                    const currentIndex = statusSequence.indexOf(item.status);
+                    const nextIndex = statusSequence.indexOf(nextStatus);
+
+                    if (nextIndex !== currentIndex && nextIndex !== currentIndex + 1) {
+                      toast.error(`Workflow sai: ${item.status} chi duoc sang ${statusSequence[currentIndex + 1] || 'END'}`);
+                      return;
+                    }
+
+                    if (
+                      item.status === 'OPEN' &&
+                      nextStatus === 'ACKNOWLEDGED' &&
+                      !formatDueDateInput(item.due_date)
+                    ) {
+                      toast.error('Can due date truoc khi chuyen tu OPEN sang ACKNOWLEDGED');
+                      return;
+                    }
+
                     const fixEvidenceUrl = getEvidenceDraftValue(item.id, 'fix', item.fix_evidence_url).trim();
                     const verifyEvidenceUrl = getEvidenceDraftValue(item.id, 'verify', item.verify_evidence_url).trim();
                     const payload: {
@@ -411,6 +466,17 @@ export default function GitlabSecurity() {
                     </a>
                   )}
                 </div>
+
+                {canReviewVulnerability && item.status === 'FIXED' ? (
+                  <button
+                    type="button"
+                    className="gl-btn gl-btn-danger"
+                    onClick={() => openRejectDraft(item)}
+                    title="Return this vulnerability to In Progress with review feedback"
+                  >
+                    Reject evidence
+                  </button>
+                ) : null}
               </div>
             </div>
 
@@ -480,10 +546,77 @@ export default function GitlabSecurity() {
                   ) : null}
                 </div>
               )}
+
+              {selectedVuln.review_note ? (
+                <div className="gl-sec-modal-section">
+                  <h5 className="gl-sec-modal-section-title">
+                    <i className="bi bi-chat-left-text"></i> Review feedback
+                  </h5>
+                  <p className="gl-sec-modal-text">
+                    {selectedVuln.review_note}
+                  </p>
+                  {selectedVuln.reviewed_at ? (
+                    <div className="gl-sec-modal-meta">
+                      Reviewed at {formatDateStr(selectedVuln.reviewed_at)}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
             <div className="gl-sec-modal-footer">
               <button onClick={() => setSelectedVuln(null)} className="gl-sec-modal-close-btn">
                 Close
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {rejectDraft ? (
+        <div className="gl-sec-modal-overlay" onClick={() => setRejectDraft(null)}>
+          <div className="gl-sec-modal-content gl-sec-reject-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="gl-sec-modal-header">
+              <h4>Reject evidence</h4>
+              <button className="gl-sec-modal-close" onClick={() => setRejectDraft(null)}>&times;</button>
+            </div>
+            <div className="gl-sec-modal-body">
+              <div className="gl-sec-modal-section">
+                <h5 className="gl-sec-modal-section-title">
+                  <i className="bi bi-shield-exclamation"></i> Vulnerability
+                </h5>
+                <p className="gl-sec-modal-text">
+                  {rejectDraft.vulnerability.title}
+                </p>
+              </div>
+
+              <div className="gl-sec-modal-section">
+                <h5 className="gl-sec-modal-section-title">
+                  <i className="bi bi-link-45deg"></i> MR link
+                </h5>
+                <p className="gl-sec-modal-text">
+                  {rejectDraft.vulnerability.fix_evidence_url || 'No MR link provided.'}
+                </p>
+              </div>
+
+              <div className="gl-sec-modal-section">
+                <h5 className="gl-sec-modal-section-title">
+                  <i className="bi bi-chat-left-text"></i> Reason
+                </h5>
+                <textarea
+                  className="gl-sec-textarea"
+                  rows={5}
+                  value={rejectDraft.reason}
+                  onChange={(event) => setRejectDraft((prev) => prev ? { ...prev, reason: event.target.value } : prev)}
+                  placeholder="Explain what is wrong with the MR evidence and what needs to be fixed"
+                />
+              </div>
+            </div>
+            <div className="gl-sec-modal-footer">
+              <button type="button" className="gl-sec-modal-close-btn" onClick={() => setRejectDraft(null)}>
+                Cancel
+              </button>
+              <button type="button" className="gl-btn gl-btn-danger" onClick={() => void submitRejectDraft()}>
+                Reject and return to In Progress
               </button>
             </div>
           </div>
