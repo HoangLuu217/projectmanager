@@ -624,10 +624,10 @@ const MeetingsPage: React.FC = () => {
               <thead>
                 <tr>
                   <th>Title</th>
+                  <th>Host</th>
                   <th>Type</th>
                   <th>Start time</th>
                   <th>Starts in</th>
-                  <th>Participants</th>
                   <th>Status</th>
                   <th className="actions-col">Actions</th>
                 </tr>
@@ -641,14 +641,10 @@ const MeetingsPage: React.FC = () => {
                         <div className="meeting-cell-description">{meeting.description}</div>
                       )}
                     </td>
+                    <td>{meeting.organizer?.full_name || meeting.organizer?.email || '-'}</td>
                     <td>{meeting.meeting_type}</td>
                     <td>{formatDateTime(meeting.start_time)}</td>
                     <td>{getTimeUntilStart(meeting.start_time, meeting.status)}</td>
-                    <td>
-                      {meeting.max_participants
-                        ? `${meeting.participant_count || 0}/${meeting.max_participants}`
-                        : meeting.participant_count || 0}
-                    </td>
                     <td>
                       <span className={`status-badge status-${meeting.status.toLowerCase()}`}>
                         {getStatusText(meeting.status)}
@@ -879,6 +875,7 @@ const MeetingsPage: React.FC = () => {
         }}
         onSuccess={async () => {
           // Reload meetings and update selectedMeetingForParticipants with fresh data
+          meetingCache.clearCache();
           await loadMeetings();
           if (selectedMeetingForParticipants) {
             try {

@@ -19,6 +19,47 @@ export interface AddParticipantModalProps {
   onSuccess: () => Promise<void>;
 }
 
+type MeetingParticipantLike = {
+  id: number;
+  user_id?: number;
+  userId?: number;
+  username?: string;
+  full_name?: string;
+  user?: {
+    id?: number;
+    full_name?: string;
+    username?: string;
+    email?: string;
+  };
+};
+
+const asArray = <T,>(value: unknown): T[] => {
+  if (Array.isArray(value)) {
+    return value as T[];
+  }
+
+  if (value && typeof value === 'object') {
+    const nested = (value as { data?: unknown }).data;
+    if (Array.isArray(nested)) {
+      return nested as T[];
+    }
+  }
+
+  return [];
+};
+
+const extractParticipantUserId = (participant: MeetingParticipantLike): number | null => {
+  const userId = participant.user_id ?? participant.userId ?? participant.user?.id;
+  return typeof userId === 'number' ? userId : null;
+};
+
+const getParticipantDisplayName = (participant: MeetingParticipantLike): string =>
+  participant.user?.full_name ||
+  participant.full_name ||
+  participant.user?.username ||
+  participant.username ||
+  'Unknown';
+
 const AddParticipantModal: React.FC<AddParticipantModalProps> = ({
   isOpen,
   projectId,
@@ -28,33 +69,56 @@ const AddParticipantModal: React.FC<AddParticipantModalProps> = ({
   onClose,
   onSuccess,
 }) => {
-  const [selectedUserId, setSelectedUserId] = useState<number | null>(null);
+  const [selectedUserIds, setSelectedUserIds] = useState<number[]>([]);
   const [selectedTeamId, setSelectedTeamId] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [teamsLoading, setTeamsLoading] = useState(false);
   const [teams, setTeams] = useState<Team[]>([]);
   const [removingParticipantId, setRemovingParticipantId] = useState<number | null>(null);
   const [removedParticipantIds, setRemovedParticipantIds] = useState<number[]>([]);
+  const [participantsFromApi, setParticipantsFromApi] = useState<MeetingParticipantLike[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [openDropdown, setOpenDropdown] = useState(false);
 
   // Filter out already added users and removed participants
-  const visibleParticipants = currentParticipants.filter(
-    (p: any) => !removedParticipantIds.includes(p.id)
+  const sourceParticipants = participantsFromApi ?? currentParticipants;
+  const visibleParticipants = sourceParticipants.filter(
+    (p: MeetingParticipantLike) => !removedParticipantIds.includes(p.id)
   );
   const addedUserIds = visibleParticipants
-    .map((p: any) => p.user_id || p.userId || p.id)
-    .filter(Boolean);
+    .map((p: MeetingParticipantLike) => extractParticipantUserId(p))
+    .filter((id): id is number => typeof id === 'number');
   const unaddedUsers = availableUsers.filter((user: User) => !addedUserIds.includes(user.id));
+
+  const refreshParticipants = async () => {
+    if (!meetingId) {
+      setParticipantsFromApi(null);
+      return;
+    }
+
+    try {
+      const participantsRes = await meetingAPI.getParticipants(meetingId);
+      setParticipantsFromApi(asArray<MeetingParticipantLike>(participantsRes?.data?.data));
+    } catch {
+      setParticipantsFromApi(asArray<MeetingParticipantLike>(currentParticipants));
+    }
+  };
 
   // Reset removed participant list when modal closes or participants change
   useEffect(() => {
     if (!isOpen) {
       setRemovedParticipantIds([]);
       setSelectedTeamId(null);
-      setSelectedUserId(null);
+      setSelectedUserIds([]);
+      setParticipantsFromApi(null);
     }
   }, [isOpen]);
+
+  useEffect(() => {
+    if (isOpen) {
+      void refreshParticipants();
+    }
+  }, [isOpen, meetingId]);
 
   useEffect(() => {
     const loadTeams = async () => {
@@ -62,7 +126,7 @@ const AddParticipantModal: React.FC<AddParticipantModalProps> = ({
       try {
         setTeamsLoading(true);
         const teamList = await teamService.getTeamsByProject(projectId);
-        setTeams(teamList || []);
+        setTeams(asArray<Team>(teamList));
       } catch {
         setTeams([]);
       } finally {
@@ -80,9 +144,10 @@ const AddParticipantModal: React.FC<AddParticipantModalProps> = ({
 
       if (selectedTeamId) {
         const teamMembers = await teamService.getTeamMembers(projectId, selectedTeamId);
+        const normalizedTeamMembers = asArray<any>(teamMembers);
         const teamUserIds = Array.from(
           new Set(
-            (teamMembers || [])
+            normalizedTeamMembers
               .map((member) => member.user_id || member.user?.id)
               .filter((id): id is number => typeof id === 'number')
           )
@@ -110,16 +175,37 @@ const AddParticipantModal: React.FC<AddParticipantModalProps> = ({
         if (failedCount > 0) {
           setError(`Added ${eligibleUserIds.length - failedCount}/${eligibleUserIds.length} team members`);
         }
-      } else if (selectedUserId) {
-        await meetingAPI.addParticipant(meetingId, selectedUserId, 'PARTICIPANT');
+      } else if (selectedUserIds.length > 0) {
+        const eligibleUserIds = selectedUserIds.filter((id) => !addedUserIds.includes(id));
+        if (eligibleUserIds.length === 0) {
+          setError('Selected users are already participants');
+          return;
+        }
+
+        const results = await Promise.allSettled(
+          eligibleUserIds.map((userId) =>
+            meetingAPI.addParticipant(meetingId, userId, 'PARTICIPANT')
+          )
+        );
+
+        const failedCount = results.filter((result) => result.status === 'rejected').length;
+        if (failedCount === eligibleUserIds.length) {
+          setError('Could not add selected users to meeting');
+          return;
+        }
+
+        if (failedCount > 0) {
+          setError(`Added ${eligibleUserIds.length - failedCount}/${eligibleUserIds.length} selected users`);
+        }
       } else {
         setError('Please select a user or a team');
         return;
       }
 
-      setSelectedUserId(null);
+      setSelectedUserIds([]);
       setSelectedTeamId(null);
       setOpenDropdown(false);
+      await refreshParticipants();
       await onSuccess();
       onClose();
     } catch (err) {
@@ -138,6 +224,7 @@ const AddParticipantModal: React.FC<AddParticipantModalProps> = ({
       setRemovedParticipantIds(prev => [...prev, participantId]);
       
       await meetingAPI.removeParticipant(meetingId, participantId);
+      await refreshParticipants();
       await onSuccess();
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Error removing participant';
@@ -150,13 +237,23 @@ const AddParticipantModal: React.FC<AddParticipantModalProps> = ({
   };
 
   const getSelectedUserName = () => {
-    if (!selectedUserId) return '-- Select a user --';
-    const user = availableUsers.find(u => u.id === selectedUserId);
-    return user ? user.full_name || user.username || 'Unknown' : 'Unknown';
+    if (selectedUserIds.length === 0) return '-- Select user(s) --';
+    if (selectedUserIds.length === 1) {
+      const user = availableUsers.find((u) => u.id === selectedUserIds[0]);
+      return user ? user.full_name || user.username || 'Unknown' : 'Unknown';
+    }
+    return `${selectedUserIds.length} users selected`;
+  };
+
+  const toggleUserSelection = (userId: number) => {
+    setSelectedTeamId(null);
+    setSelectedUserIds((prev) =>
+      prev.includes(userId) ? prev.filter((id) => id !== userId) : [...prev, userId]
+    );
   };
 
   const handleClose = () => {
-    setSelectedUserId(null);
+    setSelectedUserIds([]);
     setSelectedTeamId(null);
     setError(null);
     setOpenDropdown(false);
@@ -213,7 +310,7 @@ const AddParticipantModal: React.FC<AddParticipantModalProps> = ({
             <div style={{ maxHeight: '200px', overflowY: 'auto', border: '1px solid #d1d5db', borderRadius: '8px' }}>
               {visibleParticipants.map((p: any) => (
                 <div key={p.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', fontSize: '13px', color: '#1f2937', borderBottom: '1px solid #e5e7eb' }}>
-                  <span>{p.user?.full_name || p.full_name || p.username || 'Unknown'}</span>
+                  <span>{getParticipantDisplayName(p)}</span>
                   <button
                     onClick={() => handleRemoveParticipant(p.id)}
                     disabled={removingParticipantId === p.id}
@@ -291,20 +388,15 @@ const AddParticipantModal: React.FC<AddParticipantModalProps> = ({
               }}
             >
               {unaddedUsers.map((user) => (
-                <button
+                <div
                   key={user.id}
-                  type="button"
-                  onClick={() => {
-                    setSelectedUserId(user.id);
-                    setSelectedTeamId(null);
-                    setOpenDropdown(false);
-                  }}
+                  onClick={() => toggleUserSelection(user.id)}
                   style={{
                     display: 'block',
                     width: '100%',
                     padding: '8px 12px',
                     textAlign: 'left',
-                    background: selectedUserId === user.id ? '#dbeafe' : 'transparent',
+                    background: selectedUserIds.includes(user.id) ? '#dbeafe' : 'transparent',
                     border: 'none',
                     color: '#1f2937',
                     fontSize: '13px',
@@ -312,8 +404,18 @@ const AddParticipantModal: React.FC<AddParticipantModalProps> = ({
                     transition: 'all 0.2s',
                   }}
                 >
+                  <input
+                    type="checkbox"
+                    checked={selectedUserIds.includes(user.id)}
+                    onChange={() => {}}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      toggleUserSelection(user.id);
+                    }}
+                    style={{ marginRight: '8px' }}
+                  />
                   {user.full_name || user.username || 'Unknown'} {user.email ? `(${user.email})` : ''}
-                </button>
+                </div>
               ))}
             </div>
           )}
@@ -330,7 +432,7 @@ const AddParticipantModal: React.FC<AddParticipantModalProps> = ({
               const value = event.target.value;
               setSelectedTeamId(value ? Number(value) : null);
               if (value) {
-                setSelectedUserId(null);
+                setSelectedUserIds([]);
                 setOpenDropdown(false);
               }
             }}
@@ -381,15 +483,15 @@ const AddParticipantModal: React.FC<AddParticipantModalProps> = ({
           </button>
           <button
             onClick={handleAdd}
-            disabled={(!selectedUserId && !selectedTeamId) || loading}
+            disabled={(selectedUserIds.length === 0 && !selectedTeamId) || loading}
             style={{
               padding: '8px 16px',
               borderRadius: '6px',
               border: 'none',
-              background: (selectedUserId || selectedTeamId) && !loading ? '#0f766e' : '#d1d5db',
+              background: (selectedUserIds.length > 0 || selectedTeamId) && !loading ? '#0f766e' : '#d1d5db',
               color: '#fff',
               fontSize: '13px',
-              cursor: (selectedUserId || selectedTeamId) && !loading ? 'pointer' : 'not-allowed',
+              cursor: (selectedUserIds.length > 0 || selectedTeamId) && !loading ? 'pointer' : 'not-allowed',
               fontWeight: 600,
             }}
           >
