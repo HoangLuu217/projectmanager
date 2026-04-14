@@ -440,9 +440,6 @@ export const Login = () => {
           <div>
             <h2 className="section-title">Sign in</h2>
             <p className="section-subtitle">Use SSO or sign in with email OTP.</p>
-            <p>
-              Support: <a href={`mailto:${supportEmail}`}>{supportEmail}</a>
-            </p>
           </div>
 
           {accountNotice ? (
@@ -543,6 +540,10 @@ export const Login = () => {
       {otpModal ? (
         <Modal title={otpModal.title} message={otpModal.message} onClose={() => setOtpModal(null)} actionLabel="Got it" />
       ) : null}
+
+      <div style={{ marginTop: '30px', textAlign: 'center', color: '#666', fontSize: '18px', width: '100%' }}>
+        Support: <a href={`mailto:${supportEmail}`} style={{ color: '#0052cc', textDecoration: 'none' }}>{supportEmail}</a>
+      </div>
     </div>
   );
 };
