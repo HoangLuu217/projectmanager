@@ -349,9 +349,14 @@ export class TeamService {
   }
 
   async getTeamsByProject(projectId: number, requesterUserId: number): Promise<Team[]> {
-    const canManage = await this.isProjectManager(projectId, requesterUserId);
+    const requesterMembership = await this.projectMemberRepository.findOne({
+      where: {
+        projectId,
+        userId: requesterUserId,
+      },
+    });
 
-    if (canManage) {
+    if (requesterMembership?.role === ProjectRole.OWNER) {
       return await this.teamRepository.find({
         where: { project_id: projectId },
         order: { created_at: 'DESC' },
@@ -601,16 +606,19 @@ export class TeamService {
       throw new Error('User must be a project member before joining team');
     }
 
-    const activeMembershipInProject = await this.teamMemberRepository
-      .createQueryBuilder('team_member')
-      .innerJoin(Team, 'team', 'team.id = team_member.team_id')
-      .where('team_member.user_id = :userId', { userId: data.user_id })
-      .andWhere('team_member.status = :activeStatus', { activeStatus: TeamMemberStatus.ACTIVE })
-      .andWhere('team.project_id = :projectId', { projectId })
-      .getOne();
+    // Owner co the tham gia nhieu team; role con lai chi active trong 1 team/project.
+    if (projectMember.role !== ProjectRole.OWNER) {
+      const activeMembershipInProject = await this.teamMemberRepository
+        .createQueryBuilder('team_member')
+        .innerJoin(Team, 'team', 'team.id = team_member.team_id')
+        .where('team_member.user_id = :userId', { userId: data.user_id })
+        .andWhere('team_member.status = :activeStatus', { activeStatus: TeamMemberStatus.ACTIVE })
+        .andWhere('team.project_id = :projectId', { projectId })
+        .getOne();
 
-    if (activeMembershipInProject && activeMembershipInProject.team_id !== teamId) {
-      throw new Error('User is already an active member of another team in this project');
+      if (activeMembershipInProject && activeMembershipInProject.team_id !== teamId) {
+        throw new Error('User is already an active member of another team in this project');
+      }
     }
 
     const activeExistingMember = await this.teamMemberRepository.findOne({
@@ -833,17 +841,20 @@ export class TeamService {
     }
 
     // 5.1 Kiểm tra user đã active ở team khác trong CUNG project chưa
-    // Rule: 1 user có thể ở nhiều project, nhưng mỗi project chỉ active trong 1 team.
-    const activeMembershipInProject = await this.teamMemberRepository
-      .createQueryBuilder('team_member')
-      .innerJoin(Team, 'team', 'team.id = team_member.team_id')
-      .where('team_member.user_id = :userId', { userId: data.user_id })
-      .andWhere('team_member.status = :activeStatus', { activeStatus: TeamMemberStatus.ACTIVE })
-      .andWhere('team.project_id = :projectId', { projectId })
-      .getOne();
+    // Rule: Owner co the active o nhieu team trong cung project.
+    // Mentor/Developer/Viewer chi active trong 1 team/project.
+    if (projectMember.role !== ProjectRole.OWNER) {
+      const activeMembershipInProject = await this.teamMemberRepository
+        .createQueryBuilder('team_member')
+        .innerJoin(Team, 'team', 'team.id = team_member.team_id')
+        .where('team_member.user_id = :userId', { userId: data.user_id })
+        .andWhere('team_member.status = :activeStatus', { activeStatus: TeamMemberStatus.ACTIVE })
+        .andWhere('team.project_id = :projectId', { projectId })
+        .getOne();
 
-    if (activeMembershipInProject && activeMembershipInProject.team_id !== teamId) {
-      throw new Error('User is already an active member of another team in this project');
+      if (activeMembershipInProject && activeMembershipInProject.team_id !== teamId) {
+        throw new Error('User is already an active member of another team in this project');
+      }
     }
 
     // 5. Kiểm tra user đã có trong team với status Active chưa

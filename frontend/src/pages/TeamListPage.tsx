@@ -55,6 +55,7 @@ export const TeamListPage = () => {
   const [createToastMessage, setCreateToastMessage] = useState<string | null>(null);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [canManageTeam, setCanManageTeam] = useState(false);
+  const [currentUserProjectRole, setCurrentUserProjectRole] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -128,7 +129,11 @@ export const TeamListPage = () => {
           ['owner', 'mentor'].includes(String(projectMember.role || '').toLowerCase()),
       );
 
+      const currentMembership = projectMembers.find((projectMember) => projectMember.userId === currentUser.id);
+      const currentRole = String(currentMembership?.role || '').toLowerCase();
+
       setCanManageTeam(manager);
+      setCurrentUserProjectRole(currentRole);
       setTeams(teamList);
       setProjectMembers(projectMembers);
       await loadTeamMembers(teamList);
@@ -187,6 +192,11 @@ export const TeamListPage = () => {
     try {
       if (!canManageTeam) {
         setCreateNotice('Chỉ owner hoặc mentor của project mới được tạo team.');
+        return;
+      }
+
+      if (currentUserProjectRole === 'mentor' && teams.length > 0) {
+        setCreateNotice('Mentor đã tham gia team thì không thể tạo team mới.');
         return;
       }
 
@@ -283,6 +293,9 @@ export const TeamListPage = () => {
       });
   }, [teamCards, searchQuery, statusFilter]);
 
+  const canCreateTeam =
+    canManageTeam && (currentUserProjectRole === 'owner' || (currentUserProjectRole === 'mentor' && teams.length === 0));
+
   return (
     <>
       <section className="dashboard-section team-list-page">
@@ -319,7 +332,7 @@ export const TeamListPage = () => {
                 </select>
               </label>
 
-              {canManageTeam ? (
+              {canCreateTeam ? (
                 <button
                   type="button"
                   className="btn btn-primary team-list-create-btn"
@@ -371,7 +384,7 @@ export const TeamListPage = () => {
                 ? 'This project is ready. Create your first team to start assigning members and tracking work.'
                 : 'Try adjusting search keywords or filters to find the team you need.'}
             </p>
-            {teams.length === 0 && canManageTeam ? (
+            {teams.length === 0 && canCreateTeam ? (
               <button
                 type="button"
                 className="btn btn-primary"
@@ -430,7 +443,7 @@ export const TeamListPage = () => {
         )}
       </section>
 
-      {isCreateModalOpen && canManageTeam && (
+      {isCreateModalOpen && canCreateTeam && (
         <div className="modal-overlay" onClick={() => setIsCreateModalOpen(false)}>
           <div className="notification-modal create-project-modal" onClick={(event) => event.stopPropagation()}>
             <div className="notification-modal__header">

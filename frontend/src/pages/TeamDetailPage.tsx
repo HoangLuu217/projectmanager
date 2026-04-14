@@ -94,6 +94,15 @@ export const TeamDetailPage = () => {
   }, [projectMembers, user]);
 
   const canDeleteTeam = currentUserProjectRole === 'owner';
+  const isOwnerProject = currentUserProjectRole === 'owner';
+
+  const isCurrentUserInTeam = useMemo(() => {
+    if (!user) {
+      return false;
+    }
+
+    return members.some((member) => member.user_id === user.id);
+  }, [members, user]);
 
   useEffect(() => {
     setLoading(true);
@@ -193,7 +202,14 @@ export const TeamDetailPage = () => {
 
           const occupiedUserIdSet = new Set<number>();
           memberships.flat().forEach((member) => {
-            occupiedUserIdSet.add(member.user_id);
+            const role = String(
+              membersOfProject.find((projectMember) => projectMember.userId === member.user_id)?.role || '',
+            ).toLowerCase();
+
+            // Owner can join multiple teams, so do not treat owner as occupied.
+            if (role !== 'owner') {
+              occupiedUserIdSet.add(member.user_id);
+            }
           });
 
           setOccupiedMemberUserIds(Array.from(occupiedUserIdSet));
@@ -282,9 +298,20 @@ export const TeamDetailPage = () => {
     const query = memberSearchQuery.trim().toLowerCase();
 
     const candidates = projectMembers.filter(
-      (projectMember) =>
-        !currentTeamUserIds.has(projectMember.userId) &&
-        !occupiedUserIds.has(projectMember.userId),
+      (projectMember) => {
+        const role = String(projectMember.role || '').toLowerCase();
+        const isOwner = role === 'owner';
+
+        if (currentTeamUserIds.has(projectMember.userId)) {
+          return false;
+        }
+
+        if (!isOwner && occupiedUserIds.has(projectMember.userId)) {
+          return false;
+        }
+
+        return true;
+      },
     );
 
     if (!query) {
@@ -371,7 +398,11 @@ export const TeamDetailPage = () => {
         return;
       }
 
-      if (occupiedMemberUserIds.includes(parsedUserId)) {
+      const selectedProjectRole = String(
+        projectMembers.find((projectMember) => projectMember.userId === parsedUserId)?.role || '',
+      ).toLowerCase();
+
+      if (selectedProjectRole !== 'owner' && occupiedMemberUserIds.includes(parsedUserId)) {
         setAddMemberNotice('This user is already in another team in this project.');
         return;
       }
@@ -657,6 +688,7 @@ export const TeamDetailPage = () => {
                 </label>
 
                 {canManageTeam ? (
+                  <>
                   <button
                     type="button"
                     className="btn btn-primary"
@@ -668,6 +700,7 @@ export const TeamDetailPage = () => {
                   >
                     Add Member
                   </button>
+                  </>
                 ) : null}
               </div>
 
@@ -686,6 +719,20 @@ export const TeamDetailPage = () => {
 
                 {isActionMenuOpen ? (
                   <div className="team-hamburger__menu" role="menu" aria-label="Team actions">
+                    {isOwnerProject && user && !isCurrentUserInTeam ? (
+                      <button
+                        type="button"
+                        className="team-hamburger__item"
+                        onClick={() => {
+                          setIsActionMenuOpen(false);
+                          void handleAddMember(user.id);
+                        }}
+                        disabled={addingMember}
+                      >
+                        {addingMember ? 'Joining...' : 'Join Team'}
+                      </button>
+                    ) : null}
+
                     <button
                       type="button"
                       className="team-hamburger__item"
