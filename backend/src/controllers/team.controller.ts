@@ -161,7 +161,11 @@ export class TeamController {
         res.status(404).json({ error: error.message });
         return;
       }
-      if (error.message.includes('must be') || error.message.includes('already a member')) {
+      if (
+        error.message.includes('must be') ||
+        error.message.includes('already a member') ||
+        error.message.includes('no mentor')
+      ) {
         res.status(400).json({ error: error.message });
         return;
       }
@@ -335,7 +339,7 @@ export class TeamController {
         res.status(404).json({ error: error.message });
         return;
       }
-      if (error.message.includes('must be')) {
+      if (error.message.includes('must be') || error.message.includes('no mentor')) {
         res.status(400).json({ error: error.message });
         return;
       }
@@ -434,6 +438,34 @@ export class TeamController {
     }
   }
 
+  async getOccupiedMemberUserIds(req: Request, res: Response): Promise<void> {
+    try {
+      const projectId = parseInt(req.params.projectId as string);
+      const teamId = parseInt(req.params.teamId as string);
+      const actorUserId = (req as AuthenticatedRequest).user.sub;
+
+      const occupiedUserIds = await teamService.getOccupiedMemberUserIds(projectId, teamId, actorUserId);
+      res.json({ userIds: occupiedUserIds });
+    } catch (error: any) {
+      if (error.message === 'Team not found') {
+        res.status(404).json({ error: error.message });
+        return;
+      }
+      if (error.message === 'Team does not belong to this project') {
+        res.status(403).json({ error: error.message });
+        return;
+      }
+      if (
+        error.message === 'Only project owner or mentor can view occupied team members' ||
+        error.message === 'Mentor can only manage members in their own team'
+      ) {
+        res.status(403).json({ error: error.message });
+        return;
+      }
+      res.status(500).json({ error: error.message });
+    }
+  }
+
   async searchTeams(req: any, res: any) {
     try {
       const userId = req.user?.sub;
@@ -465,8 +497,14 @@ export class TeamController {
       const projectId = parseInt(req.params.projectId as string);
       const teamId = parseInt(req.params.teamId as string);
       const actorUserId = (req as AuthenticatedRequest).user.sub;
+      const rawSuccessorUserId = req.query.successorUserId;
+      const parsedSuccessorUserId =
+        typeof rawSuccessorUserId === 'string' && rawSuccessorUserId.trim() !== ''
+          ? parseInt(rawSuccessorUserId, 10)
+          : undefined;
+      const successorUserId = Number.isNaN(parsedSuccessorUserId as number) ? undefined : parsedSuccessorUserId;
 
-      const teamMember = await teamService.leaveTeam(projectId, teamId, actorUserId);
+      const teamMember = await teamService.leaveTeam(projectId, teamId, actorUserId, successorUserId);
       res.json(teamMember);
     } catch (error: any) {
       if (
@@ -486,6 +524,16 @@ export class TeamController {
       }
       if (error.message === 'Cannot leave team as the last mentor') {
         res.status(403).json({ error: error.message });
+        return;
+      }
+      if (
+        error.message === 'Please select a successor mentor before leaving team' ||
+        error.message === 'Successor mentor must be a different user' ||
+        error.message === 'Successor mentor must be an active member of this team' ||
+        error.message === 'Successor mentor must be a project member' ||
+        error.message === 'Owner cannot be assigned as successor mentor'
+      ) {
+        res.status(400).json({ error: error.message });
         return;
       }
       res.status(500).json({ error: error.message });

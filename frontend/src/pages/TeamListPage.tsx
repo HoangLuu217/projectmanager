@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { projectService, type ProjectMember } from '../services/project.service';
 import { userService } from '../services/user.service';
@@ -11,7 +11,7 @@ import {
 } from '../services/team-realtime-socket.service';
 import '../styles/team.css';
 
-type TeamStatus = 'active' | 'idle';
+type TeamStatus = 'active' | 'idle' | 'no-mentor';
 
 type TeamCardView = {
   team: Team;
@@ -24,6 +24,7 @@ type TeamCardView = {
 const STATUS_LABEL: Record<TeamStatus, string> = {
   active: 'Active',
   idle: 'Inactive',
+  'no-mentor': 'No mentor',
 };
 
 function getInitials(name?: string): string {
@@ -45,6 +46,7 @@ function formatMentorName(name: string): string {
 
 export const TeamListPage = () => {
   const { projectId } = useParams();
+  const navigate = useNavigate();
   const { accessToken } = useAuth();
   const parsedProjectId = Number(projectId);
 
@@ -59,7 +61,7 @@ export const TeamListPage = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive' | 'no-mentor'>('all');
   const [teamMembersMap, setTeamMembersMap] = useState<Record<number, TeamMember[]>>({});
   const [projectMembers, setProjectMembers] = useState<ProjectMember[]>([]);
 
@@ -131,6 +133,11 @@ export const TeamListPage = () => {
 
       const currentMembership = projectMembers.find((projectMember) => projectMember.userId === currentUser.id);
       const currentRole = String(currentMembership?.role || '').toLowerCase();
+
+      if (currentRole && currentRole !== 'owner' && teamList.length > 0) {
+        navigate(`/projects/${parsedProjectId}/teams/${teamList[0].id}`, { replace: true });
+        return;
+      }
 
       setCanManageTeam(manager);
       setCurrentUserProjectRole(currentRole);
@@ -249,10 +256,15 @@ export const TeamListPage = () => {
 
       const mentorMember = members.find((member) => {
         const role = projectRoleByUserId.get(member.user_id);
-        return role === 'mentor' || role === 'owner';
+        return role === 'mentor';
       });
 
-      const status: TeamStatus = mentorMember ? 'active' : 'idle';
+      const ownerMember = members.find((member) => {
+        const role = projectRoleByUserId.get(member.user_id);
+        return role === 'owner';
+      });
+
+      const status: TeamStatus = mentorMember ? 'active' : ownerMember ? 'no-mentor' : 'idle';
 
       const mentorName = mentorMember
         ? mentorMember.user?.full_name || mentorMember.user?.email || projectDisplayNameByUserId.get(mentorMember.user_id) || `User #${mentorMember.user_id}`
@@ -279,12 +291,13 @@ export const TeamListPage = () => {
         const matchesStatus =
           statusFilter === 'all' ||
           (statusFilter === 'active' && card.status === 'active') ||
-          (statusFilter === 'inactive' && card.status !== 'active');
+          (statusFilter === 'inactive' && card.status === 'idle') ||
+          (statusFilter === 'no-mentor' && card.status === 'no-mentor');
         return matchesName && matchesStatus;
       })
       .sort((a, b) => {
-        const rankA = a.status === 'active' ? 0 : 1;
-        const rankB = b.status === 'active' ? 0 : 1;
+        const rankA = a.status === 'no-mentor' ? 0 : a.status === 'active' ? 1 : 2;
+        const rankB = b.status === 'no-mentor' ? 0 : b.status === 'active' ? 1 : 2;
         if (rankA !== rankB) {
           return rankA - rankB;
         }
@@ -324,11 +337,12 @@ export const TeamListPage = () => {
                 <i className="bi bi-activity" aria-hidden="true" />
                 <select
                   value={statusFilter}
-                  onChange={(event) => setStatusFilter(event.target.value as 'all' | 'active' | 'inactive')}
+                  onChange={(event) => setStatusFilter(event.target.value as 'all' | 'active' | 'inactive' | 'no-mentor')}
                 >
                   <option value="all">All status</option>
                   <option value="active">Active</option>
                   <option value="inactive">Inactive</option>
+                  <option value="no-mentor">No mentor</option>
                 </select>
               </label>
 
@@ -409,6 +423,7 @@ export const TeamListPage = () => {
             <div className="team-list-grid">
               {filteredCards.map((card) => {
                 const isActive = card.status === 'active';
+                const isNoMentor = card.status === 'no-mentor';
                 return (
                   <Link
                     key={card.team.id}
@@ -426,7 +441,7 @@ export const TeamListPage = () => {
 
                     <div className="team-list-row__meta">
                       <span className="team-list-row__member-count">{card.members.length} members</span>
-                      <span className={`team-list-row__status ${isActive ? 'active' : 'inactive'}`}>
+                      <span className={`team-list-row__status ${isNoMentor ? 'no-mentor' : isActive ? 'active' : 'inactive'}`}>
                         <span className="team-list-row__status-dot" aria-hidden="true" />
                         {STATUS_LABEL[card.status]}
                       </span>

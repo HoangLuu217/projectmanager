@@ -196,6 +196,11 @@ class TeamService {
     return response.data;
   }
 
+  async getOccupiedMemberUserIds(projectId: number, teamId: number): Promise<number[]> {
+    const response = await api.get<{ userIds: number[] }>(`/projects/${projectId}/teams/${teamId}/occupied-member-ids`);
+    return response.data.userIds || [];
+  }
+
   async deleteTeam(projectId: number, teamId: number): Promise<void> {
     await api.delete(`/projects/${projectId}/teams/${teamId}`);
   }
@@ -211,8 +216,10 @@ class TeamService {
     await api.delete(`/projects/${projectId}/teams/${teamId}/members/${userId}`);
   }
 
-  async leaveTeam(projectId: number, teamId: number): Promise<void> {
-    await api.delete(`/projects/${projectId}/teams/${teamId}/leave`);
+  async leaveTeam(projectId: number, teamId: number, successorUserId?: number): Promise<void> {
+    await api.delete(`/projects/${projectId}/teams/${teamId}/leave`, {
+      params: successorUserId ? { successorUserId } : undefined,
+    });
   }
 
   async getProjectPermissions(projectId: number): Promise<ProjectMemberPermissionView[]> {
