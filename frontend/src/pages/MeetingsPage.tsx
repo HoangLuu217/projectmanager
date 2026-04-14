@@ -10,6 +10,10 @@ import { userService } from '../services/user.service';
 import { usePageCache } from '../hooks/usePageCache';
 import '../styles/meetings.css';
 
+type ProjectMemberForMeeting = User & {
+  role?: string | null;
+};
+
 // ============================================================================
 // MAIN PAGE COMPONENT
 // ============================================================================
@@ -34,7 +38,7 @@ const MeetingsPage: React.FC = () => {
   });
 
   const [meetings, setMeetings] = useState<Meeting[]>(meetingCache.getCachedData() || []);
-  const [projectMembers, setProjectMembers] = useState<User[]>(memberCache.getCachedData() || []);
+  const [projectMembers, setProjectMembers] = useState<ProjectMemberForMeeting[]>(memberCache.getCachedData() || []);
   const [loading, setLoading] = useState(false);
   const [formLoading, setFormLoading] = useState(false);
   const [showFormModal, setShowFormModal] = useState(false);
@@ -65,6 +69,31 @@ const MeetingsPage: React.FC = () => {
     return <div className="page-shell"><p>Error: Project ID not found</p></div>;
   }
 
+  const isOwnerOrMentorRole = (role: unknown) =>
+    ['owner', 'mentor'].includes(String(role || '').toLowerCase());
+
+  const getProjectMemberUserId = (member: any): number | null => {
+    const userId = member?.userId ?? member?.user_id ?? member?.user?.id ?? member?.id;
+    return typeof userId === 'number' ? userId : null;
+  };
+
+  const mapToProjectMembers = (rawMembers: any[]): ProjectMemberForMeeting[] =>
+    rawMembers
+      .map((member: any) => ({
+        id: getProjectMemberUserId(member) || 0,
+        username: member.user?.username || member.username || member.email?.split('@')[0],
+        full_name: member.user?.full_name || member.full_name,
+        email: member.user?.email || member.email,
+        role: member.role || member.project_role || member.projectRole || member.memberRole || null,
+      }))
+      .filter((member) => member.id > 0);
+
+  const canManageMeeting = useMemo(() => {
+    if (!currentUserId) return false;
+    const currentMembership = projectMembers.find((member) => member.id === currentUserId);
+    return isOwnerOrMentorRole(currentMembership?.role);
+  }, [projectMembers, currentUserId]);
+
   useEffect(() => {
     // ✅ Consolidated initial load: all data at once, with caching
     const initializeData = async () => {
@@ -73,8 +102,12 @@ const MeetingsPage: React.FC = () => {
         
         // Check cache first
         const cachedMeetings = meetingCache.getCachedData();
-        const cachedMembers = memberCache.getCachedData();
+        const cachedMembers = memberCache.getCachedData() as ProjectMemberForMeeting[] | null;
         const cachedUser = userCache.getCachedData();
+        const shouldFetchMembers =
+          !cachedMembers ||
+          cachedMembers.length === 0 ||
+          !cachedMembers.some((member) => Boolean(member.role));
         
         // Load all data in parallel only if cache is empty
         const [meetingsRes, membersRes, userRes] = await Promise.all([
@@ -83,7 +116,7 @@ const MeetingsPage: React.FC = () => {
                 ? meetingAPI.getMeetingsBySprint(parseInt(sprintId, 10))
                 : meetingAPI.getMeetingsByProject(parseInt(projectId, 10)))
             : Promise.resolve(null),
-          !cachedMembers || cachedMembers.length === 0
+          shouldFetchMembers
             ? api.get<{ success: boolean; data: any[] }>(`/projects/${parseInt(projectId, 10)}/members`)
             : Promise.resolve(null),
           !cachedUser
@@ -100,25 +133,15 @@ const MeetingsPage: React.FC = () => {
         if (meetingsRes) meetingCache.setData(filteredMeetings); // Update cache if fetched
 
         // Process members
-        let processedMembers: User[] = [];
+        let processedMembers: ProjectMemberForMeeting[] = [];
         if (cachedMembers && cachedMembers.length > 0) {
           processedMembers = cachedMembers;
         } else if (membersRes?.data) {
           const memberData = membersRes.data;
           if (Array.isArray(memberData)) {
-            processedMembers = memberData.map((member: any) => ({
-              id: member.userId || member.user?.id,
-              username: member.user?.username || member.username || member.email?.split('@')[0],
-              full_name: member.user?.full_name || member.full_name,
-              email: member.user?.email || member.email,
-            }));
+            processedMembers = mapToProjectMembers(memberData);
           } else if (memberData?.data && Array.isArray(memberData.data)) {
-            processedMembers = memberData.data.map((member: any) => ({
-              id: member.userId || member.user?.id,
-              username: member.user?.username || member.username || member.email?.split('@')[0],
-              full_name: member.user?.full_name || member.full_name,
-              email: member.user?.email || member.email,
-            }));
+            processedMembers = mapToProjectMembers(memberData.data);
           }
           memberCache.setData(processedMembers); // Update cache if fetched
         }
@@ -228,22 +251,12 @@ const MeetingsPage: React.FC = () => {
       );
       console.log('Project members API response:', response.data);
       if (response.data && Array.isArray(response.data)) {
-        const members: User[] = response.data.map((member: any) => ({
-          id: member.userId || member.user?.id,
-          username: member.user?.username || member.username || member.email?.split('@')[0],
-          full_name: member.user?.full_name || member.full_name,
-          email: member.user?.email || member.email,
-        }));
+        const members = mapToProjectMembers(response.data);
         console.log('Loaded project members:', members.length, members);
         setProjectMembers(members);
       } else if (response.data?.data && Array.isArray(response.data.data)) {
         // Fallback if response format is different
-        const members: User[] = response.data.data.map((member: any) => ({
-          id: member.userId || member.user?.id,
-          username: member.user?.username || member.username || member.email?.split('@')[0],
-          full_name: member.user?.full_name || member.full_name,
-          email: member.user?.email || member.email,
-        }));
+        const members = mapToProjectMembers(response.data.data);
         setProjectMembers(members);
       }
     } catch (err) {
@@ -254,6 +267,11 @@ const MeetingsPage: React.FC = () => {
 
   const handleFormSubmit = async (formData: MeetingFormData) => {
     try {
+      if (!canManageMeeting) {
+        setError('Only project owner or mentor can perform this action');
+        return;
+      }
+
       setFormLoading(true);
       setError(null);
 
@@ -313,11 +331,21 @@ const MeetingsPage: React.FC = () => {
   };
 
   const handleEdit = (meeting: Meeting) => {
+    if (!canManageMeeting) {
+      setError('Only project owner or mentor can perform this action');
+      return;
+    }
+
     setEditingMeeting(meeting);
     setShowFormModal(true);
   };
 
   const handleView = (meeting: Meeting) => {
+    if (!canManageMeeting) {
+      setError('Only project owner or mentor can perform this action');
+      return;
+    }
+
     setViewingMeeting(meeting);
   };
 
@@ -345,6 +373,11 @@ const MeetingsPage: React.FC = () => {
   };
 
   const handleDelete = async (id: number) => {
+    if (!canManageMeeting) {
+      setError('Only project owner or mentor can perform this action');
+      return;
+    }
+
     console.log('Delete button clicked for meeting:', id);
     setConfirmModal({
       isOpen: true,
@@ -385,6 +418,11 @@ const MeetingsPage: React.FC = () => {
   };
 
   const handleEndMeeting = async (id: number) => {
+    if (!canManageMeeting) {
+      setError('Only project owner or mentor can perform this action');
+      return;
+    }
+
     setConfirmModal({
       isOpen: true,
       title: 'End Meeting',
@@ -483,15 +521,17 @@ const MeetingsPage: React.FC = () => {
           <h2>Meetings</h2>
           {sprintId && <p style={{ fontSize: '14px', color: '#666' }}>Sprint #{sprintId}</p>}
         </div>
-        <button
-          className="btn-primary"
-          onClick={() => {
-            setEditingMeeting(null);
-            setShowFormModal(true);
-          }}
-        >
-          Create Meeting
-        </button>
+        {canManageMeeting && (
+          <button
+            className="btn-primary"
+            onClick={() => {
+              setEditingMeeting(null);
+              setShowFormModal(true);
+            }}
+          >
+            Create Meeting
+          </button>
+        )}
       </div>
 
       {/* ERROR MESSAGE */}
@@ -600,7 +640,7 @@ const MeetingsPage: React.FC = () => {
                             Recording
                           </button>
                         )}
-                        {(meeting.status === 'SCHEDULED' || meeting.status === 'ONGOING') && (
+                        {canManageMeeting && (meeting.status === 'SCHEDULED' || meeting.status === 'ONGOING') && (
                           <button
                             type="button"
                             onClick={() => {
@@ -614,67 +654,69 @@ const MeetingsPage: React.FC = () => {
                             <i className="bi bi-person-add" aria-hidden="true" />
                           </button>
                         )}
-                        <div className="meeting-actions-menu">
-                          <button
-                            type="button"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              setOpenActionMenuId((prev) => (prev === meeting.id ? null : meeting.id));
-                            }}
-                            className="btn-action btn-more"
-                            title="More actions"
-                            aria-haspopup="menu"
-                            aria-expanded={openActionMenuId === meeting.id}
-                          >
-                            <i className="bi bi-three-dots-vertical" aria-hidden="true" />
-                          </button>
-                          {openActionMenuId === meeting.id && (
-                            <div className="meeting-actions-dropdown" role="menu">
-                              <button
-                                type="button"
-                                className="meeting-actions-dropdown-item"
-                                onClick={() => {
-                                  setOpenActionMenuId(null);
-                                  handleView(meeting);
-                                }}
-                              >
-                                View
-                              </button>
-                              {meeting.status === 'ONGOING' && (
+                        {canManageMeeting && (
+                          <div className="meeting-actions-menu">
+                            <button
+                              type="button"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                setOpenActionMenuId((prev) => (prev === meeting.id ? null : meeting.id));
+                              }}
+                              className="btn-action btn-more"
+                              title="More actions"
+                              aria-haspopup="menu"
+                              aria-expanded={openActionMenuId === meeting.id}
+                            >
+                              <i className="bi bi-three-dots-vertical" aria-hidden="true" />
+                            </button>
+                            {openActionMenuId === meeting.id && (
+                              <div className="meeting-actions-dropdown" role="menu">
                                 <button
                                   type="button"
                                   className="meeting-actions-dropdown-item"
                                   onClick={() => {
                                     setOpenActionMenuId(null);
-                                    handleEndMeeting(meeting.id);
+                                    handleView(meeting);
                                   }}
                                 >
-                                  End
+                                  View
                                 </button>
-                              )}
-                              <button
-                                type="button"
-                                className="meeting-actions-dropdown-item"
-                                onClick={() => {
-                                  setOpenActionMenuId(null);
-                                  handleEdit(meeting);
-                                }}
-                              >
-                                Edit
-                              </button>
-                              <button
-                                type="button"
-                                className="meeting-actions-dropdown-item danger"
-                                onClick={() => {
-                                  setOpenActionMenuId(null);
-                                  handleDelete(meeting.id);
-                                }}
-                              >
-                                Delete
-                              </button>
-                            </div>
-                          )}
-                        </div>
+                                {meeting.status === 'ONGOING' && (
+                                  <button
+                                    type="button"
+                                    className="meeting-actions-dropdown-item"
+                                    onClick={() => {
+                                      setOpenActionMenuId(null);
+                                      handleEndMeeting(meeting.id);
+                                    }}
+                                  >
+                                    End
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  className="meeting-actions-dropdown-item"
+                                  onClick={() => {
+                                    setOpenActionMenuId(null);
+                                    handleEdit(meeting);
+                                  }}
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  className="meeting-actions-dropdown-item danger"
+                                  onClick={() => {
+                                    setOpenActionMenuId(null);
+                                    handleDelete(meeting.id);
+                                  }}
+                                >
+                                  Delete
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </td>
                   </tr>
