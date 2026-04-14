@@ -216,6 +216,10 @@ export class TeamController {
         res.status(403).json({ error: error.message });
         return;
       }
+      if (error.message === 'Mentor must leave current team before creating a new team') {
+        res.status(409).json({ error: error.message });
+        return;
+      }
       res.status(500).json({ error: error.message });
     }
   }
@@ -337,7 +341,8 @@ export class TeamController {
         error.message === 'Only project owner can add team members' ||
         error.message === 'Only project owner or mentor can add team members' ||
         error.message === 'Only active team members can add members to this team' ||
-        error.message === 'Mentor can only manage members in their own team'
+        error.message === 'Mentor can only manage members in their own team' ||
+        error.message === 'Mentor must join a team before managing other members'
       ) {
         res.status(403).json({ error: error.message });
         return;
