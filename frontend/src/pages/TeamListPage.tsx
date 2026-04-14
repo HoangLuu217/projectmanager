@@ -11,7 +11,7 @@ import {
 } from '../services/team-realtime-socket.service';
 import '../styles/team.css';
 
-type TeamStatus = 'active' | 'idle' | 'overdue';
+type TeamStatus = 'active' | 'idle';
 
 type TeamCardView = {
   team: Team;
@@ -24,7 +24,6 @@ type TeamCardView = {
 const STATUS_LABEL: Record<TeamStatus, string> = {
   active: 'Active',
   idle: 'Inactive',
-  overdue: 'Inactive',
 };
 
 function getInitials(name?: string): string {
@@ -42,28 +41,6 @@ function formatMentorName(name: string): string {
     return 'Phúc Lê';
   }
   return name;
-}
-
-function getTeamProgress(team: Team, memberCount: number): number {
-  const base = (team.id * 17 + memberCount * 11) % 58;
-  return Math.max(20, Math.min(95, 38 + base));
-}
-
-function getTeamStatus(team: Team, memberCount: number, progress: number): TeamStatus {
-  const updatedAt = new Date(team.updated_at).getTime();
-  const daysSinceUpdate = Number.isFinite(updatedAt)
-    ? Math.max(0, Math.floor((Date.now() - updatedAt) / (1000 * 60 * 60 * 24)))
-    : 0;
-
-  if (memberCount === 0 || daysSinceUpdate >= 24) {
-    return 'idle';
-  }
-
-  if (progress < 45 || daysSinceUpdate >= 12) {
-    return 'overdue';
-  }
-
-  return 'active';
 }
 
 export const TeamListPage = () => {
@@ -259,13 +236,13 @@ export const TeamListPage = () => {
 
     return teams.map((team) => {
       const members = teamMembersMap[team.id] || [];
-      const progress = getTeamProgress(team, members.length);
-      const status = getTeamStatus(team, members.length, progress);
 
       const mentorMember = members.find((member) => {
         const role = projectRoleByUserId.get(member.user_id);
         return role === 'mentor' || role === 'owner';
       });
+
+      const status: TeamStatus = mentorMember ? 'active' : 'idle';
 
       const mentorName = mentorMember
         ? mentorMember.user?.full_name || mentorMember.user?.email || projectDisplayNameByUserId.get(mentorMember.user_id) || `User #${mentorMember.user_id}`

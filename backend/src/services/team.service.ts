@@ -163,16 +163,24 @@ export class TeamService {
     }
   }
 
-  private async ensureTeamHasNoActiveMembers(teamId: number): Promise<void> {
-    const activeMemberCount = await this.teamMemberRepository.count({
-      where: {
-        team_id: teamId,
-        status: TeamMemberStatus.ACTIVE,
-      },
-    });
+  private async ensureTeamHasNoActiveOwnerOrMentor(teamId: number): Promise<void> {
+    const activeManagerCount = await this.teamMemberRepository
+      .createQueryBuilder('tm')
+      .innerJoin(Team, 't', 't.id = tm.team_id')
+      .innerJoin(
+        ProjectMember,
+        'pm',
+        'pm.projectId = t.project_id AND pm.userId = tm.user_id',
+      )
+      .where('tm.team_id = :teamId', { teamId })
+      .andWhere('tm.status = :activeStatus', { activeStatus: TeamMemberStatus.ACTIVE })
+      .andWhere('pm.role IN (:...managerRoles)', {
+        managerRoles: [ProjectRole.OWNER, ProjectRole.MENTOR],
+      })
+      .getCount();
 
-    if (activeMemberCount > 0) {
-      throw new Error('Cannot delete team with active members');
+    if (activeManagerCount > 0) {
+      throw new Error('Cannot delete team with active owner or mentor');
     }
   }
 
@@ -212,11 +220,53 @@ export class TeamService {
   async createTeam(projectId: number, data: CreateTeamDto, actorUserId: number): Promise<Team> {
     await this.ensureProjectManager(projectId, actorUserId, 'Only project owner or mentor can create teams');
 
+    const actorProjectMembership = await this.projectMemberRepository.findOne({
+      where: {
+        projectId,
+        userId: actorUserId,
+      },
+    });
+
+    if (actorProjectMembership?.role === ProjectRole.MENTOR) {
+      const actorActiveTeamMembership = await this.teamMemberRepository
+        .createQueryBuilder('tm')
+        .innerJoin(Team, 't', 't.id = tm.team_id')
+        .where('tm.user_id = :userId', { userId: actorUserId })
+        .andWhere('tm.status = :status', { status: TeamMemberStatus.ACTIVE })
+        .andWhere('t.project_id = :projectId', { projectId })
+        .getOne();
+
+      if (actorActiveTeamMembership) {
+        throw new Error('Mentor must leave current team before creating a new team');
+      }
+    }
+
     const team = this.teamRepository.create({
       project_id: projectId,
       name: data.name,
     });
     const created = await this.teamRepository.save(team);
+
+    if (actorProjectMembership?.role === ProjectRole.MENTOR) {
+      const mentorTeamMember = this.teamMemberRepository.create({
+        team_id: created.id,
+        user_id: actorUserId,
+        status: TeamMemberStatus.ACTIVE,
+      });
+      await this.teamMemberRepository.save(mentorTeamMember);
+
+      emitTeamMemberUpdated({
+        type: 'added',
+        team_id: created.id,
+        project_id: created.project_id,
+        source: 'team-member',
+        occurred_at: new Date().toISOString(),
+        data: {
+          user_id: actorUserId,
+          reason: 'mentor-created-team',
+        },
+      });
+    }
 
     emitTeamUpdated({
       type: 'created',
@@ -278,7 +328,7 @@ export class TeamService {
       throw new Error('Team does not belong to this project');
     }
 
-    await this.ensureTeamHasNoActiveMembers(teamId);
+    await this.ensureTeamHasNoActiveOwnerOrMentor(teamId);
 
     // 1. Xóa tất cả team_members
     await this.teamMemberRepository.delete({ team_id: teamId });
@@ -463,7 +513,7 @@ export class TeamService {
       throw new Error('Team does not belong to this project');
     }
 
-    await this.ensureTeamHasNoActiveMembers(teamId);
+    await this.ensureTeamHasNoActiveOwnerOrMentor(teamId);
 
     await this.teamMemberRepository.delete({ team_id: teamId });
     await this.teamRepository.remove(team);
@@ -751,16 +801,21 @@ export class TeamService {
     // 3.1 Mentor chi duoc them member trong chinh team mentor dang active.
     // Owner co the them member vao moi team trong project.
     if (actorMembership.role === ProjectRole.MENTOR) {
-      const actorActiveTeamMembership = await this.teamMemberRepository
+      const actorActiveTeamMemberships = await this.teamMemberRepository
         .createQueryBuilder('tm')
         .innerJoin(Team, 't', 't.id = tm.team_id')
         .where('tm.user_id = :userId', { userId: actorUserId })
         .andWhere('tm.status = :status', { status: TeamMemberStatus.ACTIVE })
         .andWhere('t.project_id = :projectId', { projectId })
-        .orderBy('tm.joined_at', 'DESC')
-        .getOne();
+        .getMany();
 
-      if (!actorActiveTeamMembership || actorActiveTeamMembership.team_id !== teamId) {
+      const actorActiveTeamIds = new Set(actorActiveTeamMemberships.map((membership) => membership.team_id));
+
+      if (actorActiveTeamIds.size === 0) {
+        if (data.user_id !== actorUserId) {
+          throw new Error('Mentor must join a team before managing other members');
+        }
+      } else if (!actorActiveTeamIds.has(teamId)) {
         throw new Error('Mentor can only manage members in their own team');
       }
     }
