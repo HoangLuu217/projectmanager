@@ -36,7 +36,6 @@ export class MeetingService {
       jitsi_room_name: roomName,
       recording_link: null,
       max_participants: dto.max_participants || null,
-      passcode: dto.passcode || null,
       send_notifications: dto.send_notifications ?? false,
     });
 
@@ -136,7 +135,6 @@ export class MeetingService {
     if (dto.start_time) meeting.start_time = new Date(dto.start_time);
     if (dto.max_participants !== undefined)
       meeting.max_participants = dto.max_participants;
-    if (dto.passcode !== undefined) meeting.passcode = dto.passcode;
     if (dto.send_notifications !== undefined)
       meeting.send_notifications = dto.send_notifications;
     if (dto.recording_link !== undefined) meeting.recording_link = dto.recording_link;
@@ -192,6 +190,7 @@ export class MeetingService {
 
   /**
    * Add participant to meeting
+   * Adds participant first, then sends notification asynchronously to avoid blocking
    */
   async addParticipant(
     meetingId: number,
@@ -232,35 +231,44 @@ export class MeetingService {
     meeting.participant_count += 1;
     await this.meetingRepository.save(meeting);
 
-    // Send notification and email to the added participant
+    // Send notification asynchronously (fire and forget)
+    // This prevents email sending from blocking the response
+    this.sendParticipantInvitationAsync(userId, meeting).catch((err) => {
+      console.error('Failed to send notification for meeting participant:', err);
+    });
+  }
+
+  /**
+   * Send participant invitation email asynchronously
+   */
+  private async sendParticipantInvitationAsync(userId: number, meeting: Meeting): Promise<void> {
     try {
       const user = await this.userRepository.findOne({ where: { id: userId } });
       if (user) {
-        const notificationTitle = `You have been invited to a meeting`;
+        const notificationTitle = 'You have been invited to a meeting';
         const notificationContent = `You have been invited to the meeting "${meeting.title}" scheduled for ${new Date(meeting.start_time).toLocaleString('en-US')}.`;
-        
+
         await notificationService.sendAndSaveByUserId({
           userId: userId,
           type: NotificationType.INVITATION_RECEIVED,
           title: notificationTitle,
           content: notificationContent,
-          refId: meetingId.toString(),
+          refId: meeting.id.toString(),
           actionUrl: meeting.jitsi_room_url,
           actionLabel: 'Join Meeting',
         });
       }
     } catch (err) {
-      // Log but don't fail if notification sending fails
       console.error('Failed to send notification for meeting participant:', err);
     }
   }
 
   /**
-   * Remove participant from meeting
+   * Remove participant from meeting by participant record ID
    */
-  async removeParticipant(meetingId: number, userId: number): Promise<void> {
+  async removeParticipant(meetingId: number, participantId: number): Promise<void> {
     const participant = await this.participantRepository.findOne({
-      where: { meeting_id: meetingId, user_id: userId },
+      where: { id: participantId, meeting_id: meetingId },
     });
 
     if (participant) {
@@ -338,6 +346,7 @@ export class MeetingService {
 
   /**
    * Delete a meeting
+   * Deletes the meeting and participants first, then sends cancellation emails asynchronously
    */
   async deleteMeeting(meetingId: number, userId: number): Promise<void> {
     const meeting = await this.meetingRepository.findOne({
@@ -354,31 +363,56 @@ export class MeetingService {
       throw new Error('Only the meeting host can delete the meeting');
     }
 
-    // Send cancellation emails to all participants before deleting
-    if (meeting.participants && meeting.participants.length > 0) {
-      for (const participant of meeting.participants) {
-        if (participant.user) {
-          try {
-            await notificationService.sendAndSaveByUserId({
-              userId: participant.user.id,
-              type: NotificationType.INVITATION_RECEIVED,
-              title: 'Meeting Cancelled',
-              content: `The meeting "${meeting.title}" scheduled for ${new Date(meeting.start_time).toLocaleString('en-US')} has been cancelled.`,
-              refId: meetingId.toString(),
-              actionUrl: `/projects/${meeting.project_id}/meetings`,
-            });
-          } catch (err) {
-            console.error(`Failed to send cancellation notification to user ${participant.user.id}:`, err);
-          }
-        }
-      }
-    }
+    // Store participant info before deletion
+    const participantUsers = meeting.participants
+      ?.filter((p) => p.user)
+      .map((p) => ({
+        userId: p.user!.id,
+        userName: p.user!.full_name || 'Team Member',
+      })) || [];
 
     // Delete all participants first
     await this.participantRepository.remove(meeting.participants || []);
 
     // Delete the meeting
     await this.meetingRepository.remove(meeting);
+
+    // Send cancellation emails asynchronously (fire and forget)
+    // This prevents email sending from blocking the response
+    this.sendMeetingCancellationEmailsAsync(participantUsers, meeting, meetingId).catch(
+      (err) => {
+        console.error('Failed to send cancellation emails:', err);
+      }
+    );
+  }
+
+  /**
+   * Send meeting cancellation emails asynchronously
+   */
+  private async sendMeetingCancellationEmailsAsync(
+    participantUsers: Array<{ userId: number; userName: string }>,
+    meeting: Meeting,
+    meetingId: number
+  ): Promise<void> {
+    for (const participant of participantUsers) {
+      try {
+        await notificationService.sendAndSaveByUserId({
+          userId: participant.userId,
+          type: NotificationType.INVITATION_RECEIVED,
+          title: 'Meeting Cancelled',
+          content: `The meeting "${meeting.title}" scheduled for ${new Date(
+            meeting.start_time
+          ).toLocaleString('en-US')} has been cancelled.`,
+          refId: meetingId.toString(),
+          actionUrl: `/projects/${meeting.project_id}/meetings`,
+        });
+      } catch (err) {
+        console.error(
+          `Failed to send cancellation notification to user ${participant.userId}:`,
+          err
+        );
+      }
+    }
   }
 
   /**

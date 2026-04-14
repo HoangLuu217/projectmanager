@@ -6,7 +6,7 @@ import {
 import { notificationService } from "../services/notification.service";
 
 export class NotificationController {
-  // create, updateIsRead, getByUser, markAllAsRead được định nghĩa phía dưới
+  // create, updateIsRead, getByUser, markAllAsRead are defined below
   async create(req: Request, res: Response) {
     try {
       const {

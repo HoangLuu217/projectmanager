@@ -133,7 +133,7 @@ export interface ProjectMemberHealthSummaryDto {
 export interface ProjectHealthInfoDto {
   metrics_scope: 'project' | 'user';
   target_user_id: number | null;
-  label: 'Tốt' | 'Cần chú ý' | 'Nguy cơ' | 'Không xác định';
+  label: 'Good' | 'Needs Attention' | 'At Risk' | 'Unknown';
   tone: ProjectHealthTone;
   insights: string[];
   weekly_trend: ProjectWeeklyTrendDto[];

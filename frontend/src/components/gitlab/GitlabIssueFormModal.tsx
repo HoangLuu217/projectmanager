@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { GitlabIssue } from '../../services/gitlab.service';
 
 interface GitlabIssueFormModalProps {
@@ -38,6 +38,23 @@ export function GitlabIssueFormModal({
   );
   const [openAssigneeDropdown, setOpenAssigneeDropdown] = useState(false);
   const [openTaskDropdown, setOpenTaskDropdown] = useState(false);
+
+  // Update form data whenever initialData or modal opens
+  useEffect(() => {
+    if (isOpen) {
+      setFormData({
+        title: initialData?.title || '',
+        description: initialData?.description || '',
+        labels: initialData?.labels?.join(', ') || '',
+        assignee_id: initialData?.assignee_id ? String(initialData.assignee_id) : '',
+        task_id: initialData?.task_id ? String(initialData.task_id) : '',
+        due_date: initialData?.due_date || '',
+        priority: initialData?.priority || 'MEDIUM',
+      });
+      setSelectedAssignee(initialData?.assignee_id ? Number(initialData.assignee_id) : null);
+      setSelectedTask(initialData?.task_id ? Number(initialData.task_id) : null);
+    }
+  }, [isOpen, initialData]);
 
   if (!isOpen) return null;
 
@@ -94,14 +111,14 @@ export function GitlabIssueFormModal({
             {/* Title */}
             <div>
               <label style={{ display: 'block', marginBottom: '6px', fontWeight: 600, fontSize: '13px', color: '#1f2937' }}>
-                Title *
+                Title {mode === 'create' ? '*' : '(optional)'}
               </label>
               <input
                 type="text"
                 value={formData.title}
                 onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                placeholder="Enter issue title"
-                required
+                placeholder={mode === 'create' ? "Enter issue title" : "Leave blank to keep current title"}
+                required={mode === 'create'}
                 style={{
                   width: '100%',
                   padding: '8px 12px',

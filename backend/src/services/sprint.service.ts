@@ -92,7 +92,7 @@ export class SprintService {
       });
 
       if (projectTeams.length === 0) {
-        throw new Error('Không có team nào trong project này');
+        throw new Error('No teams found in this project');
       }
 
       // Find user's active team membership in project teams
@@ -105,7 +105,7 @@ export class SprintService {
       });
 
       if (userTeamMemberships.length === 0) {
-        throw new Error('Bạn không thuộc team nào trong project này');
+        throw new Error('You don\'t belong to any team in this project');
       }
 
       // Auto-select the first team user is a member of
@@ -283,7 +283,7 @@ export class SprintService {
 
     // Skip permission check for admins (member is null for admins)
     if (member) {
-      await this.checkPermission(member.id, ProjectPermission.UPDATE_SPRINT);
+      await this.checkPermission(member.id, ProjectPermission.DELETE_SPRINT);
     }
 
     // If sprint has a team, verify user is a member of that team

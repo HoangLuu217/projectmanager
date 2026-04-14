@@ -392,7 +392,7 @@ class NotificationService {
       // noop: keep type checker calm in case implementation changes
     }
 
-    // Gửi email nếu SMTP được cấu hình đầy đủ
+    // Send email if SMTP is fully configured
     if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
       try {
         const { subject, text, html } = this.buildEmailContent(input, user);

@@ -20,7 +20,7 @@ const VideoMeetingRoom: React.FC<VideoMeetingRoomProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!joinUrl || !iframeRef.current) return;
+    if (!joinUrl || !containerRef.current) return;
 
     // Extract room name from URL
     const roomName = joinUrl.split('/').pop()?.split('?')[0] || '';
@@ -28,77 +28,95 @@ const VideoMeetingRoom: React.FC<VideoMeetingRoomProps> = ({
     // Initialize Jitsi Meet with API
     const jitsiAPI = (window as any).JitsiMeetExternalAPI;
 
-    if (jitsiAPI) {
-      try {
-        const options = {
-          roomName: roomName,
-          width: '100%',
-          height: '100%',
-          parentNode: containerRef.current,
-          interfaceConfigOverrides: {
-            TOOLBAR_BUTTONS: [
-              'microphone',
-              'camera',
-              'closedcaptions',
-              'desktop',
-              'fullscreen',
-              'fodeveryoneelsebut',
-              'info',
-              'invite',
-              'settings',
-              'raisehand',
-              'videoquality',
-              'filmstrip',
-              'feedback',
-              'stats',
-              'shortcuts',
-              'tileview',
-              'download',
-              'help',
-              'mute-everyone',
-              ...(isHost ? ['lock'] : []),
-            ],
-            SHOW_JITSI_WATERMARK: false,
-            DISABLE_FOCUS_ON_PROMO: true,
-          },
-          configOverrides: {
-            startAudioOnly: false,
-            disableAudioLevels: true,
-            enableWelcomePage: false,
-          },
-        };
-
-        const api = new jitsiAPI(
-          'meet.jit.si',
-          roomName,
-          options
-        );
-
-        api.addEventListener('videoConferenceJoined', () => {
-          console.log('User joined video conference');
-        });
-
-        api.addEventListener('videoConferenceLeft', () => {
-          console.log('User left video conference');
-          onClose();
-        });
-
-        api.addEventListener('participantJoined', (participant: any) => {
-          console.log('Participant joined:', participant);
-        });
-
-        api.addEventListener('participantLeft', (participant: any) => {
-          console.log('Participant left:', participant);
-        });
-
-        return () => {
-          api.dispose();
-        };
-      } catch (error) {
-        console.error('Error initializing Jitsi:', error);
-      }
+    if (!jitsiAPI) {
+      console.error('Jitsi API not available');
+      return;
     }
-  }, [joinUrl, containerRef]);
+
+    try {
+      const options = {
+        roomName: roomName,
+        width: '100%',
+        height: '100%',
+        parentNode: containerRef.current,
+        interfaceConfigOverrides: {
+          TOOLBAR_BUTTONS: [
+            'microphone',
+            'camera',
+            'closedcaptions',
+            'desktop',
+            'fullscreen',
+            'fodeveryoneelsebut',
+            'info',
+            'invite',
+            'settings',
+            'raisehand',
+            'videoquality',
+            'filmstrip',
+            'feedback',
+            'stats',
+            'shortcuts',
+            'tileview',
+            'download',
+            'help',
+            'mute-everyone',
+            ...(isHost ? ['lock'] : []),
+          ],
+          SHOW_JITSI_WATERMARK: false,
+          DISABLE_FOCUS_ON_PROMO: true,
+        },
+        configOverrides: {
+          startAudioOnly: false,
+          disableAudioLevels: true,
+          enableWelcomePage: false,
+        },
+      };
+
+      const api = new jitsiAPI(
+        'meet.jit.si',
+        roomName,
+        options
+      );
+
+      // ✅ Handle all event listeners with proper cleanup
+      const handleVideoConferenceJoined = () => {
+        console.log('User joined video conference');
+      };
+
+      const handleVideoConferenceLeft = () => {
+        console.log('User left video conference');
+        onClose();
+      };
+
+      const handleParticipantJoined = (participant: any) => {
+        console.log('Participant joined:', participant);
+      };
+
+      const handleParticipantLeft = (participant: any) => {
+        console.log('Participant left:', participant);
+      };
+
+      api.addEventListener('videoConferenceJoined', handleVideoConferenceJoined);
+      api.addEventListener('videoConferenceLeft', handleVideoConferenceLeft);
+      api.addEventListener('participantJoined', handleParticipantJoined);
+      api.addEventListener('participantLeft', handleParticipantLeft);
+
+      // ✅ Proper cleanup function
+      return () => {
+        try {
+          api.removeEventListener('videoConferenceJoined', handleVideoConferenceJoined);
+          api.removeEventListener('videoConferenceLeft', handleVideoConferenceLeft);
+          api.removeEventListener('participantJoined', handleParticipantJoined);
+          api.removeEventListener('participantLeft', handleParticipantLeft);
+          api.dispose();
+        } catch (err) {
+          console.error('Error during Jitsi cleanup:', err);
+        }
+      };
+    } catch (error) {
+      console.error('Error initializing Jitsi:', error);
+    }
+  }, [joinUrl, containerRef, isHost, onClose]); // ✅ Include all dependencies
 
   return (
     <div className="video-meeting-room">

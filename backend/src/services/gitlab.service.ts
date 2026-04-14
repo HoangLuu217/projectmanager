@@ -314,7 +314,7 @@ function getAxiosErrorMessage(error: unknown): string {
 		}
 
 		if (!response.data?.token) {
-			throw new Error('GitLab không trả về Project Access Token. Vui lòng kiểm tra quyền Maintainer và scope api.');
+			throw new Error('GitLab did not return a Project Access Token. Please check Maintainer permissions and api scope.');
 		}
 
 		return {
@@ -463,12 +463,12 @@ async function getConfig(projectId: number): Promise<GitlabConfig> {
 	const repo = AppDataSource.getRepository(GitlabConfig);
 	const config = await repo.findOneBy({ project_id: projectId });
 	if (!config) {
-		throw new Error(`Không tìm thấy GitLab config cho project ${projectId}`);
+		throw new Error(`GitLab config not found for project ${projectId}`);
 	}
 
 	if (config.token_expires_at && config.token_expires_at.getTime() <= Date.now()) {
 		throw new Error(
-			`Project Access Token đã hết hạn cho project ${projectId}. Vui lòng cập nhật token mới trong cấu hình GitLab.`,
+			`Project Access Token has expired for project ${projectId}. Please update the new token in GitLab configuration.`,
 		);
 	}
 
@@ -641,7 +641,7 @@ export async function createOrEnsureProjectWebhook(
 		}
 	};
 
-	// Ưu tiên update webhook đã lưu trong DB để tránh tạo webhook mới khi URL tunnel thay đổi.
+	// Prioritize updating saved webhook in DB to avoid creating new webhook when tunnel URL changes.
 	if (config.gitlab_webhook_id) {
 		try {
 			const updatedWebhook = await createOrUpdateWithFallback(config.gitlab_webhook_id);
@@ -1247,7 +1247,7 @@ export async function syncIssues(projectId: number): Promise<number> {
 	const config = await configRepo.findOneBy({ project_id: projectId });
 
 	if (!config) {
-		// Không có config - không thể sync từ GitLab
+		// No config - cannot sync from GitLab
 		// Trả về 0 thay vì throw error
 		console.warn(`No GitLab config for project ${projectId}, skipping sync`);
 		return 0;
@@ -1269,7 +1269,7 @@ export async function syncIssues(projectId: number): Promise<number> {
 			reopened: IssueStatus.REOPENED,
 		};
 
-		// Helper function để lấy assignee local user ID từ GitLab response
+		// Helper function to get assignee local user ID from GitLab response
 		const getAssigneeIdFromGitlab = async (gitlabAssignee: any): Promise<number | null> => {
 			if (!gitlabAssignee) return null;
 			try {
@@ -1288,7 +1288,7 @@ export async function syncIssues(projectId: number): Promise<number> {
 			return null;
 		};
 
-		// Helper function để lấy author local user ID từ GitLab response
+		// Helper function to get author local user ID from GitLab response
 		const getAuthorIdFromGitlab = async (gitlabAuthor: any): Promise<number | null> => {
 			if (!gitlabAuthor) return null;
 			try {
@@ -1359,7 +1359,7 @@ export async function getIssues(projectId: number): Promise<GitlabIssue[]> {
 		const config = await configRepo.findOneBy({ project_id: projectId });
 		
 		if (!config) {
-			// Nếu không có config, trả về empty array (không throw error)
+			// If no config, return empty array (don't throw error)
 			console.log('[getIssues] No config found for project:', projectId);
 			return [];
 		}
@@ -1397,7 +1397,7 @@ export async function getIssueById(projectId: number, issueId: number): Promise<
 	await getConfig(projectId);
 	const config = await AppDataSource.getRepository(GitlabConfig).findOneBy({ project_id: projectId });
 	if (!config) {
-		throw new Error(`Không tìm thấy GitLab config cho project ${projectId}`);
+		throw new Error(`GitLab config not found for project ${projectId}`);
 	}
 
 	return AppDataSource.getRepository(GitlabIssue).findOne({
@@ -1423,7 +1423,7 @@ export async function createGitlabIssue(
 		const config = await configRepo.findOneBy({ project_id: projectId });
 
 		if (config) {
-			// Nếu có config, tạo trên GitLab rồi sync local
+			// If config exists, call GitLab API
 			try {
 				const payload: any = { title };
 				if (description) payload.description = description;
@@ -1434,7 +1434,7 @@ export async function createGitlabIssue(
 					payload.due_date = due_date.toISOString().split('T')[0]; // Format: YYYY-MM-DD
 				}
 
-				// Nếu có assignee_id, lấy GitLab user ID và gửi lên
+				// If assignee_id exists, get GitLab user ID and send
 				if (assignee_id) {
 					try {
 						const userRepo = AppDataSource.getRepository(User);
@@ -1578,7 +1578,7 @@ export async function createGitlabIssue(
 		const projectRepo = AppDataSource.getRepository(Project);
 		const project = await projectRepo.findOneBy({ id: projectId });
 		if (!project) {
-			throw new Error(`Project ${projectId} không tồn tại`);
+			throw new Error(`Project ${projectId} does not exist`);
 		}
 
 		console.log('[createGitlabIssue] No config found, creating in demo mode for project:', projectId);
@@ -1685,10 +1685,10 @@ export async function updateGitlabIssue(
 	const config = await configRepo.findOneBy({ project_id: projectId });
 	const issue = await getIssueById(projectId, issueId);
 	if (!issue) {
-		throw new Error(`Không tìm thấy issue ${issueId}`);
+		throw new Error(`Issue ${issueId} not found`);
 	}
 
-	// Nếu có config, gọi GitLab API
+	// If config exists, call GitLab API
 	if (config) {
 		try {
 			const payload: any = {};
@@ -1696,7 +1696,7 @@ export async function updateGitlabIssue(
 			if (updateData.description) payload.description = updateData.description;
 			if (updateData.labels) payload.labels = updateData.labels.join(',');
 			
-			// Nếu có assignee_id, lấy GitLab user ID và gửi lên
+			// If assignee_id exists, get GitLab user ID and send up
 			if (updateData.assignee_id !== undefined) {
 				if (updateData.assignee_id) {
 					try {
@@ -1709,7 +1709,7 @@ export async function updateGitlabIssue(
 						console.warn('[updateGitlabIssue] Failed to get assignee GitLab ID:', err);
 					}
 				} else {
-					// Nếu assignee_id là null, xoá assignee
+					// If assignee_id is null, remove assignee
 					payload.assignee_ids = [];
 				}
 			}
@@ -1720,11 +1720,11 @@ export async function updateGitlabIssue(
 				{ headers: { 'PRIVATE-TOKEN': config.access_token } }
 			);
 		} catch (error: unknown) {
-			throw new Error(`Lỗi cập nhật issue trên GitLab: ${getAxiosErrorMessage(error)}`);
+			throw new Error(`Error updating issue on GitLab: ${getAxiosErrorMessage(error)}`);
 		}
 	}
 
-	// Cập nhật local record (luôn thực hiện)
+	// Update local record (always perform)
 	if (updateData.title) issue.title = updateData.title;
 	if (updateData.description) issue.description = updateData.description;
 	if (updateData.labels) {
@@ -1797,10 +1797,10 @@ export async function closeGitlabIssue(projectId: number, issueId: number): Prom
 	const config = await configRepo.findOneBy({ project_id: projectId });
 	const issue = await getIssueById(projectId, issueId);
 	if (!issue) {
-		throw new Error(`Không tìm thấy issue ${issueId}`);
+		throw new Error(`Issue ${issueId} not found`);
 	}
 
-	// Nếu có config, gọi GitLab API
+	// If config exists, call GitLab API
 	if (config) {
 		try {
 			await axios.put(
@@ -1809,11 +1809,11 @@ export async function closeGitlabIssue(projectId: number, issueId: number): Prom
 				{ headers: { 'PRIVATE-TOKEN': config.access_token } }
 			);
 		} catch (error: unknown) {
-			throw new Error(`Lỗi đóng issue trên GitLab: ${getAxiosErrorMessage(error)}`);
+			throw new Error(`Error closing issue on GitLab: ${getAxiosErrorMessage(error)}`);
 		}
 	}
 
-	// Cập nhật status local (luôn thực hiện)
+	// Update local status (always perform)
 	issue.status = 'CLOSED';
 	issue.closed_at = new Date();
 	return await AppDataSource.getRepository(GitlabIssue).save(issue);
@@ -1824,10 +1824,10 @@ export async function reopenGitlabIssue(projectId: number, issueId: number): Pro
 	const config = await configRepo.findOneBy({ project_id: projectId });
 	const issue = await getIssueById(projectId, issueId);
 	if (!issue) {
-		throw new Error(`Không tìm thấy issue ${issueId}`);
+		throw new Error(`Issue ${issueId} not found`);
 	}
 
-	// Nếu có config, gọi GitLab API
+	// If config exists, call GitLab API
 	if (config) {
 		try {
 			await axios.put(
@@ -1836,11 +1836,11 @@ export async function reopenGitlabIssue(projectId: number, issueId: number): Pro
 				{ headers: { 'PRIVATE-TOKEN': config.access_token } }
 			);
 		} catch (error: unknown) {
-			throw new Error(`Lỗi mở lại issue trên GitLab: ${getAxiosErrorMessage(error)}`);
+			throw new Error(`Error reopening issue on GitLab: ${getAxiosErrorMessage(error)}`);
 		}
 	}
 
-	// Cập nhật status local (luôn thực hiện)
+	// Update local status (always perform)
 	issue.status = 'REOPENED';
 	issue.closed_at = null;
 	return await AppDataSource.getRepository(GitlabIssue).save(issue);
@@ -1860,10 +1860,10 @@ export async function deleteGitlabIssue(projectId: number, issueId: number): Pro
 	});
 	
 	if (!issue) {
-		throw new Error(`Không tìm thấy issue ${issueId}`);
+		throw new Error(`Issue ${issueId} not found`);
 	}
 
-	// Nếu có config, gọi GitLab API để xóa
+	// If config exists, call GitLab API to delete
 	if (config) {
 		try {
 			await axios.delete(
@@ -1872,9 +1872,9 @@ export async function deleteGitlabIssue(projectId: number, issueId: number): Pro
 			);
 		} catch (error: unknown) {
 			const errorMsg = getAxiosErrorMessage(error);
-			// Nếu issue đã không tồn tại trên GitLab, vẫn xóa local record
+			// If issue no longer exists on GitLab, still delete local record
 			if (!errorMsg.includes('404')) {
-				throw new Error(`Lỗi xóa issue trên GitLab: ${errorMsg}`);
+				throw new Error(`Error deleting issue on GitLab: ${errorMsg}`);
 			}
 		}
 	}
@@ -2484,7 +2484,7 @@ function mapSeverity(gitlabSeverity: string | null | undefined): VulnerabilitySe
 	return map[String(gitlabSeverity).toLowerCase()] || VulnerabilitySeverity.MEDIUM;
 }
 
-// Hàm helper: Map scanner name sang enum
+// Helper function: Map scanner name to enum
 function mapScanner(scannerName: string): VulnerabilityScanner | null {
   if (!scannerName) return null;
   
@@ -2519,7 +2519,7 @@ export async function syncVulnerabilitiesFromReport(projectId: number, reportCon
 			// Map scanner type (Semgrep = SAST)
 			const scanner = item.scanner?.name ? mapScanner(item.scanner.name) : VulnerabilityScanner.SAST;
 			
-			// Lấy CWE/CVE nếu có
+			// Get CWE/CVE if available
 			const cve = item.cwe ? item.cwe.split('/')[0] : null;
 			
 			// Check fingerprint đã tồn tại hay chưa
@@ -2617,7 +2617,7 @@ export async function getMergeRequestCommits(projectId: number, mrIid: string) {
       allCommits = allCommits.concat(response.data);
     }
     
-    // Nếu số lượng trả về ít hơn per_page thì tức là đã hết trang
+    // If returned count is less than per_page, then we've reached the last page
     if (!response.data || !Array.isArray(response.data) || response.data.length < perPage) {
       break;
     }

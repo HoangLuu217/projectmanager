@@ -1,5 +1,6 @@
 import { useParams, useNavigate } from 'react-router-dom';
 import { useEffect, useState, useMemo } from 'react';
+import { usePageCache } from '../hooks/usePageCache';
 import '../styles/kanban-notion.css';
 import { sprintService } from '../services/sprint.service';
 import { taskService } from '../services/task.service';
@@ -117,6 +118,12 @@ export default function TaskPage() {
   const projectId = Number(projectIdStr);
   const taskId = taskIdStr ? Number(taskIdStr) : null;
 
+  // ✅ Cache tasks with 5 min TTL
+  const taskCache = usePageCache(`task-sprint-${sprintId}`, {
+    initialData: [],
+    ttl: 5 * 60 * 1000 // 5 minutes
+  });
+
   const [sprint, setSprint] = useState<any>(null);
   const [_projectIdFromSprint, setProjectIdFromSprint] = useState<number | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -143,6 +150,7 @@ export default function TaskPage() {
   const [editingTask, setEditingTask] = useState<any>(null);
   const [showEditModal, setShowEditModal] = useState(false);
   const [editingComment, setEditingComment] = useState<any>(null);
+  const [newCommentContent, setNewCommentContent] = useState<string>('');
   const [showCommentsModal, setShowCommentsModal] = useState(false);
   const [draggedTaskId, setDraggedTaskId] = useState<number | null>(null);
   const [draggedTaskSourceStatus, setDraggedTaskSourceStatus] = useState<string>('');
@@ -328,6 +336,11 @@ export default function TaskPage() {
       showToast('Title is required', 'error');
       return;
     }
+    // ✅ Due date is now required
+    if (!taskForm.due_date) {
+      showToast('Due date is required', 'error');
+      return;
+    }
 
     try {
       await taskService.create({
@@ -338,7 +351,7 @@ export default function TaskPage() {
         status: taskForm.status,
         priority: taskForm.priority,
         assigned_to: taskForm.assigned_to || null,
-        due_date: taskForm.due_date || null,
+        due_date: taskForm.due_date,
       });
 
       setTaskForm(defaultTaskForm);
@@ -473,10 +486,25 @@ export default function TaskPage() {
       try {
         await commentService.delete(commentId);
         const newComments = new Map(comments);
+        
+        // Update all tasks' comments
         for (const [taskId, taskComments] of newComments.entries()) {
-          newComments.set(taskId, taskComments.filter((c) => c.id !== commentId));
+          const updated = taskComments
+            .filter((c) => c.id !== commentId) // Remove the comment itself
+            .map((c) => ({
+              ...c,
+              replies: (c.replies || []).filter((r) => r.id !== commentId) // Remove replies to deleted comment
+            }));
+          newComments.set(taskId, updated);
         }
         setComments(newComments);
+        
+        // Update selectedTask if viewing comments for this task
+        if (selectedTask) {
+          const taskComments = newComments.get(selectedTask.id) || [];
+          setSelectedTask({ ...selectedTask, comments: taskComments });
+        }
+        
         setEditingComment(null);
         showToast('Comment deleted', 'success');
       } catch (err) {
@@ -551,7 +579,7 @@ export default function TaskPage() {
 
               {/* CONFIRM DIALOG */}
               {confirmDialog?.open && (
-                <div className="modal-overlay" onClick={() => setConfirmDialog(null)}>
+                <div className="modal-overlay" style={{ zIndex: 9999 }} onClick={() => setConfirmDialog(null)}>
                   <div className="notification-modal" onClick={(e) => e.stopPropagation()}>
                     <div style={{ padding: '20px', textAlign: 'center', minWidth: '300px' }}>
                       <p style={{ marginBottom: '16px' }}>{confirmDialog.message}</p>
@@ -604,8 +632,8 @@ export default function TaskPage() {
                           </select>
                         </div>
                         <div>
-                          <label style={{ fontSize: '12px', display: 'block', marginBottom: '6px', fontWeight: '600' }}>Due Date</label>
-                          <input type="date" className="input-field" value={taskForm.due_date} onChange={(e) => setTaskForm({ ...taskForm, due_date: e.target.value })} style={{ width: '100%' }} />
+                          <label style={{ fontSize: '12px', display: 'block', marginBottom: '6px', fontWeight: '600' }}>Due Date <span style={{ color: '#ef4444' }}>*</span></label>
+                          <input type="date" required className="input-field" value={taskForm.due_date} onChange={(e) => setTaskForm({ ...taskForm, due_date: e.target.value })} style={{ width: '100%' }} />
                         </div>
                       </div>
                       <div>
@@ -914,7 +942,7 @@ export default function TaskPage() {
                   </div>
                   <div style={{ marginBottom: '16px', flex: 1 }}>
                     <h3 style={{ fontSize: '14px', fontWeight: '700', color: '#1f2937', marginBottom: '12px', textTransform: 'uppercase' }}>Comments ({(comments.get(selectedTask.id) || []).length})</h3>
-                    <button onClick={() => { setShowDetailModal(false); setShowCommentsModal(true); }} style={{ background: 'none', border: 'none', color: '#3b82f6', cursor: 'pointer', fontSize: '14px', fontWeight: '600', padding: 0 }}>
+                    <button onClick={() => { setShowDetailModal(false); setShowCommentsModal(true); setNewCommentContent(''); setEditingComment(null); }} style={{ background: 'none', border: 'none', color: '#3b82f6', cursor: 'pointer', fontSize: '14px', fontWeight: '600', padding: 0 }}>
                       ... {(comments.get(selectedTask.id) || []).length} {(comments.get(selectedTask.id) || []).length === 1 ? 'comment' : 'comments'}
                     </button>
                   </div>
@@ -935,73 +963,79 @@ export default function TaskPage() {
 
       {/* COMMENTS MODAL */}
       {showCommentsModal && selectedTask && (
-        <div className="modal-overlay" onClick={() => setShowCommentsModal(false)}>
-          <div className="notification-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '600px', maxHeight: '80vh', overflowY: 'auto' }}>
-            <div style={{ padding: '24px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', borderBottom: '1px solid #e5e7eb', paddingBottom: '12px' }}>
+        <div className="modal-overlay" onClick={() => { setShowCommentsModal(false); setNewCommentContent(''); setEditingComment(null); }}>
+          <div className="notification-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '950px', maxHeight: '85vh', overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
+            <div style={{ padding: '24px', display: 'flex', flexDirection: 'column', height: '100%' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', borderBottom: '1px solid #e5e7eb', paddingBottom: '12px', flexShrink: 0 }}>
                 <h2 style={{ margin: 0, fontSize: '18px' }}>Comments - {selectedTask.title}</h2>
-                <button onClick={() => setShowCommentsModal(false)} style={{ background: 'none', border: 'none', fontSize: '24px', cursor: 'pointer', color: '#999' }}>×</button>
+                <button onClick={() => { setShowCommentsModal(false); setNewCommentContent(''); setEditingComment(null); }} style={{ background: 'none', border: 'none', fontSize: '24px', cursor: 'pointer', color: '#999' }}>×</button>
               </div>
 
-              <div style={{ marginBottom: '20px', maxHeight: '300px', overflowY: 'auto' }}>
-                {(comments.get(selectedTask.id) || []).length === 0 ? (
-                  <div style={{ textAlign: 'center', color: '#999', padding: '20px' }}>No comments yet</div>
-                ) : (
-                  (comments.get(selectedTask.id) || [])
-                    .filter((comment) => !comment.reply_to) // Only show top-level comments
-                    .map((comment) => (
-                      <div key={comment.id}>
-                        {/* Main comment */}
-                        <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '6px', marginBottom: '8px', borderLeft: '3px solid #3b82f6' }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '8px' }}>
-                            <strong style={{ fontSize: '13px', color: '#0c4a6e' }}>{getCommentAuthorName(comment.user_id, comment.authorName)}</strong>
-                            <div style={{ display: 'flex', gap: '12px' }}>
-                              <button onClick={() => setEditingComment({ ...comment })} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '12px', color: '#3b82f6', fontWeight: '600', padding: 0 }}>Edit</button>
-                              <button onClick={() => handleDeleteComment(comment.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '12px', color: '#ef4444', fontWeight: '600', padding: 0 }}>Delete</button>
+              {!editingComment || editingComment.replyTo ? (
+                <div style={{ marginBottom: '20px', flex: 1, overflowY: 'auto', minHeight: 0 }}>
+                  {(comments.get(selectedTask.id) || []).length === 0 ? (
+                    <div style={{ textAlign: 'center', color: '#999', padding: '20px' }}>No comments yet</div>
+                  ) : (
+                    (comments.get(selectedTask.id) || [])
+                      .filter((comment) => !comment.reply_to) // Only show top-level comments
+                      .map((comment) => (
+                        <div key={comment.id}>
+                          {/* Main comment */}
+                          <div style={{ background: '#f8fafc', padding: '14px', borderRadius: '6px', marginBottom: '8px', borderLeft: '3px solid #3b82f6' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '8px' }}>
+                              <strong style={{ fontSize: '14px', color: '#0c4a6e' }}>{getCommentAuthorName(comment.user_id, comment.authorName)}</strong>
+                              <div style={{ display: 'flex', gap: '12px' }}>
+                                <button onClick={() => setEditingComment({ ...comment })} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '12px', color: '#3b82f6', fontWeight: '600', padding: 0 }}>Edit</button>
+                                <button onClick={() => handleDeleteComment(comment.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '12px', color: '#ef4444', fontWeight: '600', padding: 0 }}>Delete</button>
+                              </div>
+                            </div>
+                            <p style={{ margin: '6px 0', fontSize: '14px', color: '#333', lineHeight: '1.5' }}>{comment.content}</p>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px' }}>
+                              <span style={{ color: '#999' }}>{new Date(comment.created_at).toLocaleDateString('en-US')} {new Date(comment.created_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}</span>
+                              <button onClick={() => setEditingComment({ id: comment.id, replyTo: comment.id })} style={{ background: 'none', border: 'none', color: '#0284c7', cursor: 'pointer', fontWeight: '600', fontSize: '11px', padding: 0 }}>Reply</button>
                             </div>
                           </div>
-                          <p style={{ margin: '6px 0', fontSize: '13px', color: '#333', lineHeight: '1.5' }}>{comment.content}</p>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px' }}>
-                            <span style={{ color: '#999' }}>{new Date(comment.created_at).toLocaleDateString('en-US')} {new Date(comment.created_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}</span>
-                            <button onClick={() => setEditingComment({ id: comment.id, replyTo: comment.id })} style={{ background: 'none', border: 'none', color: '#0284c7', cursor: 'pointer', fontWeight: '600', fontSize: '11px', padding: 0 }}>Reply</button>
-                          </div>
-                        </div>
 
-                        {/* Replies to this comment */}
-                        {comment.replies && comment.replies.length > 0 && (
-                          <div style={{ marginLeft: '20px', marginBottom: '12px' }}>
-                            {comment.replies.map((reply) => (
-                              <div key={reply.id} style={{ background: '#f0f9ff', padding: '10px', borderRadius: '4px', marginBottom: '8px', borderLeft: '2px solid #0ea5e9', fontSize: '12px' }}>
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '6px' }}>
-                                  <strong style={{ color: '#0369a1' }}>{getCommentAuthorName(reply.user_id, reply.authorName)}</strong>
-                                  <div style={{ display: 'flex', gap: '10px' }}>
-                                    <button onClick={() => setEditingComment({ ...reply })} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '11px', color: '#3b82f6', fontWeight: '600', padding: 0 }}>Edit</button>
-                                    <button onClick={() => handleDeleteComment(reply.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '11px', color: '#ef4444', fontWeight: '600', padding: 0 }}>Delete</button>
+                          {/* Replies to this comment */}
+                          {comment.replies && comment.replies.length > 0 && (
+                            <div style={{ marginLeft: '20px', marginBottom: '12px' }}>
+                              {comment.replies.map((reply) => (
+                                <div key={reply.id} style={{ background: '#f0f9ff', padding: '12px', borderRadius: '4px', marginBottom: '8px', borderLeft: '2px solid #0ea5e9', fontSize: '13px' }}>
+                                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '6px' }}>
+                                    <strong style={{ color: '#0369a1' }}>{getCommentAuthorName(reply.user_id, reply.authorName)}</strong>
+                                    <div style={{ display: 'flex', gap: '10px' }}>
+                                      <button onClick={() => setEditingComment({ ...reply })} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '11px', color: '#3b82f6', fontWeight: '600', padding: 0 }}>Edit</button>
+                                      <button onClick={() => handleDeleteComment(reply.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '11px', color: '#ef4444', fontWeight: '600', padding: 0 }}>Delete</button>
+                                    </div>
                                   </div>
+                                  <p style={{ margin: '4px 0', fontSize: '13px', color: '#1f2937', lineHeight: '1.4' }}>{reply.content}</p>
+                                  <span style={{ color: '#999', fontSize: '10px' }}>{new Date(reply.created_at).toLocaleDateString('en-US')} {new Date(reply.created_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}</span>
                                 </div>
-                                <p style={{ margin: '4px 0', fontSize: '12px', color: '#1f2937', lineHeight: '1.4' }}>{reply.content}</p>
-                                <span style={{ color: '#999', fontSize: '10px' }}>{new Date(reply.created_at).toLocaleDateString('en-US')} {new Date(reply.created_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}</span>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    ))
-                )}
-              </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      ))
+                  )}
+                </div>
+              ) : (
+                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', color: '#999', textAlign: 'center' }}>
+                  <p style={{ fontSize: '14px' }}>Editing comment...</p>
+                </div>
+              )}
 
               {editingComment && !editingComment.replyTo && (
-                <div style={{ borderTop: '1px solid #e5e7eb', paddingTop: '16px', marginBottom: '16px' }}>
-                  <h3 style={{ fontSize: '14px', marginBottom: '12px' }}>Edit Comment</h3>
-                  <textarea className="input-field" value={editingComment.content || ''} onChange={(e) => setEditingComment({ ...editingComment, content: e.target.value })} rows={3} style={{ width: '100%', marginBottom: '12px' }} />
+                <div style={{ borderTop: '1px solid #e5e7eb', paddingTop: '16px', marginBottom: '0', flexShrink: 0 }}>
+                  <h3 style={{ fontSize: '14px', marginBottom: '12px', marginTop: 0 }}>Edit Comment</h3>
+                  <textarea className="input-field" value={editingComment.content || ''} onChange={(e) => setEditingComment({ ...editingComment, content: e.target.value })} rows={4} style={{ width: '100%', marginBottom: '12px', fontSize: '14px' }} />
                   <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
                     <button className="btn btn-secondary" onClick={() => setEditingComment(null)}>Cancel</button>
-                    <button className="btn btn-primary" onClick={handleUpdateComment}>Save</button>
+                    <button className="btn btn-primary" onClick={handleUpdateComment}>Save Changes</button>
                   </div>
                 </div>
               )}
 
-              <div style={{ marginTop: '16px', paddingTop: '16px', borderTop: '1px solid #e5e7eb' }}>
+              <div style={{ marginTop: editingComment && !editingComment.replyTo ? 0 : '16px', paddingTop: editingComment && !editingComment.replyTo ? 0 : '16px', borderTop: editingComment && !editingComment.replyTo ? 'none' : '1px solid #e5e7eb', flexShrink: 0 }}>
                 {editingComment?.replyTo ? (
                   <div style={{ marginBottom: '12px' }}>
                     <p style={{ fontSize: '12px', color: '#6b7280', marginBottom: '8px' }}>Replying to comment from {getCommentAuthorName(
@@ -1015,10 +1049,12 @@ export default function TaskPage() {
                     </div>
                   </div>
                 ) : (
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    <textarea className="input-field comment-input" placeholder="Add a comment..." value={editingComment?.content || ''} onChange={(e) => setEditingComment({ ...editingComment, content: e.target.value })} style={{ flex: 1, padding: '10px', borderRadius: '6px', border: '1px solid #d1d5db', fontSize: '13px' }} />
-                    <button onClick={() => { if (editingComment?.content?.trim()) handleAddComment(selectedTask.id, editingComment?.content); setEditingComment(null); }} className="btn btn-primary" style={{ padding: '8px 14px', whiteSpace: 'nowrap' }}>Post</button>
-                  </div>
+                  !editingComment && (
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      <textarea className="input-field comment-input" placeholder="Add a comment..." value={newCommentContent} onChange={(e) => setNewCommentContent(e.target.value)} style={{ flex: 1, padding: '10px', borderRadius: '6px', border: '1px solid #d1d5db', fontSize: '13px' }} />
+                      <button onClick={() => { if (newCommentContent?.trim()) { handleAddComment(selectedTask.id, newCommentContent); setNewCommentContent(''); } }} className="btn btn-primary" style={{ padding: '8px 14px', whiteSpace: 'nowrap' }}>Post</button>
+                    </div>
+                  )
                 )}
               </div>
             </div>

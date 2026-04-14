@@ -14,19 +14,19 @@ const decodeBase64Url = (value: string): string => {
 
 export const getPostLoginPath = (token: string | null | undefined): string => {
   if (!token) {
-    return '/home';
+    return '/my-projects';
   }
 
   const parts = token.split('.');
   if (parts.length < 2) {
-    return '/home';
+    return '/my-projects';
   }
 
   try {
     const payload = JSON.parse(decodeBase64Url(parts[1])) as JwtPayload;
-    return payload.role === 'admin' ? '/admin' : '/home';
+    return payload.role === 'admin' ? '/admin/users' : '/my-projects';
   } catch {
-    return '/home';
+    return '/my-projects';
   }
 };
 

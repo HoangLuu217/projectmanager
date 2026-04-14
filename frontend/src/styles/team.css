@@ -279,6 +279,10 @@
   color: #6b7280;
 }
 
+.team-list-row__status.no-mentor {
+  color: #b91c1c;
+}
+
 .team-list-row__status-dot {
   width: 8px;
   height: 8px;
@@ -289,6 +293,19 @@
 .team-list-row__chevron {
   color: #9ca3af;
   justify-self: end;
+}
+
+.team-list-row__no-mentor-badge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  background: #fee2e2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
 }
 
 .team-list-grid--skeleton {
@@ -685,6 +702,7 @@
 }
 
 .team-members-actions {
+  display: flex;
   margin-bottom: 16px;
   justify-content: space-between;
   align-items: center;
@@ -748,6 +766,7 @@
 
 .team-members-actions .team-hamburger {
   margin-left: auto;
+  flex-shrink: 0;
 }
 
 @media (max-width: 900px) {
