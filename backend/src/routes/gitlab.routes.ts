@@ -51,7 +51,6 @@ router.post('/sync/:projectId/merge-requests', requireProjectCreator, (req, res)
 router.post('/sync/:projectId/pipelines', requireProjectCreator, (req, res) => controller.syncPipelines(req, res));
 router.post('/sync/:projectId/pipelines/backfill', requireProjectCreator, (req, res) => controller.backfillPipelineData(req, res));
 router.post('/sync/:projectId/events', requireProjectCreator, (req, res) => controller.syncProjectEvents(req, res));
-router.post('/sync/:projectId/issues', requireProjectCreator, (req, res) => controller.syncIssues(req, res));
 
 router.get('/:projectId/commits', (req, res) => controller.getCommits(req, res));
 router.get('/:projectId/commits/:sha', (req, res) => controller.getCommitDetails(req, res));
@@ -69,13 +68,6 @@ router.get('/:projectId/pipelines', (req, res) => controller.getPipelines(req, r
 router.get('/:projectId/pipelines/:pipelineId/jobs', (req, res) => controller.getPipelineJobs(req, res));
 router.get('/:projectId/changed-files', (req, res) => controller.getChangedFiles(req, res));
 router.get('/:projectId/events', (req, res) => controller.getProjectEvents(req, res));
-router.get('/:projectId/issues', (req, res) => controller.getIssues(req, res));
-router.get('/:projectId/issues/:issueId', (req, res) => controller.getIssue(req, res));
-router.post('/:projectId/issues', (req, res) => controller.createIssue(req, res));
-router.put('/:projectId/issues/:issueId', (req, res) => controller.updateIssue(req, res));
-router.delete('/:projectId/issues/:issueId', (req, res) => controller.deleteIssue(req, res));
-router.post('/:projectId/issues/:issueId/close', (req, res) => controller.closeIssue(req, res));
-router.post('/:projectId/issues/:issueId/reopen', (req, res) => controller.reopenIssue(req, res));
 
 router.get('/:projectId/vulnerabilities', (req, res) => controller.getVulnerabilities(req, res));
 router.post('/sync/:projectId/vulnerabilities', requireProjectCreator, (req, res) => controller.syncVulnerabilities(req, res));

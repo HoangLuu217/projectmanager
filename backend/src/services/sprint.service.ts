@@ -3,7 +3,6 @@ import { In } from "typeorm";
 import { Sprint, SprintStatus } from "../models/sprint.model";
 import { Task, TaskStatus } from "../models/task.model";
 import { TaskComment } from "../models/task-comment.model";
-import { GitlabIssue } from "../models/gitlab-issue.model";
 import { ProjectMember } from "../models/project-member.model";
 import { ProjectMemberPermission, ProjectPermission } from "../models/project-member-permission.model";
 import { TeamMember, TeamMemberStatus } from "../models/team-member.model";
@@ -16,7 +15,6 @@ export class SprintService {
   private sprintRepo = AppDataSource.getRepository(Sprint);
   private taskRepo = AppDataSource.getRepository(Task);
   private taskCommentRepo = AppDataSource.getRepository(TaskComment);
-  private gitlabIssueRepo = AppDataSource.getRepository(GitlabIssue);
   private memberRepo = AppDataSource.getRepository(ProjectMember);
   private permissionRepo = AppDataSource.getRepository(ProjectMemberPermission);
   private teamMemberRepo = AppDataSource.getRepository(TeamMember);

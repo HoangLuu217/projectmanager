@@ -7,7 +7,6 @@ import { taskService } from '../services/task.service';
 import { commentService } from '../services/comment.service';
 import { permissionService } from '../services/permission.service';
 import { projectService } from '../services/project.service';
-import { gitlabService } from '../services/gitlab.service';
 import { teamService } from '../services/team.service';
 import { userService } from '../services/user.service';
 
@@ -129,7 +128,6 @@ export default function TaskPage() {
   const [_projectIdFromSprint, setProjectIdFromSprint] = useState<number | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [comments, setComments] = useState<Map<number, Comment[]>>(new Map());
-  const [issues, setIssues] = useState<any[]>([]);
   const [projectMembers, setProjectMembers] = useState<UserMap>({});
   const [currentUserId, setCurrentUserId] = useState<number | null>(null);
   const [currentUserRole, setCurrentUserRole] = useState<string | null>(null);
@@ -207,10 +205,6 @@ export default function TaskPage() {
   const isDueSoon = (dueDate?: string): boolean => {
     const days = getDaysUntilDueTask(dueDate);
     return days !== null && days <= 3 && days >= 0;
-  };
-
-  const getIssueCountForTask = (taskId: number): number => {
-    return issues.filter((issue) => issue.task_id === taskId).length;
   };
 
   const getTasksForDate = (date: Date): Task[] => {
@@ -319,15 +313,6 @@ export default function TaskPage() {
         } catch (err) {
           console.error('Failed to load team members:', err);
           setProjectMembers({});
-        }
-
-        try {
-          const issuesRes = await gitlabService.getIssues(projId) as any;
-          const issuesArray = Array.isArray(issuesRes) ? issuesRes : issuesRes?.data || [];
-          setIssues(issuesArray);
-        } catch (err: any) {
-          console.error('Failed to load GitLab issues:', err?.message || err);
-          setIssues([]);
         }
 
         const perms = await permissionService.getMyPermissions(projId);
@@ -810,15 +795,6 @@ export default function TaskPage() {
                                   }
                                 }}
                               >
-                                {/* ISSUES COUNT - TOP RIGHT */}
-                                {getIssueCountForTask(task.id) > 0 && (
-                                  <div style={{ position: 'absolute', top: '8px', right: '8px' }}>
-                                    <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: '24px', height: '24px', borderRadius: '12px', backgroundColor: '#fecaca', fontSize: '12px', fontWeight: '600', color: '#991b1b' }}>
-                                      {getIssueCountForTask(task.id)}
-                                    </span>
-                                  </div>
-                                )}
-
                                 {/* TITLE */}
                                 <h4 style={{ margin: '0 0 12px 0', fontSize: '14px', fontWeight: '600', color: '#1f2937', lineHeight: '1.4', wordBreak: 'break-word' }}>
                                   {task.title}
@@ -1007,14 +983,6 @@ export default function TaskPage() {
                       ... {(comments.get(selectedTask.id) || []).length} {(comments.get(selectedTask.id) || []).length === 1 ? 'comment' : 'comments'}
                     </button>
                   </div>
-                  {getIssueCountForTask(selectedTask.id) > 0 && (
-                    <div style={{ marginBottom: '16px' }}>
-                      <h3 style={{ fontSize: '12px', fontWeight: '600', color: '#6b7280', marginBottom: '8px', textTransform: 'uppercase' }}>GitLab Issues</h3>
-                      <button onClick={() => { setShowDetailModal(false); navigate(`/projects/${projectId}/gitlab/issues`); }} style={{ background: 'none', border: 'none', color: '#3b82f6', cursor: 'pointer', fontSize: '14px', fontWeight: '600', padding: 0 }}>
-                        {getIssueCountForTask(selectedTask.id)} {getIssueCountForTask(selectedTask.id) === 1 ? 'issue' : 'issues'}
-                      </button>
-                    </div>
-                  )}
                 </div>
               </div>
             </div>

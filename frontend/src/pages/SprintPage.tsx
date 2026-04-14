@@ -482,14 +482,6 @@ export default function SprintPage() {
             >
               {showCreateForm ? '✕ Close' : '+ Add Sprint'}
             </button>
-
-            <button 
-              onClick={() => navigate(`/projects/${id}/gitlab/issues`)}
-              className="btn btn-info"
-              title="View and manage GitLab Issues"
-            >
-              Issues
-            </button>
           </div>
         </div>
       </div>
