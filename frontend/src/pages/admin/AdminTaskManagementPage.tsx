@@ -5,6 +5,7 @@ import { adminTaskService, adminCommentService } from '../../services/adminTask.
 import { gitlabService } from '../../services/gitlab.service';
 import { teamService } from '../../services/team.service';
 import { sprintService } from '../../services/sprint.service';
+import { userService } from '../../services/user.service';
 
 interface Task {
   id: number;
@@ -148,14 +149,13 @@ export const AdminTaskManagementPage = () => {
       setLoading(true);
       setError(null);
       
-      // Load project members for user names
-      try {
-        const memberMap: UserMap = {};
+      const memberMap: UserMap = {};
 
-        const sprintRes = await sprintService.getById(Number(sprintId)) as any;
-        const teamId = sprintRes?.data?.team_id;
+      const sprintRes = await sprintService.getById(Number(sprintId)) as any;
+      const teamId = sprintRes?.data?.team_id;
 
-        if (teamId) {
+      if (teamId) {
+        try {
           const membersRes = await teamService.getTeamMembers(Number(projectId), Number(teamId));
           const teamMembers = Array.isArray(membersRes) ? membersRes : [];
 
@@ -169,15 +169,42 @@ export const AdminTaskManagementPage = () => {
               email: member.user?.email || member.email,
             };
           });
+        } catch (err) {
+          console.warn('Warning: Could not load team members, will load user profiles on demand:', err);
         }
-
-        setProjectMembers(memberMap);
-      } catch (err) {
-        console.error('Error loading members:', err);
       }
 
       const response = await adminTaskService.getBySprint(Number(sprintId));
       const tasksData = (response.data || []) as Task[];
+
+      // Collect all unique assigned_to user IDs
+      const assignedUserIds = new Set<number>();
+      tasksData.forEach((task) => {
+        if (task.assigned_to && !memberMap[task.assigned_to]) {
+          assignedUserIds.add(task.assigned_to);
+        }
+      });
+
+      // Load user profiles for assigned users not in team
+      const userIdsToLoad = Array.from(assignedUserIds);
+      const updatedMemberMap = { ...memberMap };
+
+      for (const userId of userIdsToLoad) {
+        try {
+          const userProfile = await userService.getUserProfileById(userId);
+          if (userProfile?.user) {
+            updatedMemberMap[userId] = {
+              id: userId,
+              name: userProfile.user.full_name,
+              email: userProfile.user.email,
+            };
+          }
+        } catch (err) {
+          console.error(`Error loading user ${userId}:`, err);
+        }
+      }
+
+      setProjectMembers(updatedMemberMap);
 
       // Load comments and issues for each task
       const enhancedTasks = await Promise.all(
@@ -387,8 +414,8 @@ export const AdminTaskManagementPage = () => {
             <>
               {/* KANBAN BOARD */}
               {showKanban && (
-                <div style={{ flex: 1, backgroundColor: '#f6f7f9', display: 'flex', overflowX: 'auto', overflowY: 'hidden', padding: '20px', gap: '16px', alignItems: 'flex-start', scrollBehavior: 'smooth', width: '100%', minHeight: 0 }}>
-                  <div style={{ display: 'flex', flexDirection: 'row', gap: '12px', width: 'fit-content' }}>
+                <div style={{ flex: 1, backgroundColor: '#f6f7f9', display: 'flex', overflowX: 'auto', overflowY: 'visible', padding: '20px', gap: '16px', alignItems: 'stretch', scrollBehavior: 'smooth', width: '100%', minHeight: 0 }}>
+                  <div style={{ display: 'flex', flexDirection: 'row', gap: '12px', width: 'fit-content', alignItems: 'stretch' }}>
                     {STATUS_COLUMNS.map((status) => {
                       const tasksInColumn = tasksByStatus[status] || [];
                       const taskCount = tasksInColumn.length;
@@ -401,7 +428,8 @@ export const AdminTaskManagementPage = () => {
                           flex: '0 0 192px',
                           width: '192px',
                           minWidth: '192px',
-                          height: 'auto',
+                          height: 'calc(100vh - 280px)',
+                          maxHeight: 'calc(100vh - 280px)',
                           display: 'flex',
                           flexDirection: 'column',
                           gap: '10px',
@@ -427,7 +455,7 @@ export const AdminTaskManagementPage = () => {
                         </div>
 
                         {/* TASKS */}
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', flex: 1, overflowY: 'auto', overflowX: 'hidden', paddingRight: '6px', minHeight: '200px', maxHeight: 'calc(100vh - 280px)' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', flex: 1, overflow: 'auto', paddingRight: '4px', minHeight: 0 }}>
                           {tasksInColumn.length === 0 ? (
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 1, minHeight: '200px', color: '#b3b8bf', fontSize: '13px', fontWeight: '500', textAlign: 'center' }}>
                               No tasks
