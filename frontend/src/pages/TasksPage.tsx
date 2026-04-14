@@ -1211,16 +1211,16 @@ export default function TaskPage() {
       {/* CALENDAR DATE TASKS MODAL */}
       {showDateModal && selectedDateForModal && (
         <div className="modal-overlay" onClick={() => setShowDateModal(false)}>
-          <div className="notification-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '900px', maxHeight: '90vh', overflowY: 'auto' }}>
+          <div className="notification-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '1200px', maxHeight: '90vh', overflowY: 'auto', width: '90%' }}>
             <div style={{ padding: '24px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', borderBottom: '1px solid #e5e7eb', paddingBottom: '16px' }}>
-                <h2 style={{ margin: 0, fontSize: '20px', fontWeight: '700' }}>
+                <h2 style={{ margin: 0, fontSize: '24px', fontWeight: '700' }}>
                   Tasks for {selectedDateForModal.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
                 </h2>
                 <button onClick={() => setShowDateModal(false)} style={{ background: 'none', border: 'none', fontSize: '24px', cursor: 'pointer', color: '#999' }}>×</button>
               </div>
 
-              <div style={{ display: 'grid', gap: '12px' }}>
+              <div style={{ display: 'grid', gap: '16px' }}>
                 {selectedDateTasks.map((task) => (
                   <div 
                     key={task.id} 
@@ -1231,7 +1231,7 @@ export default function TaskPage() {
                       setShowDetailModal(true); 
                     }}
                     style={{
-                      padding: '16px',
+                      padding: '20px',
                       borderRadius: '8px',
                       backgroundColor: '#f9fafb',
                       border: '1px solid #e5e7eb',
@@ -1245,18 +1245,17 @@ export default function TaskPage() {
                     onMouseLeave={(e) => { (e.currentTarget as HTMLDivElement).style.backgroundColor = '#f9fafb'; (e.currentTarget as HTMLDivElement).style.boxShadow = 'none'; }}
                   >
                     <div style={{ flex: 1 }}>
-                      <h3 style={{ margin: '0 0 8px 0', fontSize: '15px', fontWeight: '600', color: '#111111' }}>{task.title}</h3>
-                      <div style={{ display: 'flex', gap: '16px', fontSize: '13px', color: '#6b7280' }}>
-                        <span>#{task.id}</span>
-                        <span style={{ display: 'inline-block', padding: '2px 8px', borderRadius: '4px', backgroundColor: STATUS_COLUMN_COLORS[task.status] + '20', color: STATUS_COLUMN_COLORS[task.status], fontWeight: '500' }}>
+                      <h3 style={{ margin: '0 0 12px 0', fontSize: '17px', fontWeight: '600', color: '#111111' }}>{task.title}</h3>
+                      <div style={{ display: 'flex', gap: '20px', fontSize: '14px', color: '#000000' }}>
+                        <span style={{ fontWeight: '500' }}>
                           {STATUS_LABELS[task.status]}
                         </span>
-                        <span style={{ display: 'inline-block', padding: '2px 8px', borderRadius: '4px', backgroundColor: PRIORITY_COLORS[task.priority] + '20', color: PRIORITY_COLORS[task.priority], fontWeight: '500' }}>
+                        <span style={{ fontWeight: '500' }}>
                           {task.priority}
                         </span>
                         {task.assigned_to && projectMembers[task.assigned_to] && (
-                          <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            <div style={{ width: '20px', height: '20px', borderRadius: '50%', backgroundColor: '#3b82f6', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ffffff', fontSize: '11px', fontWeight: '600' }}>
+                          <span style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: '500' }}>
+                            <div style={{ width: '24px', height: '24px', borderRadius: '50%', backgroundColor: '#3b82f6', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ffffff', fontSize: '12px', fontWeight: '600' }}>
                               {projectMembers[task.assigned_to]?.name?.[0]?.toUpperCase() || projectMembers[task.assigned_to]?.email?.[0]?.toUpperCase()}
                             </div>
                             {getUserName(task.assigned_to)}
@@ -1265,7 +1264,7 @@ export default function TaskPage() {
                       </div>
                     </div>
                     {task.description && (
-                      <div style={{ fontSize: '12px', color: '#9ca3af', marginLeft: '16px', maxWidth: '300px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <div style={{ fontSize: '13px', color: '#6b7280', marginLeft: '16px', maxWidth: '300px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {task.description}
                       </div>
                     )}

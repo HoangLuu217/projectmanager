@@ -47,4 +47,8 @@ export class UpdateSprintDto {
   @IsOptional()
   @IsDateString()
   end_date?: string;
+
+  @IsOptional()
+  @IsString()
+  status?: string;
 }

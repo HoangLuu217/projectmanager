@@ -118,7 +118,9 @@ export class SprintService {
     const sprint = this.sprintRepo.create({
       ...data,
       team_id: finalTeamId,
-      status: SprintStatus.PLANNING
+      status: SprintStatus.PLANNING,
+      start_date: data.start_date || new Date().toISOString().split('T')[0],
+      end_date: data.end_date || new Date().toISOString().split('T')[0]
     });
 
     return await this.sprintRepo.save(sprint);
@@ -183,6 +185,21 @@ export class SprintService {
     // If sprint has a team, verify user is a member of that team
     if (sprint.team_id) {
       await this.checkTeamMember(sprint.team_id, userId);
+    }
+
+    // Handle status transitions with automatic date management
+    if (data.status) {
+      const today = new Date().toISOString().split('T')[0];
+      
+      // If transitioning to ACTIVE, set start_date to today
+      if (data.status === SprintStatus.ACTIVE && sprint.status !== SprintStatus.ACTIVE) {
+        data.start_date = today;
+      }
+      
+      // If transitioning to COMPLETED, set end_date to today
+      if (data.status === SprintStatus.COMPLETED && sprint.status !== SprintStatus.COMPLETED) {
+        data.end_date = today;
+      }
     }
 
     Object.assign(sprint, data);
