@@ -124,11 +124,13 @@ export default function TaskPage() {
   });
 
   const [sprint, setSprint] = useState<any>(null);
+  const [teamName, setTeamName] = useState<string | null>(null);
   const [_projectIdFromSprint, setProjectIdFromSprint] = useState<number | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [comments, setComments] = useState<Map<number, Comment[]>>(new Map());
   const [projectMembers, setProjectMembers] = useState<UserMap>({});
   const [currentUserId, setCurrentUserId] = useState<number | null>(null);
+  const [currentUserRole, setCurrentUserRole] = useState<string | null>(null);
   const [selectedDateTasks, setSelectedDateTasks] = useState<Task[]>([]);
   const [showDateModal, setShowDateModal] = useState(false);
   const [selectedDateForModal, setSelectedDateForModal] = useState<Date | null>(null);
@@ -237,17 +239,34 @@ export default function TaskPage() {
         setLoading(false); // Show page UI immediately
         
         // Load current user ID
+        let userId: number | null = null;
         try {
           const currentUser = await userService.getCurrentUser();
-          setCurrentUserId(currentUser.id);
+          userId = currentUser.id;
+          setCurrentUserId(userId);
         } catch (err) {
           console.error('Failed to load current user:', err);
         }
 
         const sprintRes = await sprintService.getById(sprintId) as any;
-        setSprint(sprintRes?.data);
-        const projId = sprintRes.data.project_id;
+        const sprintData = sprintRes?.data;
+        setSprint(sprintData);
+        const projId = sprintData.project_id;
         setProjectIdFromSprint(projId);
+
+        // Try to get team name from sprint data
+        if (sprintData?.team?.name) {
+          setTeamName(sprintData.team.name);
+        } else if (sprintData?.team_id && projId) {
+          try {
+            const teams = await teamService.getTeamsByProject(projId);
+            const team = teams.find((t: any) => t.id === sprintData.team_id);
+            setTeamName(team?.name || `Team ${sprintData.team_id}`);
+          } catch (err) {
+            console.error('Failed to load team name:', err);
+            setTeamName(`Team ${sprintData.team_id}`);
+          }
+        }
 
         const tasksRes = await taskService.getBySprint(sprintId) as any;
         const taskArray = Array.isArray(tasksRes) ? tasksRes : Array.isArray(tasksRes?.data) ? tasksRes.data : [];
@@ -276,7 +295,7 @@ export default function TaskPage() {
         try {
           const teamId = sprintRes?.data?.team_id;
           if (teamId) {
-            const teamMembersRes: any = await teamService.getTeamMembers(projectId, teamId);
+            const teamMembersRes: any = await teamService.getTeamMembers(projId, teamId);
             const memberMap: UserMap = {};
             
             (Array.isArray(teamMembersRes) ? teamMembersRes : teamMembersRes.data || []).forEach((member: any) => {
@@ -296,8 +315,24 @@ export default function TaskPage() {
           setProjectMembers({});
         }
 
-        const perms = await permissionService.getMyPermissions(projectId);
+        const perms = await permissionService.getMyPermissions(projId);
         setPermissions(perms);
+
+        // Fetch current user's role in project (normalize to lowercase)
+        if (userId) {
+          try {
+            const allMembers: any = await projectService.getProjectMembers(projId);
+            const membersArray = Array.isArray(allMembers) ? allMembers : allMembers?.data || [];
+            const currentMember = membersArray.find((m: any) => m.userId === userId);
+            if (currentMember) {
+              // Normalize role to lowercase for consistent comparison
+              const role = String(currentMember.role || '').toLowerCase();
+              setCurrentUserRole(role);
+            }
+          } catch (err) {
+            console.error('Failed to load current user role:', err);
+          }
+        }
 
         setError(null);
       } catch (err: any) {
@@ -409,6 +444,28 @@ export default function TaskPage() {
       return;
     }
 
+    // Check if user has permission to change status
+    // Only OWNER, MENTOR, or assigned person can change status
+    const isOwnerOrMentor = currentUserRole === 'owner' || currentUserRole === 'mentor';
+    const isAssignedToTask = oldTask.assigned_to === currentUserId;
+    const hasUpdatePermission = permissions.includes('UPDATE_TASK');
+
+    if (!isOwnerOrMentor && !isAssignedToTask) {
+      showToast('You do not have permission to change task status. Only project owner, mentor, or the assigned person can change task status.', 'error');
+      return;
+    }
+
+    if (!hasUpdatePermission) {
+      showToast('You do not have UPDATE_TASK permission', 'error');
+      return;
+    }
+
+    // Only OWNER or MENTOR can move to DONE status
+    if (newStatus === 'DONE' && !isOwnerOrMentor) {
+      showToast('Only project owner or mentor can mark task as done.', 'error');
+      return;
+    }
+
     try {
       // Optimistic update: Update UI first
       const updatedTasks = tasks.map(t => 
@@ -424,13 +481,13 @@ export default function TaskPage() {
       if (selectedTask?.id === taskId) {
         setSelectedTask({ ...selectedTask, status: newStatus });
       }
-    } catch (err) {
+    } catch (err: any) {
       // Revert UI on error
       const revertedTasks = tasks.map(t => 
         t.id === taskId ? { ...t, status: oldStatus } : t
       );
       setTasks(revertedTasks);
-      showToast('Failed to update status', 'error');
+      showToast(err?.response?.data?.message || 'Failed to update status', 'error');
     }
   };
 
@@ -550,7 +607,9 @@ export default function TaskPage() {
             {' / '}
             <span onClick={() => navigate(`/projects/${projectId}`)} style={{ cursor: 'pointer', color: '#1f2937', textDecoration: 'none', fontWeight: 400 }}>Projects</span>
             {' / '}
-            <span onClick={() => navigate(`/projects/${projectId}/sprint`)} style={{ cursor: 'pointer', color: '#1f2937', textDecoration: 'none', fontWeight: 400 }}>{sprint?.name || 'Tasks'}</span>
+            <span style={{ color: '#1f2937', fontWeight: 400 }}>{teamName || 'Team'}</span>
+            {' / '}
+            <span onClick={() => navigate(`/projects/${projectId}/sprint`)} style={{ cursor: 'pointer', color: '#1f2937', textDecoration: 'none', fontWeight: 400 }}>{sprint?.name || 'Sprint'}</span>
             {' / '}
             <strong className="text-body">Tasks</strong>
           </p>
@@ -583,9 +642,11 @@ export default function TaskPage() {
                 <button onClick={() => { setShowKanban(true); setShowCalendar(false); }} className={`btn ${showKanban ? 'btn-primary' : 'btn-secondary'}`} style={{ padding: '6px 12px', fontSize: '14px' }}> Board</button>
                 <button onClick={() => { setShowCalendar(true); setShowKanban(false); }} className={`btn ${showCalendar ? 'btn-primary' : 'btn-secondary'}`} style={{ padding: '6px 12px', fontSize: '14px' }}> Calendar</button>
               </div>
-              <button onClick={() => setShowCreateForm(!showCreateForm)} className="btn btn-primary" disabled={!permissionService.canCreateTask(permissions) || loadingPermissions}>
-                {showCreateForm ? '✕ Close' : '+ New Task'}
-              </button>
+              {permissionService.canCreateTask(permissions) && !loadingPermissions && (
+                <button onClick={() => setShowCreateForm(!showCreateForm)} className="btn btn-primary">
+                  {showCreateForm ? '✕ Close' : '+ New Task'}
+                </button>
+              )}
             </div>
 
             {/* CREATE TASK MODAL */}
@@ -1056,13 +1117,7 @@ export default function TaskPage() {
                   <label style={{ fontSize: '12px', display: 'block', marginBottom: '6px', fontWeight: '600' }}>Description</label>
                   <textarea className="input-field" value={editingTask.description || ''} onChange={(e) => setEditingTask({ ...editingTask, description: e.target.value })} rows={3} style={{ width: '100%' }} />
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                  <div>
-                    <label style={{ fontSize: '12px', display: 'block', marginBottom: '6px', fontWeight: '600' }}>Status</label>
-                    <select className="input-field" value={editingTask.status} onChange={(e) => setEditingTask({ ...editingTask, status: e.target.value })} style={{ width: '100%' }}>
-                      {STATUS_COLUMNS.map((s) => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}
-                    </select>
-                  </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '12px' }}>
                   <div>
                     <label style={{ fontSize: '12px', display: 'block', marginBottom: '6px', fontWeight: '600' }}>Priority</label>
                     <select className="input-field" value={editingTask.priority} onChange={(e) => setEditingTask({ ...editingTask, priority: e.target.value })} style={{ width: '100%' }}>
@@ -1091,7 +1146,15 @@ export default function TaskPage() {
                 </div>
                 <div>
                   <label style={{ fontSize: '12px', display: 'block', marginBottom: '6px', fontWeight: '600' }}>Assigned To</label>
-                  <select className="input-field" value={editingTask.assigned_to || ''} onChange={(e) => setEditingTask({ ...editingTask, assigned_to: e.target.value ? Number(e.target.value) : undefined })} style={{ width: '100%' }}>
+                  {/* Only OWNER, MENTOR, or current assignee can change assigned person */}
+                  <select 
+                    className="input-field" 
+                    value={editingTask.assigned_to || ''} 
+                    onChange={(e) => setEditingTask({ ...editingTask, assigned_to: e.target.value ? Number(e.target.value) : undefined })} 
+                    disabled={currentUserRole === 'developer' && editingTask.assigned_to !== currentUserId}
+                    title={currentUserRole === 'developer' && editingTask.assigned_to !== currentUserId ? 'Only owner, mentor, or currently assigned person can change assignment' : ''}
+                    style={{ width: '100%', opacity: currentUserRole === 'developer' && editingTask.assigned_to !== currentUserId ? 0.6 : 1, cursor: currentUserRole === 'developer' && editingTask.assigned_to !== currentUserId ? 'not-allowed' : 'pointer' }}
+                  >
                     <option value="">Unassigned</option>
                     {Object.entries(projectMembers).sort(([, a], [, b]) => (a.name || a.email || '').localeCompare(b.name || b.email || '')).map(([userId, user]) => (
                       <option key={userId} value={userId}>{user.name || user.email || `User #${userId}`}</option>
@@ -1116,16 +1179,16 @@ export default function TaskPage() {
       {/* CALENDAR DATE TASKS MODAL */}
       {showDateModal && selectedDateForModal && (
         <div className="modal-overlay" onClick={() => setShowDateModal(false)}>
-          <div className="notification-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '900px', maxHeight: '90vh', overflowY: 'auto' }}>
+          <div className="notification-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '1200px', maxHeight: '90vh', overflowY: 'auto', width: '90%' }}>
             <div style={{ padding: '24px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', borderBottom: '1px solid #e5e7eb', paddingBottom: '16px' }}>
-                <h2 style={{ margin: 0, fontSize: '20px', fontWeight: '700' }}>
+                <h2 style={{ margin: 0, fontSize: '24px', fontWeight: '700' }}>
                   Tasks for {selectedDateForModal.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
                 </h2>
                 <button onClick={() => setShowDateModal(false)} style={{ background: 'none', border: 'none', fontSize: '24px', cursor: 'pointer', color: '#999' }}>×</button>
               </div>
 
-              <div style={{ display: 'grid', gap: '12px' }}>
+              <div style={{ display: 'grid', gap: '16px' }}>
                 {selectedDateTasks.map((task) => (
                   <div 
                     key={task.id} 
@@ -1136,7 +1199,7 @@ export default function TaskPage() {
                       setShowDetailModal(true); 
                     }}
                     style={{
-                      padding: '16px',
+                      padding: '20px',
                       borderRadius: '8px',
                       backgroundColor: '#f9fafb',
                       border: '1px solid #e5e7eb',
@@ -1150,18 +1213,17 @@ export default function TaskPage() {
                     onMouseLeave={(e) => { (e.currentTarget as HTMLDivElement).style.backgroundColor = '#f9fafb'; (e.currentTarget as HTMLDivElement).style.boxShadow = 'none'; }}
                   >
                     <div style={{ flex: 1 }}>
-                      <h3 style={{ margin: '0 0 8px 0', fontSize: '15px', fontWeight: '600', color: '#111111' }}>{task.title}</h3>
-                      <div style={{ display: 'flex', gap: '16px', fontSize: '13px', color: '#6b7280' }}>
-                        <span>#{task.id}</span>
-                        <span style={{ display: 'inline-block', padding: '2px 8px', borderRadius: '4px', backgroundColor: STATUS_COLUMN_COLORS[task.status] + '20', color: STATUS_COLUMN_COLORS[task.status], fontWeight: '500' }}>
+                      <h3 style={{ margin: '0 0 12px 0', fontSize: '17px', fontWeight: '600', color: '#111111' }}>{task.title}</h3>
+                      <div style={{ display: 'flex', gap: '20px', fontSize: '14px', color: '#000000' }}>
+                        <span style={{ fontWeight: '500' }}>
                           {STATUS_LABELS[task.status]}
                         </span>
-                        <span style={{ display: 'inline-block', padding: '2px 8px', borderRadius: '4px', backgroundColor: PRIORITY_COLORS[task.priority] + '20', color: PRIORITY_COLORS[task.priority], fontWeight: '500' }}>
+                        <span style={{ fontWeight: '500' }}>
                           {task.priority}
                         </span>
                         {task.assigned_to && projectMembers[task.assigned_to] && (
-                          <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            <div style={{ width: '20px', height: '20px', borderRadius: '50%', backgroundColor: '#3b82f6', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ffffff', fontSize: '11px', fontWeight: '600' }}>
+                          <span style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: '500' }}>
+                            <div style={{ width: '24px', height: '24px', borderRadius: '50%', backgroundColor: '#3b82f6', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ffffff', fontSize: '12px', fontWeight: '600' }}>
                               {projectMembers[task.assigned_to]?.name?.[0]?.toUpperCase() || projectMembers[task.assigned_to]?.email?.[0]?.toUpperCase()}
                             </div>
                             {getUserName(task.assigned_to)}
@@ -1170,7 +1232,7 @@ export default function TaskPage() {
                       </div>
                     </div>
                     {task.description && (
-                      <div style={{ fontSize: '12px', color: '#9ca3af', marginLeft: '16px', maxWidth: '300px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <div style={{ fontSize: '13px', color: '#6b7280', marginLeft: '16px', maxWidth: '300px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {task.description}
                       </div>
                     )}

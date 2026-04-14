@@ -1325,9 +1325,23 @@ export class TeamService {
       throw new Error('Team does not belong to this project');
     }
 
+    // 3. Check if requester is admin - admins can access any team
+    const requester = await this.userRepository.findOne({ where: { id: requesterUserId } });
+    if (requester?.role === UserRole.ADMIN) {
+      // Admin users can access team members without team membership
+      return await this.teamMemberRepository.find({
+        where: {
+          team_id: teamId,
+          status: TeamMemberStatus.ACTIVE,
+        },
+        relations: ['user'],
+        order: { joined_at: 'ASC' },
+      });
+    }
+
     const canManage = await this.isProjectManager(projectId, requesterUserId);
 
-    // 3. Owner/Mentor xem được tất cả, còn lại phải là active member trong team
+    // 4. Owner/Mentor xem được tất cả, còn lại phải là active member trong team
     if (!canManage) {
       const requesterMembership = await this.teamMemberRepository.findOne({
         where: {
@@ -1342,7 +1356,7 @@ export class TeamService {
       }
     }
 
-    // 4. Lấy danh sách members active + thông tin user
+    // 5. Lấy danh sách members active + thông tin user
     return await this.teamMemberRepository.find({
       where: {
         team_id: teamId,
