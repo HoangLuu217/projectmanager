@@ -1,5 +1,6 @@
 import { useParams, useNavigate } from 'react-router-dom';
 import { useEffect, useState, useMemo } from 'react';
+import { usePageCache } from '../hooks/usePageCache';
 import '../styles/kanban-notion.css';
 import { sprintService } from '../services/sprint.service';
 import { taskService } from '../services/task.service';
@@ -116,6 +117,12 @@ export default function TaskPage() {
   const sprintId = Number(sprintIdStr);
   const projectId = Number(projectIdStr);
   const taskId = taskIdStr ? Number(taskIdStr) : null;
+
+  // ✅ Cache tasks with 5 min TTL
+  const taskCache = usePageCache(`task-sprint-${sprintId}`, {
+    initialData: [],
+    ttl: 5 * 60 * 1000 // 5 minutes
+  });
 
   const [sprint, setSprint] = useState<any>(null);
   const [_projectIdFromSprint, setProjectIdFromSprint] = useState<number | null>(null);
@@ -329,6 +336,11 @@ export default function TaskPage() {
       showToast('Title is required', 'error');
       return;
     }
+    // ✅ Due date is now required
+    if (!taskForm.due_date) {
+      showToast('Due date is required', 'error');
+      return;
+    }
 
     try {
       await taskService.create({
@@ -339,7 +351,7 @@ export default function TaskPage() {
         status: taskForm.status,
         priority: taskForm.priority,
         assigned_to: taskForm.assigned_to || null,
-        due_date: taskForm.due_date || null,
+        due_date: taskForm.due_date,
       });
 
       setTaskForm(defaultTaskForm);
@@ -620,8 +632,8 @@ export default function TaskPage() {
                           </select>
                         </div>
                         <div>
-                          <label style={{ fontSize: '12px', display: 'block', marginBottom: '6px', fontWeight: '600' }}>Due Date</label>
-                          <input type="date" className="input-field" value={taskForm.due_date} onChange={(e) => setTaskForm({ ...taskForm, due_date: e.target.value })} style={{ width: '100%' }} />
+                          <label style={{ fontSize: '12px', display: 'block', marginBottom: '6px', fontWeight: '600' }}>Due Date <span style={{ color: '#ef4444' }}>*</span></label>
+                          <input type="date" required className="input-field" value={taskForm.due_date} onChange={(e) => setTaskForm({ ...taskForm, due_date: e.target.value })} style={{ width: '100%' }} />
                         </div>
                       </div>
                       <div>

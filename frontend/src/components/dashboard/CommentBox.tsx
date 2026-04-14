@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { commentService } from '../../services/comment.service';
 
 const formatDate = (date: string) => {
@@ -16,15 +16,46 @@ const formatDate = (date: string) => {
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 };
 
+// Consistent avatar color assignment based on user ID
+const AVATAR_COLORS = [
+  'from-red-400 to-red-600',
+  'from-blue-400 to-blue-600',
+  'from-purple-400 to-purple-600',
+  'from-green-400 to-green-600',
+  'from-pink-400 to-pink-600',
+  'from-orange-400 to-orange-600',
+  'from-cyan-400 to-cyan-600',
+  'from-yellow-400 to-yellow-600'
+];
+
+const getAvatarColor = (userId: number) => {
+  return AVATAR_COLORS[(Math.abs(userId) || 0) % AVATAR_COLORS.length];
+};
+
 export default function CommentBox({ taskId }: any) {
   const [comments, setComments] = useState<any[]>([]);
   const [content, setContent] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [commentCache, setCommentCache] = useState<Record<number, any[]>>({});
 
   const fetchComments = async () => {
     try {
+      // Check cache first
+      if (commentCache[taskId]) {
+        setComments(commentCache[taskId]);
+        return;
+      }
+      
       const res = await commentService.getByTask(taskId);
-      setComments(res.data);
+      const commentData = res.data;
+      
+      // Store in cache
+      setCommentCache(prev => ({
+        ...prev,
+        [taskId]: commentData
+      }));
+      
+      setComments(commentData);
     } catch (error) {
       console.error('Failed to fetch comments', error);
     }
@@ -40,7 +71,15 @@ export default function CommentBox({ taskId }: any) {
         content,
       });
       setContent('');
-      fetchComments();
+      
+      // Invalidate cache and fetch fresh comments
+      setCommentCache(prev => {
+        const updated = { ...prev };
+        delete updated[taskId];
+        return updated;
+      });
+      
+      await fetchComments();
     } catch (error) {
       console.error('Failed to send comment', error);
     } finally {
@@ -51,7 +90,15 @@ export default function CommentBox({ taskId }: any) {
   const handleDelete = async (id: number) => {
     try {
       await commentService.delete(id);
-      fetchComments();
+      
+      // Invalidate cache and fetch fresh comments
+      setCommentCache(prev => {
+        const updated = { ...prev };
+        delete updated[taskId];
+        return updated;
+      });
+      
+      await fetchComments();
     } catch (error) {
       console.error('Failed to delete comment', error);
     }
@@ -76,9 +123,8 @@ export default function CommentBox({ taskId }: any) {
         {comments.length === 0 ? (
           <p className="text-gray-400 text-sm text-center py-4">No comments yet. Start a conversation!</p>
         ) : (
-          comments.map((c, idx) => {
-            const colors = ['from-red-400 to-red-600', 'from-blue-400 to-blue-600', 'from-purple-400 to-purple-600', 'from-green-400 to-green-600'];
-            const bgColor = colors[idx % colors.length];
+          comments.map((c) => {
+            const bgColor = getAvatarColor(c.user?.id || c.user_id || 0);
             
             return (
               <div key={c.id} className="group hover:bg-gray-50 p-3 rounded-lg transition border border-transparent hover:border-gray-200 flex gap-3">

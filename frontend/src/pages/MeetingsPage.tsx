@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { meetingAPI, Meeting } from '../api/meeting.api';
 import MeetingFormModal, { MeetingFormData } from '../components/meetings/MeetingFormModal';
@@ -6,6 +6,7 @@ import AddParticipantModal, { User } from '../components/meetings/AddParticipant
 import ConfirmModal from '../components/ui/ConfirmModal';
 import api from '../api/axiosInstance';
 import { userService } from '../services/user.service';
+import { usePageCache } from '../hooks/usePageCache';
 import '../styles/meetings.css';
 
 // ============================================================================
@@ -14,8 +15,25 @@ import '../styles/meetings.css';
 const MeetingsPage: React.FC = () => {
   const { projectId, sprintId } = useParams<{ projectId: string; sprintId?: string }>();
   const navigate = useNavigate();
-  const [meetings, setMeetings] = useState<Meeting[]>([]);
-  const [projectMembers, setProjectMembers] = useState<User[]>([]);
+  
+  // ✅ Cache meetings and members data with 5 minute TTL
+  const meetingCache = usePageCache(`meeting-project-${projectId}-sprint-${sprintId}`, {
+    initialData: [],
+    ttl: 5 * 60 * 1000 // 5 minutes
+  });
+
+  const memberCache = usePageCache(`meeting-members-project-${projectId}`, {
+    initialData: [],
+    ttl: 5 * 60 * 1000 // 5 minutes
+  });
+
+  const userCache = usePageCache(`meeting-current-user`, {
+    initialData: null,
+    ttl: 15 * 60 * 1000 // 15 minutes
+  });
+
+  const [meetings, setMeetings] = useState<Meeting[]>(meetingCache.getCachedData() || []);
+  const [projectMembers, setProjectMembers] = useState<User[]>(memberCache.getCachedData() || []);
   const [loading, setLoading] = useState(false);
   const [formLoading, setFormLoading] = useState(false);
   const [showFormModal, setShowFormModal] = useState(false);
@@ -25,7 +43,7 @@ const MeetingsPage: React.FC = () => {
   const [success, setSuccess] = useState<string | null>(null);
   const [showAddParticipantModal, setShowAddParticipantModal] = useState(false);
   const [selectedMeetingForParticipants, setSelectedMeetingForParticipants] = useState<Meeting | null>(null);
-  const [currentUserId, setCurrentUserId] = useState<number | null>(null);
+  const [currentUserId, setCurrentUserId] = useState<number | null>(userCache.getCachedData() || null);
   const [confirmModal, setConfirmModal] = useState<{
     isOpen: boolean;
     title: string;
@@ -45,36 +63,115 @@ const MeetingsPage: React.FC = () => {
   }
 
   useEffect(() => {
-    loadMeetings();
-    loadProjectMembers();
-    getCurrentUser();
-    // Only reload on filter change, not auto-reload
-  }, [projectId, sprintId]);
+    // ✅ Consolidated initial load: all data at once, with caching
+    const initializeData = async () => {
+      try {
+        setLoading(true);
+        
+        // Check cache first
+        const cachedMeetings = meetingCache.getCachedData();
+        const cachedMembers = memberCache.getCachedData();
+        const cachedUser = userCache.getCachedData();
+        
+        // Load all data in parallel only if cache is empty
+        const [meetingsRes, membersRes, userRes] = await Promise.all([
+          !cachedMeetings || cachedMeetings.length === 0 
+            ? (sprintId 
+                ? meetingAPI.getMeetingsBySprint(parseInt(sprintId, 10))
+                : meetingAPI.getMeetingsByProject(parseInt(projectId, 10)))
+            : Promise.resolve(null),
+          !cachedMembers || cachedMembers.length === 0
+            ? api.get<{ success: boolean; data: any[] }>(`/projects/${parseInt(projectId, 10)}/members`)
+            : Promise.resolve(null),
+          !cachedUser
+            ? userService.getCurrentUser()
+            : Promise.resolve(null)
+        ]);
 
-  useEffect(() => {
-    loadMeetings();
-  }, [filter]);
+        // Process meetings
+        let filteredMeetings = cachedMeetings && cachedMeetings.length > 0 ? cachedMeetings : meetingsRes?.data?.data || [];
+        if (filter !== 'ALL') {
+          filteredMeetings = filteredMeetings.filter((m: Meeting) => m.status === filter);
+        }
+        setMeetings(filteredMeetings);
+        if (meetingsRes) meetingCache.setData(filteredMeetings); // Update cache if fetched
 
-  // Reload meetings when currentUserId is first obtained
+        // Process members
+        let processedMembers: User[] = [];
+        if (cachedMembers && cachedMembers.length > 0) {
+          processedMembers = cachedMembers;
+        } else if (membersRes?.data) {
+          const memberData = membersRes.data;
+          if (Array.isArray(memberData)) {
+            processedMembers = memberData.map((member: any) => ({
+              id: member.userId || member.user?.id,
+              username: member.user?.username || member.username || member.email?.split('@')[0],
+              full_name: member.user?.full_name || member.full_name,
+              email: member.user?.email || member.email,
+            }));
+          } else if (memberData?.data && Array.isArray(memberData.data)) {
+            processedMembers = memberData.data.map((member: any) => ({
+              id: member.userId || member.user?.id,
+              username: member.user?.username || member.username || member.email?.split('@')[0],
+              full_name: member.user?.full_name || member.full_name,
+              email: member.user?.email || member.email,
+            }));
+          }
+          memberCache.setData(processedMembers); // Update cache if fetched
+        }
+        setProjectMembers(processedMembers);
+
+        // Process user
+        let userId = cachedUser;
+        if (!userId && userRes?.id) {
+          userId = userRes.id;
+          userCache.setData(userId); // Update cache if fetched
+        }
+        if (userId) {
+          setCurrentUserId(userId);
+        }
+
+        setError(null);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Failed to load data';
+        setError(message);
+        console.error('Error during initialization:', err);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    initializeData();
+  }, [projectId, sprintId, filter]);
+
+  // ✅ Consolidated useEffect: only reload meetings on filter change
+  // No need to reload members or user on state changes
   useEffect(() => {
-    if (currentUserId) {
-      console.log('Current user ID loaded:', currentUserId);
-      loadMeetings();
+    if (currentUserId && meetings.length > 0) {
+      // Member cache is already loaded, no need to reload
+      console.log('Data already cached, skipping redundant API calls');
     }
-  }, [currentUserId]);
-
-  useEffect(() => {
-    // Reload project members when modal opens
-    if (showAddParticipantModal && projectMembers.length === 0) {
-      console.log('Reloading project members...');
-      loadProjectMembers();
-    }
-  }, [showAddParticipantModal]);
+  }, [currentUserId, meetings.length]);
 
   const loadMeetings = async () => {
     try {
       setLoading(true);
       setError(null);
+      
+      // Check cache first
+      if (meetingCache.hasCachedData) {
+        console.log('📦 Loading meetings from cache');
+        const cachedData = meetingCache.getCachedData() as Meeting[];
+        let filteredMeetings = cachedData;
+        if (filter !== 'ALL') {
+          filteredMeetings = filteredMeetings.filter((m: Meeting) => m.status === filter);
+        }
+        setMeetings(filteredMeetings);
+        return;
+      }
+
+      // Load from API if cache is empty or expired
+      console.log('📡 Loading meetings from API');
       let response;
 
       if (sprintId) {
@@ -84,10 +181,8 @@ const MeetingsPage: React.FC = () => {
       }
 
       let filteredMeetings = response.data.data;
-      if (filter !== 'ALL') {
-        filteredMeetings = filteredMeetings.filter((m) => m.status === filter);
-      }
       setMeetings(filteredMeetings);
+      meetingCache.setData(filteredMeetings); // ✅ Update cache
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to load meetings';
       setError(message);
@@ -189,6 +284,7 @@ const MeetingsPage: React.FC = () => {
 
       setShowFormModal(false);
       setEditingMeeting(null);
+      meetingCache.clearCache(); // ✅ Clear cache after creating/updating
       await loadMeetings();
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to create/update meeting';
@@ -244,6 +340,7 @@ const MeetingsPage: React.FC = () => {
           setSuccess('Meeting deleted successfully');
           setTimeout(() => setSuccess(null), 3000);
           await new Promise(resolve => setTimeout(resolve, 500));
+          meetingCache.clearCache(); // ✅ Clear cache after deleting
           await loadMeetings();
         } catch (err) {
           const message = err instanceof Error ? err.message : 'Failed to delete meeting';
@@ -268,6 +365,7 @@ const MeetingsPage: React.FC = () => {
           await meetingAPI.endMeeting(id);
           setConfirmModal({ isOpen: false, title: '', message: '', onConfirm: () => {} });
           setError(null);
+          meetingCache.clearCache(); // ✅ Clear cache after ending
           await loadMeetings();
         } catch (err) {
           const message = err instanceof Error ? err.message : 'Failed to end meeting';

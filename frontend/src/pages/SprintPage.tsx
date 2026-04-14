@@ -3,6 +3,7 @@ import { sprintService } from '../services/sprint.service';
 import { taskService } from '../services/task.service';
 import { permissionService } from '../services/permission.service';
 import { teamService } from '../services/team.service';
+import { usePageCache } from '../hooks/usePageCache';
 import { useParams, useNavigate } from 'react-router-dom';
 
 export default function SprintPage() {
@@ -10,8 +11,19 @@ export default function SprintPage() {
   const id = Number(projectId);
   const navigate = useNavigate();
 
-  const [sprints, setSprints] = useState<any[]>([]);
-  const [members, setMembers] = useState<any[]>([]);
+  // ✅ Cache sprints and members data
+  const sprintCache = usePageCache(`sprint-project-${id}`, {
+    initialData: [],
+    ttl: 10 * 60 * 1000 // 10 minutes
+  });
+
+  const memberCache = usePageCache(`member-project-${id}`, {
+    initialData: [],
+    ttl: 15 * 60 * 1000 // 15 minutes
+  });
+
+  const [sprints, setSprints] = useState<any[]>(sprintCache.getCachedData() || []);
+  const [members, setMembers] = useState<any[]>(memberCache.getCachedData() || []);
   const [userTeams, setUserTeams] = useState<any[]>([]);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editData, setEditData] = useState<any>({});
@@ -47,9 +59,20 @@ export default function SprintPage() {
 
   const loadSprints = async () => {
     try {
+      // ✅ Check cache first
+      if (sprintCache.hasCachedData) {
+        console.log('📦 Loading sprints from cache');
+        const cachedData = sprintCache.getCachedData();
+        setSprints(cachedData);
+        return;
+      }
+
+      // Load from API if cache is empty or expired
+      console.log('📡 Loading sprints from API');
       const res = await sprintService.getByProject(id);
       const data = res.data || [];
       setSprints(data);
+      sprintCache.setData(data); // ✅ Update cache
 
       // Load task counts per sprint
       const counts = await Promise.all(
@@ -205,6 +228,7 @@ export default function SprintPage() {
       });
 
       resetForm();
+      sprintCache.clearCache(); // ✅ Invalidate cache
       await loadSprints();
       showToast('Sprint created', 'success');
     } catch (err: any) {
@@ -227,6 +251,7 @@ export default function SprintPage() {
 
     try {
       await sprintService.start(id);
+      sprintCache.clearCache(); // ✅ Invalidate cache
       await loadSprints();
       showToast('Sprint started', 'success');
     } catch (err: any) {
@@ -243,6 +268,7 @@ export default function SprintPage() {
 
     try {
       await sprintService.complete(id);
+      sprintCache.clearCache(); // ✅ Invalidate cache
       await loadSprints();
       showToast('Sprint completed', 'success');
     } catch (err: any) {
@@ -282,6 +308,7 @@ export default function SprintPage() {
       });
 
       cancelEditing();
+      sprintCache.clearCache(); // ✅ Invalidate cache
       await loadSprints();
       showToast('Sprint updated', 'success');
     } catch (err: any) {
@@ -313,6 +340,7 @@ export default function SprintPage() {
             return;
           }
           await sprintService.delete(id);
+          sprintCache.clearCache(); // ✅ Invalidate cache
           await loadSprints();
           showToast('Sprint deleted', 'success');
         } catch (err: any) {

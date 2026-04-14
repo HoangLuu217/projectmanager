@@ -1,9 +1,10 @@
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { projectService, type Project } from '../services/project.service';
 import { gitlabService, type GitlabIssue } from '../services/gitlab.service';
 import { taskService } from '../services/task.service';
+import { usePageCache } from '../hooks/usePageCache';
 import { GitlabIssueFormModal } from '../components/gitlab/GitlabIssueFormModal';
 import api from '../api/axiosInstance';
 import { useAuth } from '../auth/AuthContext';
@@ -21,6 +22,22 @@ export default function GitlabIssuePage() {
   const { accessToken } = useAuth();
   const projectId = Number(projectIdParam);
 
+  // ✅ Cache gitlab issues and related data with 5 minute TTL
+  const issueCache = usePageCache(`gitlab-issues-project-${projectId}`, {
+    initialData: [],
+    ttl: 5 * 60 * 1000 // 5 minutes
+  });
+
+  const memberCache = usePageCache(`gitlab-members-project-${projectId}`, {
+    initialData: [],
+    ttl: 5 * 60 * 1000 // 5 minutes
+  });
+
+  const taskCache = usePageCache(`gitlab-tasks-project-${projectId}`, {
+    initialData: [],
+    ttl: 5 * 60 * 1000 // 5 minutes
+  });
+
   const statusQuery = (searchParams.get('status') ?? '').toUpperCase();
   const initialStatusFilter: 'ALL' | 'OPENED' | 'CLOSED' | 'REOPENED' =
     statusQuery === 'OPENED' || statusQuery === 'CLOSED' || statusQuery === 'REOPENED' ? statusQuery : 'ALL';
@@ -35,7 +52,7 @@ export default function GitlabIssuePage() {
   const [checkingAccess, setCheckingAccess] = useState(true);
   const [accessDeniedMessage, setAccessDeniedMessage] = useState<string | null>(null);
 
-  const [issues, setIssues] = useState<GitlabIssue[]>([]);
+  const [issues, setIssues] = useState<GitlabIssue[]>(issueCache.getCachedData() || []);
   const [filteredIssues, setFilteredIssues] = useState<GitlabIssue[]>([]);
   const [selectedIssue, setSelectedIssue] = useState<GitlabIssue | null>(null);
 
@@ -47,7 +64,7 @@ export default function GitlabIssuePage() {
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'OPENED' | 'CLOSED' | 'REOPENED'>(initialStatusFilter);
   const [priorityFilter, setPriorityFilter] = useState<'ALL' | 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW'>('ALL');
   const [assigneeFilter, setAssigneeFilter] = useState<'ALL' | number>(initialAssigneeId ?? 'ALL');
-  const [tasks, setTasks] = useState<Array<{ id: number; title: string }>>([]);
+  const [tasks, setTasks] = useState<Array<{ id: number; title: string }>>(taskCache.getCachedData() || []);
   const [deleteConfirm, setDeleteConfirm] = useState<{ show: boolean; issueId: number | null } | null>(null);
   const [showFormModal, setShowFormModal] = useState(false);
   const [formModalMode, setFormModalMode] = useState<'create' | 'edit'>('create');
@@ -121,27 +138,42 @@ export default function GitlabIssuePage() {
         const permissions = await projectService.getMyPermissions(effectiveProjectId);
         setMyPermissions(permissions ?? []);
         
-        // Load project members for assignee dropdown
+        // Load project members for assignee dropdown (with cache)
         try {
-          const members = await projectService.getProjectMembers(effectiveProjectId);
-          if (Array.isArray(members)) {
-            const mappedMembers = members.map((m: any) => ({ 
-              id: m.userId || m.user?.id,
-              full_name: m.user?.full_name || m.full_name || 'Unknown' 
-            }));
-            console.log('[GitlabIssuePage] Project members loaded:', mappedMembers);
-            setProjectMembers(mappedMembers);
+          const cachedMembers = memberCache.getCachedData();
+          if (cachedMembers && cachedMembers.length > 0) {
+            console.log('📦 Loading members from cache');
+            setProjectMembers(cachedMembers);
+          } else {
+            const members = await projectService.getProjectMembers(effectiveProjectId);
+            if (Array.isArray(members)) {
+              const mappedMembers = members.map((m: any) => ({ 
+                id: m.userId || m.user?.id,
+                full_name: m.user?.full_name || m.full_name || 'Unknown' 
+              }));
+              console.log('[GitlabIssuePage] Project members loaded:', mappedMembers);
+              setProjectMembers(mappedMembers);
+              memberCache.setData(mappedMembers); // ✅ Update cache
+            }
           }
         } catch (err) {
           console.error('[GitlabIssuePage] Failed to load project members:', err);
           setProjectMembers([]);
         }
 
-        // Load project tasks for task dropdown
+        // Load project tasks for task dropdown (with cache)
         try {
-          const tasksRes = await taskService.getByProject(effectiveProjectId);
-          const taskArray = Array.isArray(tasksRes.data) ? tasksRes.data : [];
-          setTasks(taskArray.map((t: any) => ({ id: t.id, title: t.title })));
+          const cachedTasks = taskCache.getCachedData();
+          if (cachedTasks && cachedTasks.length > 0) {
+            console.log('📦 Loading tasks from cache');
+            setTasks(cachedTasks);
+          } else {
+            const tasksRes = await taskService.getByProject(effectiveProjectId);
+            const taskArray = Array.isArray(tasksRes.data) ? tasksRes.data : [];
+            const mappedTasks = taskArray.map((t: any) => ({ id: t.id, title: t.title }));
+            setTasks(mappedTasks);
+            taskCache.setData(mappedTasks); // ✅ Update cache
+          }
         } catch (err) {
           console.error('Failed to load tasks:', err);
           // Set empty array on error so form still works
@@ -161,8 +193,21 @@ export default function GitlabIssuePage() {
     try {
       setLoading(true);
       setError(null);
+      
+      // Check cache first
+      const cachedIssues = issueCache.getCachedData();
+      if (cachedIssues && cachedIssues.length > 0 && issueCache.hasCachedData) {
+        console.log('📦 Loading issues from cache');
+        setIssues(cachedIssues);
+        applyFilters(cachedIssues);
+        return;
+      }
+
+      // Load from API if cache is empty or expired
+      console.log('📡 Loading issues from API');
       const data = await gitlabService.getIssues(effectiveProjectId);
       setIssues(data);
+      issueCache.setData(data); // ✅ Update cache
       applyFilters(data);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error loading issues');
@@ -171,54 +216,74 @@ export default function GitlabIssuePage() {
     }
   };
 
-  const applyFilters = (issuesToFilter: GitlabIssue[]) => {
-    let filtered = issuesToFilter;
-
-    if (statusFilter !== 'ALL') {
-      filtered = filtered.filter((i) => i.status === statusFilter);
-    }
-
-    if (priorityFilter !== 'ALL') {
-      filtered = filtered.filter((i) => i.priority === priorityFilter);
-    }
-
-    if (assigneeFilter !== 'ALL') {
-      filtered = filtered.filter((i) => i.assignee_id === assigneeFilter);
-    }
-
+  // ✅ Single-pass memoized filtering (instead of multiple sequential filters)
+  const filteredIssuesMemoized = useMemo(() => {
+    // Pre-compute today's midnight for overdue checks (only once per render)
+    let todayAtMidnight: Date | null = null;
     if (overdueOnly) {
       const now = new Date();
-      filtered = filtered.filter((issue) => {
+      todayAtMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    }
+
+    // Single pass through all issues with all conditions combined
+    return issues.filter((issue) => {
+      // Status filter
+      if (statusFilter !== 'ALL' && issue.status !== statusFilter) {
+        return false;
+      }
+
+      // Priority filter
+      if (priorityFilter !== 'ALL' && issue.priority !== priorityFilter) {
+        return false;
+      }
+
+      // Assignee filter
+      if (assigneeFilter !== 'ALL' && issue.assignee_id !== assigneeFilter) {
+        return false;
+      }
+
+      // Overdue filter
+      if (overdueOnly) {
         if (!issue.due_date) return false;
         const due = new Date(issue.due_date);
         if (Number.isNaN(due.getTime())) return false;
         
-        // So sánh ngày quá hạn (bỏ qua giờ phút)
-        const todayAtMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
         const dueAtMidnight = new Date(due.getFullYear(), due.getMonth(), due.getDate());
-        
-        return dueAtMidnight.getTime() < todayAtMidnight.getTime() && issue.status !== 'CLOSED';
-      });
-    }
+        if (dueAtMidnight.getTime() >= todayAtMidnight!.getTime()) return false;
+        if (issue.status === 'CLOSED') return false;
+      }
 
-    setFilteredIssues(filtered);
+      return true;
+    });
+  }, [issues, statusFilter, priorityFilter, assigneeFilter, overdueOnly]);
+
+  // Update filteredIssues when memoized result changes
+  useEffect(() => {
+    setFilteredIssues(filteredIssuesMemoized);
     
     // Auto-select first issue if none is selected
-    if (filtered.length > 0 && !selectedIssue) {
-      setSelectedIssue(filtered[0]);
+    if (filteredIssuesMemoized.length > 0 && !selectedIssue) {
+      setSelectedIssue(filteredIssuesMemoized[0]);
     }
-  };
+  }, [filteredIssuesMemoized, selectedIssue]);
 
-  useEffect(() => {
-    applyFilters(issues);
-  }, [statusFilter, priorityFilter, assigneeFilter, issues, overdueOnly]);
+  // Deprecated: Old applyFilters function - kept for reference
+  const applyFilters = (issuesToFilter: GitlabIssue[]) => {
+    // This function is now replaced by filteredIssuesMemoized useMemo above
+    // Kept for backward compatibility if needed
+    console.warn('[GitlabIssuePage] applyFilters is deprecated. Using memoized filtering instead.');
+  };
 
   const handleSyncIssues = async () => {
     try {
       setSyncing(true);
       setError(null);
       const result = await gitlabService.syncIssues(effectiveProjectId);
+      
+      //  Reload issues to get latest synced data
+      // This preserves filter state and current selection
       await loadIssues();
+      
       showToast(`Synced ${result.count ?? 0} new issues`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Error syncing issues';
@@ -234,6 +299,15 @@ export default function GitlabIssuePage() {
     setTimeout(() => setNotice(null), 3000);
   };
 
+  // ✅ Memoized project members map for O(1) lookup instead of O(n)
+  const projectMembersMap = useMemo(() => {
+    const map: Record<number, typeof projectMembers[0]> = {};
+    projectMembers.forEach(member => {
+      map[member.id] = member;
+    });
+    return map;
+  }, [projectMembers]);
+
   const handleSelectIssue = (issue: GitlabIssue) => {
     setSelectedIssue(issue);
     const formData = {
@@ -243,7 +317,8 @@ export default function GitlabIssuePage() {
       assignee_id: String(issue.assignee_id || ''),
       priority: issue.priority || 'MEDIUM',
     };
-    const matchedMember = projectMembers.find(m => String(m.id) === formData.assignee_id);
+    // ✅ O(1) lookup instead of O(n) with .find()
+    const matchedMember = issue.assignee_id ? projectMembersMap[issue.assignee_id] : undefined;
     console.log('[handleSelectIssue] Issue selected:', {
       issue_id: issue.id,
       issue_assignee_id: issue.assignee_id,
@@ -299,6 +374,7 @@ export default function GitlabIssuePage() {
       setIssues((prev) => prev.filter((i) => i.id !== deleteConfirm.issueId));
       setSelectedIssue(null);
       setDeleteConfirm(null);
+      issueCache.clearCache(); // ✅ Clear cache after deleting
       showToast('Issue deleted successfully');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Error deleting issue';
@@ -351,6 +427,7 @@ export default function GitlabIssuePage() {
 
       setIssues((prev) => [enrichedIssue, ...prev]);
       setShowFormModal(false);
+      issueCache.clearCache(); // ✅ Clear cache after creating
       showToast('Issue created successfully');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Error creating issue';
@@ -399,6 +476,7 @@ export default function GitlabIssuePage() {
       );
       setSelectedIssue(enrichedIssue);
       setShowFormModal(false);
+      issueCache.clearCache(); // ✅ Clear cache after updating
       showToast('Issue updated successfully');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Error updating issue';
