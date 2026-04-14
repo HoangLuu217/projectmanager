@@ -44,7 +44,9 @@ const MeetingsPage: React.FC = () => {
   const [success, setSuccess] = useState<string | null>(null);
   const [showAddParticipantModal, setShowAddParticipantModal] = useState(false);
   const [selectedMeetingForParticipants, setSelectedMeetingForParticipants] = useState<Meeting | null>(null);
+  const [viewingMeeting, setViewingMeeting] = useState<Meeting | null>(null);
   const [currentUserId, setCurrentUserId] = useState<number | null>(userCache.getCachedData() || null);
+  const [openActionMenuId, setOpenActionMenuId] = useState<number | null>(null);
   const [confirmModal, setConfirmModal] = useState<{
     isOpen: boolean;
     title: string;
@@ -153,6 +155,20 @@ const MeetingsPage: React.FC = () => {
       console.log('Data already cached, skipping redundant API calls');
     }
   }, [currentUserId, meetings.length]);
+
+  useEffect(() => {
+    const handleDocumentClick = (event: MouseEvent) => {
+      const target = event.target as HTMLElement;
+      if (!target.closest('.meeting-actions-menu')) {
+        setOpenActionMenuId(null);
+      }
+    };
+
+    document.addEventListener('click', handleDocumentClick);
+    return () => {
+      document.removeEventListener('click', handleDocumentClick);
+    };
+  }, []);
 
   const loadMeetings = async () => {
     try {
@@ -299,6 +315,10 @@ const MeetingsPage: React.FC = () => {
   const handleEdit = (meeting: Meeting) => {
     setEditingMeeting(meeting);
     setShowFormModal(true);
+  };
+
+  const handleView = (meeting: Meeting) => {
+    setViewingMeeting(meeting);
   };
 
   const handleJoin = async (meeting: Meeting) => {
@@ -525,97 +545,228 @@ const MeetingsPage: React.FC = () => {
         </div>
       ) : (
         <div className="meetings-list">
-          {meetings.map((meeting) => (
-            <div key={meeting.id} className="meeting-row">
-              {/* Meeting Info */}
-              <div className="meeting-row-info">
-                <h3 className="meeting-row-title">{meeting.title}</h3>
-                <div className="meeting-row-details">
-                  <div className="meeting-row-detail-item">
-                    {meeting.meeting_type}
-                  </div>
-                  <div className="meeting-row-detail-item">
-                    {formatDateTime(meeting.start_time)}
-                  </div>
-                  {meeting.max_participants && (
-                    <div className="meeting-row-detail-item">
-                      Participants: {meeting.participant_count || 0}/{meeting.max_participants}
-                    </div>
-                  )}
-                </div>
-                {meeting.description && (
-                  <div className="meeting-row-details" style={{ marginTop: '8px', fontSize: '13px', color: '#6b7280' }}>
-                    {meeting.description}
-                  </div>
-                )}
-              </div>
+          <div className="meetings-table-wrap">
+            <table className="meetings-table">
+              <thead>
+                <tr>
+                  <th>Title</th>
+                  <th>Type</th>
+                  <th>Start time</th>
+                  <th>Participants</th>
+                  <th>Status</th>
+                  <th className="actions-col">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {meetings.map((meeting) => (
+                  <tr key={meeting.id}>
+                    <td>
+                      <div className="meeting-cell-title">{meeting.title}</div>
+                      {meeting.description && (
+                        <div className="meeting-cell-description">{meeting.description}</div>
+                      )}
+                    </td>
+                    <td>{meeting.meeting_type}</td>
+                    <td>{formatDateTime(meeting.start_time)}</td>
+                    <td>
+                      {meeting.max_participants
+                        ? `${meeting.participant_count || 0}/${meeting.max_participants}`
+                        : meeting.participant_count || 0}
+                    </td>
+                    <td>
+                      <span className={`status-badge status-${meeting.status.toLowerCase()}`}>
+                        {getStatusText(meeting.status)}
+                      </span>
+                    </td>
+                    <td>
+                      <div className="meeting-row-actions">
+                        {(meeting.status === 'SCHEDULED' || meeting.status === 'ONGOING') && isUserParticipant(meeting) && (
+                          <button
+                            type="button"
+                            onClick={() => handleJoin(meeting)}
+                            className="btn-action btn-join"
+                            title="Join meeting"
+                          >
+                            Join
+                          </button>
+                        )}
+                        {meeting.recording_link && (
+                          <button
+                            type="button"
+                            onClick={() => handleRecordingLinkClick(meeting.recording_link)}
+                            className="btn-action btn-recording-link"
+                            title="View recording"
+                          >
+                            Recording
+                          </button>
+                        )}
+                        {(meeting.status === 'SCHEDULED' || meeting.status === 'ONGOING') && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedMeetingForParticipants(meeting);
+                              setShowAddParticipantModal(true);
+                            }}
+                            className="btn-action btn-member-icon"
+                            title="Manage participants"
+                            aria-label={`Manage participants (${meeting.participant_list?.length || 0})`}
+                          >
+                            <i className="bi bi-person-add" aria-hidden="true" />
+                          </button>
+                        )}
+                        <div className="meeting-actions-menu">
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setOpenActionMenuId((prev) => (prev === meeting.id ? null : meeting.id));
+                            }}
+                            className="btn-action btn-more"
+                            title="More actions"
+                            aria-haspopup="menu"
+                            aria-expanded={openActionMenuId === meeting.id}
+                          >
+                            <i className="bi bi-three-dots-vertical" aria-hidden="true" />
+                          </button>
+                          {openActionMenuId === meeting.id && (
+                            <div className="meeting-actions-dropdown" role="menu">
+                              <button
+                                type="button"
+                                className="meeting-actions-dropdown-item"
+                                onClick={() => {
+                                  setOpenActionMenuId(null);
+                                  handleView(meeting);
+                                }}
+                              >
+                                View
+                              </button>
+                              {meeting.status === 'ONGOING' && (
+                                <button
+                                  type="button"
+                                  className="meeting-actions-dropdown-item"
+                                  onClick={() => {
+                                    setOpenActionMenuId(null);
+                                    handleEndMeeting(meeting.id);
+                                  }}
+                                >
+                                  End
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className="meeting-actions-dropdown-item"
+                                onClick={() => {
+                                  setOpenActionMenuId(null);
+                                  handleEdit(meeting);
+                                }}
+                              >
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                className="meeting-actions-dropdown-item danger"
+                                onClick={() => {
+                                  setOpenActionMenuId(null);
+                                  handleDelete(meeting.id);
+                                }}
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
-              {/* Status */}
-              <div className={`meeting-row-status status-${meeting.status.toLowerCase()}`}>
-                <span className="status-badge">
-                  {getStatusText(meeting.status)}
+      {viewingMeeting && (
+        <div className="meeting-view-modal-overlay" onClick={() => setViewingMeeting(null)}>
+          <div className="meeting-view-modal" onClick={(event) => event.stopPropagation()}>
+            <div className="meeting-view-modal-header">
+              <h3>Meeting Details</h3>
+              <button
+                type="button"
+                className="meeting-view-close"
+                onClick={() => setViewingMeeting(null)}
+                aria-label="Close view details"
+              >
+                x
+              </button>
+            </div>
+
+            <div className="meeting-view-grid">
+              <div className="meeting-view-item">
+                <span className="meeting-view-label">Title</span>
+                <span className="meeting-view-value">{viewingMeeting.title}</span>
+              </div>
+              <div className="meeting-view-item">
+                <span className="meeting-view-label">Type</span>
+                <span className="meeting-view-value">{viewingMeeting.meeting_type}</span>
+              </div>
+              <div className="meeting-view-item">
+                <span className="meeting-view-label">Status</span>
+                <span className="meeting-view-value">{getStatusText(viewingMeeting.status)}</span>
+              </div>
+              <div className="meeting-view-item">
+                <span className="meeting-view-label">Start Time</span>
+                <span className="meeting-view-value">{formatDateTime(viewingMeeting.start_time)}</span>
+              </div>
+              <div className="meeting-view-item">
+                <span className="meeting-view-label">End Time</span>
+                <span className="meeting-view-value">
+                  {viewingMeeting.end_time ? formatDateTime(viewingMeeting.end_time) : 'Not ended yet'}
                 </span>
               </div>
-
-              {/* Actions */}
-              <div className="meeting-row-actions">
-              {(meeting.status === 'SCHEDULED' || meeting.status === 'ONGOING') && isUserParticipant(meeting) && (
-                <button
-                  onClick={() => handleJoin(meeting)}
-                  className="btn-action btn-join"
-                  title="Join meeting"
-                >
-                  Join
-                </button>
-              )}
-                {meeting.recording_link && (
-                  <button
-                    onClick={() => handleRecordingLinkClick(meeting.recording_link)}
-                    className="btn-action btn-recording-link"
-                    title="View recording"
+              <div className="meeting-view-item">
+                <span className="meeting-view-label">Participants</span>
+                <span className="meeting-view-value">
+                  {viewingMeeting.max_participants
+                    ? `${viewingMeeting.participant_count || 0}/${viewingMeeting.max_participants}`
+                    : viewingMeeting.participant_count || 0}
+                </span>
+              </div>
+              <div className="meeting-view-item meeting-view-item-full">
+                <span className="meeting-view-label">Description</span>
+                <span className="meeting-view-value">{viewingMeeting.description || 'No description'}</span>
+              </div>
+              <div className="meeting-view-item meeting-view-item-full">
+                <span className="meeting-view-label">Room Link</span>
+                {viewingMeeting.jitsi_room_url ? (
+                  <a
+                    href={viewingMeeting.jitsi_room_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="meeting-view-link"
                   >
-                    Recording
-                  </button>
+                    Open meeting room
+                  </a>
+                ) : (
+                  <span className="meeting-view-value">No room link</span>
                 )}
-                {(meeting.status === 'SCHEDULED' || meeting.status === 'ONGOING') && (
-                  <button
-                    onClick={() => {
-                      setSelectedMeetingForParticipants(meeting);
-                      setShowAddParticipantModal(true);
-                    }}
-                    className="btn-action"
-                    title="Manage participants"
-                    style={{ fontSize: '12px' }}
+              </div>
+              <div className="meeting-view-item meeting-view-item-full">
+                <span className="meeting-view-label">Recording Link</span>
+                {viewingMeeting.recording_link ? (
+                  <a
+                    href={viewingMeeting.recording_link}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="meeting-view-link"
                   >
-                    Members ({meeting.participant_list?.length || 0})
-                  </button>
+                    Open recording
+                  </a>
+                ) : (
+                  <span className="meeting-view-value">No recording link</span>
                 )}
-                {meeting.status === 'ONGOING' && (
-                  <button
-                    onClick={() => handleEndMeeting(meeting.id)}
-                    className="btn-action"
-                    title="End meeting"
-                  >
-                    End
-                  </button>
-                )}
-                <button
-                  onClick={() => handleEdit(meeting)}
-                  className="btn-action btn-edit"
-                  title="Edit meeting"
-                >
-                  Edit
-                </button>
-                <button
-                  onClick={() => handleDelete(meeting.id)}
-                  className="btn-action btn-delete"
-                  title="Delete meeting"
-                >
-                  Delete
-                </button>
               </div>
             </div>
-          ))}
+          </div>
         </div>
       )}
 
@@ -641,6 +792,7 @@ const MeetingsPage: React.FC = () => {
       {/* ADD PARTICIPANT MODAL */}
       <AddParticipantModal
         isOpen={showAddParticipantModal}
+        projectId={parseInt(projectId, 10)}
         meetingId={selectedMeetingForParticipants?.id || 0}
         currentParticipants={selectedMeetingForParticipants?.participant_list || []}
         availableUsers={projectMembers}

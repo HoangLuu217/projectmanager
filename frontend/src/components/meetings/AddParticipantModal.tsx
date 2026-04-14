@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { meetingAPI } from '../../api/meeting.api';
+import { teamService, Team } from '../../services/team.service';
 
 export interface User {
   id: number;
@@ -10,6 +11,7 @@ export interface User {
 
 export interface AddParticipantModalProps {
   isOpen: boolean;
+  projectId: number;
   meetingId: number;
   currentParticipants: any[];
   availableUsers: User[];
@@ -19,6 +21,7 @@ export interface AddParticipantModalProps {
 
 const AddParticipantModal: React.FC<AddParticipantModalProps> = ({
   isOpen,
+  projectId,
   meetingId,
   currentParticipants,
   availableUsers,
@@ -26,7 +29,10 @@ const AddParticipantModal: React.FC<AddParticipantModalProps> = ({
   onSuccess,
 }) => {
   const [selectedUserId, setSelectedUserId] = useState<number | null>(null);
+  const [selectedTeamId, setSelectedTeamId] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
+  const [teamsLoading, setTeamsLoading] = useState(false);
+  const [teams, setTeams] = useState<Team[]>([]);
   const [removingParticipantId, setRemovingParticipantId] = useState<number | null>(null);
   const [removedParticipantIds, setRemovedParticipantIds] = useState<number[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -45,20 +51,74 @@ const AddParticipantModal: React.FC<AddParticipantModalProps> = ({
   useEffect(() => {
     if (!isOpen) {
       setRemovedParticipantIds([]);
+      setSelectedTeamId(null);
+      setSelectedUserId(null);
     }
   }, [isOpen]);
 
-  const handleAdd = async () => {
-    if (!selectedUserId) {
-      setError('Please select a user');
-      return;
-    }
+  useEffect(() => {
+    const loadTeams = async () => {
+      if (!isOpen || !projectId) return;
+      try {
+        setTeamsLoading(true);
+        const teamList = await teamService.getTeamsByProject(projectId);
+        setTeams(teamList || []);
+      } catch {
+        setTeams([]);
+      } finally {
+        setTeamsLoading(false);
+      }
+    };
 
+    loadTeams();
+  }, [isOpen, projectId]);
+
+  const handleAdd = async () => {
     try {
       setLoading(true);
       setError(null);
-      await meetingAPI.addParticipant(meetingId, selectedUserId, 'PARTICIPANT');
+
+      if (selectedTeamId) {
+        const teamMembers = await teamService.getTeamMembers(projectId, selectedTeamId);
+        const teamUserIds = Array.from(
+          new Set(
+            (teamMembers || [])
+              .map((member) => member.user_id || member.user?.id)
+              .filter((id): id is number => typeof id === 'number')
+          )
+        );
+
+        const eligibleUserIds = teamUserIds.filter((id) => !addedUserIds.includes(id));
+
+        if (eligibleUserIds.length === 0) {
+          setError('All users in this team are already participants');
+          return;
+        }
+
+        const results = await Promise.allSettled(
+          eligibleUserIds.map((userId) =>
+            meetingAPI.addParticipant(meetingId, userId, 'PARTICIPANT')
+          )
+        );
+
+        const failedCount = results.filter((result) => result.status === 'rejected').length;
+        if (failedCount === eligibleUserIds.length) {
+          setError('Could not add team members to meeting');
+          return;
+        }
+
+        if (failedCount > 0) {
+          setError(`Added ${eligibleUserIds.length - failedCount}/${eligibleUserIds.length} team members`);
+        }
+      } else if (selectedUserId) {
+        await meetingAPI.addParticipant(meetingId, selectedUserId, 'PARTICIPANT');
+      } else {
+        setError('Please select a user or a team');
+        return;
+      }
+
       setSelectedUserId(null);
+      setSelectedTeamId(null);
       setOpenDropdown(false);
       await onSuccess();
       onClose();
@@ -97,6 +157,7 @@ const AddParticipantModal: React.FC<AddParticipantModalProps> = ({
 
   const handleClose = () => {
     setSelectedUserId(null);
+    setSelectedTeamId(null);
     setError(null);
     setOpenDropdown(false);
     onClose();
@@ -235,6 +296,7 @@ const AddParticipantModal: React.FC<AddParticipantModalProps> = ({
                   type="button"
                   onClick={() => {
                     setSelectedUserId(user.id);
+                    setSelectedTeamId(null);
                     setOpenDropdown(false);
                   }}
                   style={{
@@ -255,6 +317,42 @@ const AddParticipantModal: React.FC<AddParticipantModalProps> = ({
               ))}
             </div>
           )}
+        </div>
+
+        {/* Team Selector */}
+        <div style={{ marginBottom: '20px' }}>
+          <label style={{ display: 'block', marginBottom: '6px', fontWeight: 600, fontSize: '13px', color: '#1f2937' }}>
+            Or Select Team
+          </label>
+          <select
+            value={selectedTeamId || ''}
+            onChange={(event) => {
+              const value = event.target.value;
+              setSelectedTeamId(value ? Number(value) : null);
+              if (value) {
+                setSelectedUserId(null);
+                setOpenDropdown(false);
+              }
+            }}
+            disabled={teamsLoading || loading}
+            style={{
+              width: '100%',
+              padding: '8px 12px',
+              borderRadius: '8px',
+              border: '1px solid #d1d5db',
+              fontSize: '13px',
+              background: '#fff',
+              color: '#1f2937',
+              cursor: teamsLoading || loading ? 'not-allowed' : 'pointer',
+            }}
+          >
+            <option value="">-- Select a team --</option>
+            {teams.map((team) => (
+              <option key={team.id} value={team.id}>
+                {team.name}
+              </option>
+            ))}
+          </select>
         </div>
 
         {unaddedUsers.length === 0 && (
@@ -283,15 +381,15 @@ const AddParticipantModal: React.FC<AddParticipantModalProps> = ({
           </button>
           <button
             onClick={handleAdd}
-            disabled={!selectedUserId || loading}
+            disabled={(!selectedUserId && !selectedTeamId) || loading}
             style={{
               padding: '8px 16px',
               borderRadius: '6px',
               border: 'none',
-              background: selectedUserId && !loading ? '#0f766e' : '#d1d5db',
+              background: (selectedUserId || selectedTeamId) && !loading ? '#0f766e' : '#d1d5db',
               color: '#fff',
               fontSize: '13px',
-              cursor: selectedUserId && !loading ? 'pointer' : 'not-allowed',
+              cursor: (selectedUserId || selectedTeamId) && !loading ? 'pointer' : 'not-allowed',
               fontWeight: 600,
             }}
           >
