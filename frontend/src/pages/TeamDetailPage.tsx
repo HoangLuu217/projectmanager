@@ -796,22 +796,24 @@ export const TeamDetailPage = () => {
                       Update Team
                     </button>
 
-                    <button
-                      type="button"
-                      className="team-hamburger__item team-hamburger__item--danger"
-                      onClick={() => {
-                        if (requiresMentorTransferBeforeLeave) {
-                          setLeaveSuccessorUserId(mentorTransferCandidates[0]?.userId ?? null);
-                        } else {
-                          setLeaveSuccessorUserId(null);
-                        }
-                        setConfirmLeaveTeam(true);
-                        setIsActionMenuOpen(false);
-                      }}
-                      disabled={leavingTeam}
-                    >
-                      {leavingTeam ? 'Leaving...' : 'Leave Team'}
-                    </button>
+                    {isCurrentUserInTeam ? (
+                      <button
+                        type="button"
+                        className="team-hamburger__item team-hamburger__item--danger"
+                        onClick={() => {
+                          if (requiresMentorTransferBeforeLeave) {
+                            setLeaveSuccessorUserId(mentorTransferCandidates[0]?.userId ?? null);
+                          } else {
+                            setLeaveSuccessorUserId(null);
+                          }
+                          setConfirmLeaveTeam(true);
+                          setIsActionMenuOpen(false);
+                        }}
+                        disabled={leavingTeam}
+                      >
+                        {leavingTeam ? 'Leaving...' : 'Leave Team'}
+                      </button>
+                    ) : null}
 
                     {canDeleteTeam ? (
                       <button

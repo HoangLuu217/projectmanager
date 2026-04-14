@@ -21,14 +21,20 @@ export class CreateSprintDto {
   @IsString()
   goal?: string;
 
+  @IsOptional()
   @IsDateString()
-  start_date: string;
+  start_date?: string;
 
+  @IsOptional()
   @IsDateString()
-  end_date: string;
+  end_date?: string;
 }
 
 export class UpdateSprintDto {
+
+  @IsOptional()
+  @IsInt()
+  team_id?: number;
 
   @IsOptional()
   @IsString()
@@ -45,4 +51,8 @@ export class UpdateSprintDto {
   @IsOptional()
   @IsDateString()
   end_date?: string;
+
+  @IsOptional()
+  @IsString()
+  status?: string;
 }

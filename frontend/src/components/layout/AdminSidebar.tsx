@@ -14,7 +14,6 @@ export const AdminSidebar = ({ isOpen, onToggle, onAfterNavigate }: AdminSidebar
   const projectScopeMatch = pathname.match(/^\/admin\/projects\/([^/]+)/);
   const projectId = projectScopeMatch?.[1] ?? null;
   const parsedProjectId = Number(projectId);
-  const [gitlabOpen, setGitlabOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [currentProjectName, setCurrentProjectName] = useState<string>('');
 
@@ -127,31 +126,6 @@ export const AdminSidebar = ({ isOpen, onToggle, onAfterNavigate }: AdminSidebar
               )}
             </div>
             
-            <div className="admin-shell__dropdown">
-              <button
-                type="button"
-                className="admin-shell__dropdown-toggle"
-                onClick={() => setGitlabOpen(!gitlabOpen)}
-                aria-expanded={gitlabOpen}
-              >
-                <i className="bi bi-git" aria-hidden="true" />
-                <span>GitLab</span>
-                <i className={`bi bi-chevron-down${gitlabOpen ? ' is-open' : ''}`} aria-hidden="true" />
-              </button>
-              {gitlabOpen && (
-                <div className="admin-shell__dropdown-menu">
-                  <NavLink
-                    to={`/admin/projects/${projectId}/gitlab-issues`}
-                    className={({ isActive }) => `admin-shell__dropdown-link${isActive ? ' active' : ''}`}
-                    onClick={onAfterNavigate}
-                  >
-                    <i className="bi bi-exclamation-circle" aria-hidden="true" />
-                    <span>Issues</span>
-                  </NavLink>
-                </div>
-              )}
-            </div>
-
             <Link
               to="/admin/projects"
               className="admin-shell__link admin-shell__link--bottom"
