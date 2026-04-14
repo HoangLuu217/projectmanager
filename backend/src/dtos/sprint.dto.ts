@@ -21,11 +21,13 @@ export class CreateSprintDto {
   @IsString()
   goal?: string;
 
+  @IsOptional()
   @IsDateString()
-  start_date: string;
+  start_date?: string;
 
+  @IsOptional()
   @IsDateString()
-  end_date: string;
+  end_date?: string;
 }
 
 export class UpdateSprintDto {

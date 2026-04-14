@@ -210,6 +210,8 @@ export class SprintService {
     }
 
     sprint.status = SprintStatus.ACTIVE;
+    // Set start_date to today when sprint is activated
+    sprint.start_date = new Date().toISOString().split('T')[0];
 
     return await this.sprintRepo.save(sprint);
   }
@@ -245,6 +247,8 @@ export class SprintService {
     });
 
     sprint.status = SprintStatus.COMPLETED;
+    // Set end_date to today when sprint is completed
+    sprint.end_date = new Date().toISOString().split('T')[0];
 
     await this.sprintRepo.save(sprint);
 
