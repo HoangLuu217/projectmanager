@@ -119,8 +119,8 @@ export class SprintService {
       ...data,
       team_id: finalTeamId,
       status: SprintStatus.PLANNING,
-      start_date: data.start_date || new Date().toISOString().split('T')[0],
-      end_date: data.end_date || new Date().toISOString().split('T')[0]
+      start_date: data.start_date || '1111-11-11',
+      end_date: data.end_date || '1111-12-11'
     });
 
     return await this.sprintRepo.save(sprint);

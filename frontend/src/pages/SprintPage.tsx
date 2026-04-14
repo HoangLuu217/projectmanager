@@ -333,7 +333,6 @@ export default function SprintPage() {
       await sprintService.update(id, {
         name: editData.name.trim(),
         goal: editData.goal,
-        status: editData.status,
       });
 
       cancelEditing();
@@ -663,61 +662,21 @@ export default function SprintPage() {
 
             {/* START DATE */}
             <div>
-              {editingId === s.id ? (
-                <input
-                  type="date"
-                  className="input-field"
-                  value={editData.start_date}
-                  style={{ fontSize: '12px', width: '100%' }}
-                  onChange={(e) =>
-                    setEditData({
-                      ...editData,
-                      start_date: e.target.value,
-                    })
-                  }
-                />
-              ) : (
-                <span style={{ fontWeight: '500' }}>{s.start_date}</span>
-              )}
+              <span style={{ fontWeight: '500' }}>
+                {s.start_date && s.start_date !== '1111-11-11' ? s.start_date : 'N/A'}
+              </span>
             </div>
 
             {/* END DATE */}
             <div>
-              {editingId === s.id ? (
-                <input
-                  type="date"
-                  className="input-field"
-                  style={{ fontSize: '12px', width: '100%' }}
-                  min={editData.start_date}
-                  value={editData.end_date}
-                  onChange={(e) =>
-                    setEditData({
-                      ...editData,
-                      end_date: e.target.value,
-                    })
-                  }
-                />
-              ) : (
-                <span style={{ fontWeight: '500' }}>{s.end_date}</span>
-              )}
+              <span style={{ fontWeight: '500' }}>
+                {s.end_date && s.end_date !== '1111-12-11' ? s.end_date : 'N/A'}
+              </span>
             </div>
 
             {/* STATUS */}
             <div style={{ textAlign: 'center' }}>
-              {editingId === s.id ? (
-                <select
-                  className="input-field"
-                  value={editData.status || s.status}
-                  onChange={(e) => setEditData({ ...editData, status: e.target.value })}
-                  style={{ width: '100%' }}
-                >
-                  <option value="PLANNING">Planning</option>
-                  <option value="ACTIVE">Active</option>
-                  <option value="COMPLETED">Completed</option>
-                </select>
-              ) : (
-                <span className="status-pill">{s.status}</span>
-              )}
+              <span className="status-pill">{s.status}</span>
             </div>
 
             {/* ACTIONS */}
