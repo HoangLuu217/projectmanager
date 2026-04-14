@@ -580,3 +580,7 @@
         overflow-x: auto;
     }
 }
+
+/* Fix for long author email overflow */
+.gl-created-by { overflow: hidden; }
+.gl-created-by span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -32,7 +32,7 @@ export default function GitlabMembers() {
     <div className="gitlab-members-page">
       <div className="gitlab-members-header">
         <div>
-          <h2>Điểm thành viên GitLab</h2>
+          <h2>GitLab Member Scores</h2>
         </div>
       </div>
 
@@ -42,7 +42,7 @@ export default function GitlabMembers() {
           <i className="bi bi-search" />
           <input
             type="text"
-            placeholder="Tìm theo tên hoặc email"
+            placeholder="Search by name or email"
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
           />
@@ -51,9 +51,9 @@ export default function GitlabMembers() {
 
       {members.length === 0 ? (
         <div className="empty-card">
-          <h3>Không tìm thấy dữ liệu thành viên</h3>
+          <h3>No member data found</h3>
           <p>
-            Dữ liệu điểm thành viên chưa được đồng bộ hoặc chưa có thông tin GitLab cho dự án này.
+            Member score data has not been synced yet, or this project has no GitLab data.
           </p>
         </div>
       ) : (
@@ -62,19 +62,18 @@ export default function GitlabMembers() {
             <table className="gitlab-member-table">
               <thead>
                 <tr>
-                  <th>Thành viên</th>
+                  <th>Member</th>
                   <th>Score</th>
                   <th>Commits</th>
                   <th>Active days</th>
                   <th>Pipeline %</th>
                   <th>Failed</th>
-                  <th>Coverage</th>
                   <th>MR open</th>
                   <th>MR merged</th>
+                  <th>MR 24h</th>
                   <th>MR 48h</th>
+                  <th>Review cycles</th>
                   <th>Vuln open</th>
-                  <th>Crit / High</th>
-                  <th>Issues overdue</th>
                 </tr>
               </thead>
               <tbody>
@@ -124,7 +123,6 @@ export default function GitlabMembers() {
                         member.failed_pipelines
                       )}
                     </td>
-                    <td>{member.average_coverage}%</td>
                     <td>
                       {projectId ? (
                         <Link
@@ -152,6 +150,18 @@ export default function GitlabMembers() {
                     <td>
                       {projectId ? (
                         <Link
+                          to={`/projects/${projectId}/gitlab/merge-requests?${buildAuthorQuery(member)}&tab=OPEN&overdue24h=1`}
+                          className="gitlab-member-commit-link"
+                        >
+                          {member.pending_review_over_24h}
+                        </Link>
+                      ) : (
+                        member.pending_review_over_24h
+                      )}
+                    </td>
+                    <td>
+                      {projectId ? (
+                        <Link
                           to={`/projects/${projectId}/gitlab/merge-requests?${buildAuthorQuery(member)}&tab=OPEN&overdue48h=1`}
                           className="gitlab-member-commit-link"
                         >
@@ -159,6 +169,18 @@ export default function GitlabMembers() {
                         </Link>
                       ) : (
                         member.pending_review_over_48h
+                      )}
+                    </td>
+                    <td>
+                      {projectId ? (
+                        <Link
+                          to={`/projects/${projectId}/gitlab/merge-requests?${buildAuthorQuery(member)}&tab=OPEN`}
+                          className="gitlab-member-commit-link"
+                        >
+                          {member.review_cycles_estimated}
+                        </Link>
+                      ) : (
+                        member.review_cycles_estimated
                       )}
                     </td>
                     <td>
@@ -172,21 +194,6 @@ export default function GitlabMembers() {
                       ) : (
                         member.open_vulnerabilities
                       )}
-                    </td>
-                    <td>
-                      {projectId ? (
-                        <Link
-                          to={`/projects/${projectId}/gitlab/security?status=OPEN&severity=CRITICAL_HIGH&assigneeId=${encodeURIComponent(String(member.user_id))}&assigneeName=${encodeURIComponent(member.full_name ?? member.email ?? 'Unknown')}`}
-                          className="gitlab-member-commit-link"
-                        >
-                          {member.critical_or_high_open}
-                        </Link>
-                      ) : (
-                        member.critical_or_high_open
-                      )}
-                    </td>
-                    <td>
-                      {member.overdue_tasks}
                     </td>
                   </tr>
                 ))}

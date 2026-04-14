@@ -851,23 +851,29 @@ export async function syncCommits(projectId: number): Promise<number> {
 
 	const repo = AppDataSource.getRepository(GitlabCommit);
 	let saved = 0;
+	
+	const existingCommits = await repo.find({ where: { gitlab_config_id: config.id } });
+	const existingDocsMap = new Map(existingCommits.map(c => [c.commit_hash, c]));
+	const commitsToSave: GitlabCommit[] = [];
+
 	for (const item of data) {
-		const resolvedUser = await resolveGitlabUser({ email: item.author_email ?? null });
-		const existing = await repo.findOneBy({ commit_hash: item.id });
+		const existing = existingDocsMap.get(item.id);
+
 		if (existing) {
-			existing.gitlab_config_id = config.id;
-			existing.message = item.message ?? existing.message;
-			existing.short_hash = item.short_id ?? existing.short_hash;
-			existing.title = item.title ?? existing.title;
-			existing.author_name = item.author_name ?? existing.author_name;
-			existing.author_email = item.author_email ?? existing.author_email;
-			existing.web_url = item.web_url ?? existing.web_url;
-			existing.author_id = resolvedUser?.id ?? existing.author_id;
-			existing.committed_at = new Date(item.committed_date);
-			await repo.save(existing);
+			if (item.message !== undefined) existing.message = item.message;
+			if (item.short_id !== undefined) existing.short_hash = item.short_id;
+			if (item.title !== undefined) existing.title = item.title;
+			if (item.author_name !== undefined) existing.author_name = item.author_name;
+			if (item.author_email !== undefined) existing.author_email = item.author_email;
+			if (item.web_url !== undefined) existing.web_url = item.web_url;
+			commitsToSave.push(existing);
 			continue;
 		}
-		await repo.save({
+
+		// Resolve user only for new commits to save time!
+		const resolvedUser = await resolveGitlabUser({ email: item.author_email ?? null });
+		
+		const newCommit = repo.create({
 			gitlab_config_id: config.id,
 			commit_hash: item.id,
 			message: item.message,
@@ -879,8 +885,16 @@ export async function syncCommits(projectId: number): Promise<number> {
 			author_id: resolvedUser?.id ?? null,
 			committed_at: new Date(item.committed_date),
 		});
+		commitsToSave.push(newCommit);
 		saved++;
 	}
+
+	if (commitsToSave.length > 0) {
+		for (let i = 0; i < commitsToSave.length; i += 100) {
+			await repo.save(commitsToSave.slice(i, i + 100));
+		}
+	}
+
 	await markGitlabSynced(config.id);
 	return saved;
 }
@@ -914,37 +928,38 @@ export async function syncMergeRequests(projectId: number): Promise<number> {
 		merged: MergeRequestStatus.MERGED,
 		closed: MergeRequestStatus.CLOSED,
 	};
+	
+	const existingMRs = await repo.find({ where: { gitlab_config_id: config.id } });
+	const existingMap = new Map(existingMRs.map(mr => [mr.gitlab_mr_iid, mr]));
+	const mrsToSave: GitlabMergeRequest[] = [];
 
 	for (const item of data) {
 		const mrSha = item.sha ?? item.merge_commit_sha ?? item.diff_refs?.head_sha ?? item.head_pipeline?.sha ?? null;
-		const resolvedUser = await resolveGitlabUser({
-			gitlabUserId: item.author?.id ?? null,
-			email: item.author?.email ?? null,
-		});
-		const pipelineStatus = await resolvePipelineStatus(config.id, mrSha);
 		const commentCount = Number.isFinite(Number(item.user_notes_count)) ? Number(item.user_notes_count) : 0;
-		const existing = await repo.findOne({
-			where: {
-				gitlab_config_id: config.id,
-				gitlab_mr_iid: item.iid,
-			},
-		});
+		const existing = existingMap.get(item.iid);
 
 		if (existing) {
+			const pipelineStatus = mrSha ? await resolvePipelineStatus(config.id, mrSha) : null;
 			existing.title = item.title;
-			existing.author_id = resolvedUser?.id ?? existing.author_id;
-			existing.author_name = item.author?.name ?? existing.author_name;
-			existing.author_username = item.author?.username ?? existing.author_username;
-			existing.author_avatar_url = item.author?.avatar_url ?? resolvedUser?.avatar_url ?? existing.author_avatar_url;
+			if (item.author?.name !== undefined) existing.author_name = item.author?.name;
+			if (item.author?.username !== undefined) existing.author_username = item.author?.username;
+			if (item.author?.avatar_url !== undefined) existing.author_avatar_url = item.author?.avatar_url;
 			existing.comment_count = commentCount;
 			existing.pipeline_status = pipelineStatus;
 			existing.status = statusMap[item.state] ?? MergeRequestStatus.OPEN;
 			existing.merged_at = item.merged_at ? new Date(item.merged_at) : null;
-			await repo.save(existing);
+			mrsToSave.push(existing);
 			continue;
 		}
 
-		await repo.save({
+		// Only resolve user for new MRs
+		const resolvedUser = await resolveGitlabUser({
+			gitlabUserId: item.author?.id ?? null,
+			email: item.author?.email ?? null,
+		});
+		const pipelineStatus = mrSha ? await resolvePipelineStatus(config.id, mrSha) : null;
+
+		const newMR = repo.create({
 			gitlab_config_id: config.id,
 			gitlab_mr_iid: item.iid,
 			title: item.title,
@@ -957,7 +972,14 @@ export async function syncMergeRequests(projectId: number): Promise<number> {
 			status: statusMap[item.state] ?? MergeRequestStatus.OPEN,
 			merged_at: item.merged_at ? new Date(item.merged_at) : null,
 		});
+		mrsToSave.push(newMR);
 		saved++;
+	}
+
+	if (mrsToSave.length > 0) {
+		for (let i = 0; i < mrsToSave.length; i += 100) {
+			await repo.save(mrsToSave.slice(i, i + 100));
+		}
 	}
 	await markGitlabSynced(config.id);
 	return saved;
@@ -991,66 +1013,76 @@ export async function syncPipelines(projectId: number): Promise<number> {
 		success: PipelineStatus.SUCCESS,
 		failed: PipelineStatus.FAILED,
 		running: PipelineStatus.RUNNING,
+		pending: PipelineStatus.RUNNING,
+		created: PipelineStatus.RUNNING,
+		preparing: PipelineStatus.RUNNING,
+		waiting_for_resource: PipelineStatus.RUNNING,
+		manual: PipelineStatus.RUNNING,
+		canceled: PipelineStatus.FAILED,
+		skipped: PipelineStatus.SUCCESS,
 	};
 
+	const existingPipelines = await repo.find({ where: { gitlab_config_id: config.id } });
+	const existingMap = new Map(existingPipelines.filter(p => p.gitlab_pipeline_id).map(p => [p.gitlab_pipeline_id, p]));
+	const legacyPipelines = existingPipelines.filter(p => !p.gitlab_pipeline_id);
+
+	const pipelinesToSave: GitlabPipeline[] = [];
+
 	for (const item of data) {
-		if (!statusMap[item.status]) {
+		const status = statusMap[item.status];
+		if (!status) {
 			continue;
 		}
 
 		const pipelineId = String(item.id);
-		const existing = await repo.findOne({
-			where: {
-				gitlab_config_id: config.id,
-				gitlab_pipeline_id: pipelineId,
-			},
-		});
+		const existing = existingMap.get(pipelineId);
 
 		if (existing) {
 			existing.ref = item.ref ?? null;
 			existing.sha = item.sha ?? null;
 			existing.web_url = item.web_url ?? null;
-			existing.status = statusMap[item.status];
+			existing.status = status;
 			existing.coverage = item.coverage ? parseFloat(item.coverage) : null;
 			existing.duration_seconds = item.duration ?? null;
-			await repo.save(existing);
+			pipelinesToSave.push(existing);
 			continue;
 		}
 
-		// Legacy cleanup path: older rows may have NULL gitlab_pipeline_id.
-		// Reuse one matching legacy row instead of inserting new duplicates.
-		const legacyRow = await repo.findOne({
-			where: {
-				gitlab_config_id: config.id,
-				gitlab_pipeline_id: IsNull(),
-				sha: item.sha ?? null,
-			},
-			order: { ran_at: 'DESC' },
-		});
-
+		// Legacy cleanup path
+		const legacyRow = legacyPipelines.find(p => p.sha === (item.sha ?? null));
 		if (legacyRow) {
 			legacyRow.gitlab_pipeline_id = pipelineId;
 			legacyRow.ref = item.ref ?? null;
 			legacyRow.sha = item.sha ?? null;
 			legacyRow.web_url = item.web_url ?? null;
-			legacyRow.status = statusMap[item.status];
+			legacyRow.status = status;
 			legacyRow.coverage = item.coverage ? parseFloat(item.coverage) : null;
 			legacyRow.duration_seconds = item.duration ?? null;
-			await repo.save(legacyRow);
+			pipelinesToSave.push(legacyRow);
+			// Remove from legacy array so we don't reuse it
+			legacyPipelines.splice(legacyPipelines.indexOf(legacyRow), 1);
 			continue;
 		}
 
-		await repo.save({
+		const newPipeline = repo.create({
 			gitlab_config_id: config.id,
 			gitlab_pipeline_id: pipelineId,
 			ref: item.ref ?? null,
 			sha: item.sha ?? null,
 			web_url: item.web_url ?? null,
-			status: statusMap[item.status],
+			status,
 			coverage: item.coverage ? parseFloat(item.coverage) : null,
 			duration_seconds: item.duration ?? null,
 		});
+		pipelinesToSave.push(newPipeline);
 		saved++;
+	}
+
+	if (pipelinesToSave.length > 0) {
+		// Save 100 items at a time to prevent large insert issues
+		for (let i = 0; i < pipelinesToSave.length; i += 100) {
+			await repo.save(pipelinesToSave.slice(i, i + 100));
+		}
 	}
 
 	await markGitlabSynced(config.id);

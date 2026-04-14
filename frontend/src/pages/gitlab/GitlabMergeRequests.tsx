@@ -80,12 +80,6 @@ export default function GitlabMergeRequests() {
         <strong className="text-body gl-breadcrumb-item">Merge Requests</strong>
       </div>
 
-      <div className="gl-mr-top-actions">
-        <button type="button" className="gl-control-btn">Bulk edit</button>
-        <button type="button" className="gl-control-btn gl-control-btn-primary">New merge request</button>
-        <button type="button" className="gl-control-btn">Actions</button>
-      </div>
-
       <div className="gl-mr-header">
         <div className="gl-mr-tabs">
           <button className={`gl-tab ${activeTab === 'OPEN' ? 'active' : ''}`} onClick={() => setActiveTab('OPEN')}>Open <span className="gl-badge">{counts.OPEN}</span></button>

@@ -11,6 +11,7 @@ export type GitlabOutletContext = {
   lastSyncedAt: string | null;
   isDataStale: boolean;
   canUpdateVulnerability: boolean;
+  canReviewVulnerability: boolean;
   canManageVulnerabilityPlanning: boolean;
   canSync: boolean;
   syncing: boolean;
@@ -26,6 +27,8 @@ export type GitlabOutletContext = {
     due_date?: string | null;
     fix_evidence_url?: string | null;
     verify_evidence_url?: string | null;
+    review_action?: 'reject';
+    review_note?: string | null;
   }) => Promise<boolean>;
   handleSyncVulnerabilities: () => Promise<void>;
 };

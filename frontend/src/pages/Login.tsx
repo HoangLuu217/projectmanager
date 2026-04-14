@@ -30,6 +30,7 @@ export const Login = () => {
   const widgetIdRef = useRef<string | null>(null);
   const otpRefs = useRef<Array<HTMLInputElement | null>>([]);
   const siteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined;
+  const supportEmail = ((import.meta.env.VITE_SUPPORT_EMAIL as string | undefined)?.trim() || 'hotroquanlyduan@gmail.com');
   const isEmailValid = useMemo(() => /\S+@\S+\.\S+/.test(email.trim()), [email]);
   const otpValue = otpDigits.join('');
 
@@ -439,6 +440,9 @@ export const Login = () => {
           <div>
             <h2 className="section-title">Sign in</h2>
             <p className="section-subtitle">Use SSO or sign in with email OTP.</p>
+            <p>
+              Support: <a href={`mailto:${supportEmail}`}>{supportEmail}</a>
+            </p>
           </div>
 
           {accountNotice ? (

@@ -152,10 +152,13 @@ export default function GitlabPage() {
 
   const currentUserId = getTokenSubject(accessToken);
   const isProjectCreator = Boolean(project && Number.isFinite(currentUserId) && project.created_by === currentUserId);
+  const currentProjectMember = projectMembers.find((member) => member.userId === currentUserId);
 
   const canSync = skipPermissionChecks || isProjectCreator;
   const canUpdateVulnerability =
     skipPermissionChecks || myPermissions.includes('VIEW_SECURITY') || myPermissions.includes('MANAGE_PERMISSIONS');
+  const canReviewVulnerability =
+    skipPermissionChecks || Boolean(currentProjectMember && ['OWNER', 'MENTOR'].includes(currentProjectMember.role));
   const canManageVulnerabilityPlanning = skipPermissionChecks || myPermissions.includes('MANAGE_PERMISSIONS');
   const isDataStale = Boolean(lastSyncedAt) && Date.now() - new Date(lastSyncedAt ?? '').getTime() > GITLAB_DATA_STALE_MS;
   const overallScore = projectMetrics?.group_scores.overall_score ?? null;
@@ -407,17 +410,35 @@ export default function GitlabPage() {
       due_date?: string | null;
       fix_evidence_url?: string | null;
       verify_evidence_url?: string | null;
+      review_action?: 'reject';
+      review_note?: string | null;
     },
   ): Promise<boolean> => {
+    const previousItem = vulnerabilities.find((item) => item.id === id);
+
+    if (previousItem) {
+      // Optimistic update so UI reflects changes immediately.
+      setVulnerabilities((prev) =>
+        prev.map((item) => (item.id === id ? { ...item, ...payload } : item)),
+      );
+    }
+
     try {
       const updated = await gitlabService.updateVulnerability(id, payload);
       setVulnerabilities((prev) => prev.map((item) => (item.id === id ? { ...item, ...updated } : item)));
       toast.success(`Da cap nhat vulnerability #${id} thanh cong.`);
       return true;
     } catch (err: any) {
+      if (previousItem) {
+        setVulnerabilities((prev) =>
+          prev.map((item) => (item.id === id ? previousItem : item)),
+        );
+      }
+
       const message = err?.response?.data?.message || 'Cap nhat vulnerability that bai.';
       toast.error(message);
-      await loadGitlabData(effectiveProjectId);
+      // Refresh in background to keep UI responsive instead of blocking action flow.
+      void loadGitlabData(effectiveProjectId);
       return false;
     }
   };
@@ -431,6 +452,7 @@ export default function GitlabPage() {
     lastSyncedAt,
     isDataStale,
     canUpdateVulnerability,
+    canReviewVulnerability,
     canManageVulnerabilityPlanning,
     canSync,
     syncing,
