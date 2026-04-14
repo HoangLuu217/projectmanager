@@ -76,7 +76,10 @@ export class TeamController {
         res.status(404).json({ error: error.message });
         return;
       }
-      if (error.message === 'Cannot delete team with active members') {
+      if (
+        error.message === 'Cannot delete team with active members' ||
+        error.message === 'Cannot delete team with active owner or mentor'
+      ) {
         res.status(409).json({ error: error.message });
         return;
       }
@@ -101,7 +104,10 @@ export class TeamController {
         res.status(404).json({ error: error.message });
         return;
       }
-      if (error.message === 'Cannot delete team with active members') {
+      if (
+        error.message === 'Cannot delete team with active members' ||
+        error.message === 'Cannot delete team with active owner or mentor'
+      ) {
         res.status(409).json({ error: error.message });
         return;
       }

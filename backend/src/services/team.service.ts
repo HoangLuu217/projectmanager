@@ -163,16 +163,24 @@ export class TeamService {
     }
   }
 
-  private async ensureTeamHasNoActiveMembers(teamId: number): Promise<void> {
-    const activeMemberCount = await this.teamMemberRepository.count({
-      where: {
-        team_id: teamId,
-        status: TeamMemberStatus.ACTIVE,
-      },
-    });
+  private async ensureTeamHasNoActiveOwnerOrMentor(teamId: number): Promise<void> {
+    const activeManagerCount = await this.teamMemberRepository
+      .createQueryBuilder('tm')
+      .innerJoin(Team, 't', 't.id = tm.team_id')
+      .innerJoin(
+        ProjectMember,
+        'pm',
+        'pm.projectId = t.project_id AND pm.userId = tm.user_id',
+      )
+      .where('tm.team_id = :teamId', { teamId })
+      .andWhere('tm.status = :activeStatus', { activeStatus: TeamMemberStatus.ACTIVE })
+      .andWhere('pm.role IN (:...managerRoles)', {
+        managerRoles: [ProjectRole.OWNER, ProjectRole.MENTOR],
+      })
+      .getCount();
 
-    if (activeMemberCount > 0) {
-      throw new Error('Cannot delete team with active members');
+    if (activeManagerCount > 0) {
+      throw new Error('Cannot delete team with active owner or mentor');
     }
   }
 
@@ -320,7 +328,7 @@ export class TeamService {
       throw new Error('Team does not belong to this project');
     }
 
-    await this.ensureTeamHasNoActiveMembers(teamId);
+    await this.ensureTeamHasNoActiveOwnerOrMentor(teamId);
 
     // 1. Xóa tất cả team_members
     await this.teamMemberRepository.delete({ team_id: teamId });
@@ -505,7 +513,7 @@ export class TeamService {
       throw new Error('Team does not belong to this project');
     }
 
-    await this.ensureTeamHasNoActiveMembers(teamId);
+    await this.ensureTeamHasNoActiveOwnerOrMentor(teamId);
 
     await this.teamMemberRepository.delete({ team_id: teamId });
     await this.teamRepository.remove(team);
