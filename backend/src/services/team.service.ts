@@ -262,6 +262,73 @@ export class TeamService {
     });
     const created = await this.teamRepository.save(team);
 
+    if (actorProjectMembership?.role === ProjectRole.OWNER) {
+      if (!data.mentor_user_id) {
+        throw new Error('Owner must select a mentor when creating team');
+      }
+
+      const mentorProjectMembership = await this.projectMemberRepository.findOne({
+        where: {
+          projectId,
+          userId: data.mentor_user_id,
+        },
+      });
+
+      if (!mentorProjectMembership || mentorProjectMembership.role !== ProjectRole.MENTOR) {
+        throw new Error('Selected user must be a mentor in this project');
+      }
+
+      const mentorActiveMembershipInProject = await this.teamMemberRepository
+        .createQueryBuilder('team_member')
+        .innerJoin(Team, 'team', 'team.id = team_member.team_id')
+        .where('team_member.user_id = :userId', { userId: data.mentor_user_id })
+        .andWhere('team_member.status = :activeStatus', { activeStatus: TeamMemberStatus.ACTIVE })
+        .andWhere('team.project_id = :projectId', { projectId })
+        .getOne();
+
+      if (mentorActiveMembershipInProject) {
+        throw new Error('Selected mentor is already an active member of another team in this project');
+      }
+
+      const ownerTeamMember = this.teamMemberRepository.create({
+        team_id: created.id,
+        user_id: actorUserId,
+        status: TeamMemberStatus.ACTIVE,
+      });
+      await this.teamMemberRepository.save(ownerTeamMember);
+
+      const mentorTeamMember = this.teamMemberRepository.create({
+        team_id: created.id,
+        user_id: data.mentor_user_id,
+        status: TeamMemberStatus.ACTIVE,
+      });
+      await this.teamMemberRepository.save(mentorTeamMember);
+
+      emitTeamMemberUpdated({
+        type: 'added',
+        team_id: created.id,
+        project_id: created.project_id,
+        source: 'team-member',
+        occurred_at: new Date().toISOString(),
+        data: {
+          user_id: actorUserId,
+          reason: 'owner-created-team-self-join',
+        },
+      });
+
+      emitTeamMemberUpdated({
+        type: 'added',
+        team_id: created.id,
+        project_id: created.project_id,
+        source: 'team-member',
+        occurred_at: new Date().toISOString(),
+        data: {
+          user_id: data.mentor_user_id,
+          reason: 'owner-selected-mentor-on-team-create',
+        },
+      });
+    }
+
     if (actorProjectMembership?.role === ProjectRole.MENTOR) {
       const mentorTeamMember = this.teamMemberRepository.create({
         team_id: created.id,

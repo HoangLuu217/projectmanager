@@ -230,6 +230,17 @@ export class TeamController {
         res.status(409).json({ error: error.message });
         return;
       }
+      if (
+        error.message === 'Owner must select a mentor when creating team' ||
+        error.message === 'Selected user must be a mentor in this project'
+      ) {
+        res.status(400).json({ error: error.message });
+        return;
+      }
+      if (error.message === 'Selected mentor is already an active member of another team in this project') {
+        res.status(409).json({ error: error.message });
+        return;
+      }
       res.status(500).json({ error: error.message });
     }
   }

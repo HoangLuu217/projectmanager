@@ -52,6 +52,7 @@ export const TeamListPage = () => {
 
   const [teams, setTeams] = useState<Team[]>([]);
   const [teamName, setTeamName] = useState('');
+  const [selectedMentorUserId, setSelectedMentorUserId] = useState<number | null>(null);
   const [creatingTeam, setCreatingTeam] = useState(false);
   const [createNotice, setCreateNotice] = useState<string | null>(null);
   const [createToastMessage, setCreateToastMessage] = useState<string | null>(null);
@@ -192,8 +193,44 @@ export const TeamListPage = () => {
       return 'Chỉ owner hoặc mentor của project mới được tạo team.';
     }
 
+    if (normalized.includes('owner must select a mentor')) {
+      return 'Owner phải chọn mentor khi tạo team.';
+    }
+
+    if (normalized.includes('selected user must be a mentor')) {
+      return 'Người được chọn phải là mentor trong project.';
+    }
+
+    if (normalized.includes('selected mentor is already an active member')) {
+      return 'Mentor này đã ở team khác trong project.';
+    }
+
     return message;
   };
+
+  const availableMentorCandidates = useMemo(() => {
+    const activeUserIdsInAnyTeam = new Set<number>();
+
+    Object.values(teamMembersMap).forEach((members) => {
+      members.forEach((member) => {
+        activeUserIdsInAnyTeam.add(member.user_id);
+      });
+    });
+
+    return projectMembers
+      .filter((projectMember) => String(projectMember.role || '').toLowerCase() === 'mentor')
+      .filter((projectMember) => !activeUserIdsInAnyTeam.has(projectMember.userId))
+      .map((projectMember) => ({
+        userId: projectMember.userId,
+        label:
+          projectMember.user?.full_name ||
+          projectMember.userName ||
+          projectMember.user?.email ||
+          projectMember.email ||
+          `User #${projectMember.userId}`,
+        email: projectMember.user?.email || projectMember.email || '',
+      }));
+  }, [projectMembers, teamMembersMap]);
 
   const handleCreateTeam = async () => {
     try {
@@ -218,9 +255,18 @@ export const TeamListPage = () => {
         return;
       }
 
+      if (currentUserProjectRole === 'owner' && !selectedMentorUserId) {
+        setCreateNotice('Owner phải chọn mentor khi tạo team.');
+        return;
+      }
+
       setCreatingTeam(true);
       setCreateNotice(null);
-      const createdTeam = await teamService.createTeam(parsedProjectId, name);
+      const createdTeam = await teamService.createTeam(
+        parsedProjectId,
+        name,
+        currentUserProjectRole === 'owner' ? selectedMentorUserId || undefined : undefined,
+      );
       setTeams((prev) => {
         if (prev.some((team) => team.id === createdTeam.id)) {
           return prev;
@@ -229,6 +275,7 @@ export const TeamListPage = () => {
         return [createdTeam, ...prev];
       });
       setTeamName('');
+      setSelectedMentorUserId(null);
       setCreateToastMessage('Tạo team thành công.');
       setIsCreateModalOpen(false);
     } catch (err) {
@@ -353,6 +400,7 @@ export const TeamListPage = () => {
                   onClick={() => {
                     setCreateNotice(null);
                     setTeamName('');
+                    setSelectedMentorUserId(null);
                     setIsCreateModalOpen(true);
                   }}
                 >
@@ -405,6 +453,7 @@ export const TeamListPage = () => {
                 onClick={() => {
                   setCreateNotice(null);
                   setTeamName('');
+                  setSelectedMentorUserId(null);
                   setIsCreateModalOpen(true);
                 }}
               >
@@ -475,6 +524,25 @@ export const TeamListPage = () => {
               autoFocus
             />
 
+            {currentUserProjectRole === 'owner' ? (
+              <select
+                className="role-select"
+                value={selectedMentorUserId ?? ''}
+                onChange={(event) => {
+                  const nextValue = Number(event.target.value);
+                  setSelectedMentorUserId(Number.isNaN(nextValue) ? null : nextValue);
+                }}
+                disabled={creatingTeam}
+              >
+                <option value="">Select mentor</option>
+                {availableMentorCandidates.map((mentor) => (
+                  <option key={mentor.userId} value={mentor.userId}>
+                    {mentor.label}{mentor.email ? ` (${mentor.email})` : ''}
+                  </option>
+                ))}
+              </select>
+            ) : null}
+
             {createNotice && (
               <p className="muted">{createNotice}</p>
             )}
@@ -483,7 +551,10 @@ export const TeamListPage = () => {
               <button
                 type="button"
                 className="btn btn-secondary"
-                onClick={() => setIsCreateModalOpen(false)}
+                onClick={() => {
+                  setIsCreateModalOpen(false);
+                  setSelectedMentorUserId(null);
+                }}
                 disabled={creatingTeam}
               >
                 Cancel

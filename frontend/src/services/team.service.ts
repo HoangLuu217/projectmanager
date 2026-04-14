@@ -176,8 +176,11 @@ class TeamService {
     await api.delete(`/admin/projects/${projectId}/teams/${teamId}/members/${userId}`);
   }
 
-  async createTeam(projectId: number, name: string): Promise<Team> {
-    const response = await api.post<Team>(`/projects/${projectId}/teams`, { name });
+  async createTeam(projectId: number, name: string, mentorUserId?: number): Promise<Team> {
+    const response = await api.post<Team>(`/projects/${projectId}/teams`, {
+      name,
+      mentor_user_id: mentorUserId,
+    });
     return response.data;
   }
 
