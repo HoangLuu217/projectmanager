@@ -4,7 +4,6 @@ import { gitlabService } from '../../services/gitlab.service';
 interface PipelineStagesDisplayProps {
   projectId: number;
   pipelineGitlabId: number;
-  pipelineStatus?: string;
 }
 
 const getStageStatusColor = (status: string) => {
@@ -20,7 +19,7 @@ const getStageStatusColor = (status: string) => {
 const stagesCache: Record<string, {name: string, status: string}[]> = {};
 const pendingRequests: Record<string, Promise<any>> = {};
 
-export function PipelineStagesDisplay({ projectId, pipelineGitlabId, pipelineStatus }: PipelineStagesDisplayProps) {
+export function PipelineStagesDisplay({ projectId, pipelineGitlabId }: PipelineStagesDisplayProps) {
   const cacheKey = `${projectId}-${pipelineGitlabId}`;
   const [stages, setStages] = useState<{name: string, status: string}[]>(() => stagesCache[cacheKey] || []);
   const [loading, setLoading] = useState(() => !stagesCache[cacheKey]);
@@ -29,25 +28,15 @@ export function PipelineStagesDisplay({ projectId, pipelineGitlabId, pipelineSta
   useEffect(() => {
     if (!projectId || !pipelineGitlabId) return;
 
-    const cachedStages = stagesCache[cacheKey];
-    const hasInProgressStage = Boolean(
-      cachedStages?.some((stage) => {
-        const status = String(stage.status || '').toLowerCase();
-        return status === 'running' || status === 'pending' || status === 'created';
-      }),
-    );
-    const normalizedPipelineStatus = String(pipelineStatus || '').toUpperCase();
-    const pipelineFinished = normalizedPipelineStatus === 'SUCCESS' || normalizedPipelineStatus === 'FAILED';
-
-    if (cachedStages && !(pipelineFinished && hasInProgressStage)) {
-      // Reuse cache unless pipeline is done but cache still shows running/pending stages.
+    if (stagesCache[cacheKey]) {
+      // Already initialized from cache
       return;
     }
 
     let mounted = true;
 
     const loadData = () => {
-      // Prevent duplicate parallel requests by caching the promise.
+      // Prevent duplicate parallel requests by caching the promise
       if (!pendingRequests[cacheKey]) {
         pendingRequests[cacheKey] = gitlabService.getPipelineJobs(projectId, pipelineGitlabId)
           .then(jobs => {
@@ -87,7 +76,6 @@ export function PipelineStagesDisplay({ projectId, pipelineGitlabId, pipelineSta
           setStages(pipelineStages);
           setLoading(false);
         }
-        delete pendingRequests[cacheKey];
       });
     };
 
@@ -107,7 +95,7 @@ export function PipelineStagesDisplay({ projectId, pipelineGitlabId, pipelineSta
       mounted = false;
       observer.disconnect();
     };
-  }, [projectId, pipelineGitlabId, pipelineStatus]);
+  }, [projectId, pipelineGitlabId]);
 
   if (loading) {
     return (
