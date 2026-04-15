@@ -1146,14 +1146,14 @@ export default function TaskPage() {
                 </div>
                 <div>
                   <label style={{ fontSize: '12px', display: 'block', marginBottom: '6px', fontWeight: '600' }}>Assigned To</label>
-                  {/* Only OWNER, MENTOR, or current assignee can change assigned person */}
+                  {/* Only OWNER and MENTOR can change assigned person */}
                   <select 
                     className="input-field" 
                     value={editingTask.assigned_to || ''} 
                     onChange={(e) => setEditingTask({ ...editingTask, assigned_to: e.target.value ? Number(e.target.value) : undefined })} 
-                    disabled={currentUserRole === 'developer' && editingTask.assigned_to !== currentUserId}
-                    title={currentUserRole === 'developer' && editingTask.assigned_to !== currentUserId ? 'Only owner, mentor, or currently assigned person can change assignment' : ''}
-                    style={{ width: '100%', opacity: currentUserRole === 'developer' && editingTask.assigned_to !== currentUserId ? 0.6 : 1, cursor: currentUserRole === 'developer' && editingTask.assigned_to !== currentUserId ? 'not-allowed' : 'pointer' }}
+                    disabled={!(currentUserRole === 'owner' || currentUserRole === 'mentor')}
+                    title={!(currentUserRole === 'owner' || currentUserRole === 'mentor') ? 'Only owner and mentor can change assignment' : ''}
+                    style={{ width: '100%', opacity: !(currentUserRole === 'owner' || currentUserRole === 'mentor') ? 0.6 : 1, cursor: !(currentUserRole === 'owner' || currentUserRole === 'mentor') ? 'not-allowed' : 'pointer' }}
                   >
                     <option value="">Unassigned</option>
                     {Object.entries(projectMembers).sort(([, a], [, b]) => (a.name || a.email || '').localeCompare(b.name || b.email || '')).map(([userId, user]) => (

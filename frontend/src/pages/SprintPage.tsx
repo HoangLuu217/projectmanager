@@ -299,6 +299,17 @@ export default function SprintPage() {
       return;
     }
 
+    // Check if all tasks are done
+    const sprintTasksMap = (window as any).sprintTasksMap || {};
+    const tasks = sprintTasksMap[id] || [];
+    
+    const incompleteTasks = tasks.filter((t: any) => t.status !== 'DONE');
+    if (incompleteTasks.length > 0) {
+      const taskList = incompleteTasks.map((t: any) => `• ${t.title}`).join('\n');
+      showToast(`Cannot complete sprint. ${incompleteTasks.length} task(s) not done:\n${taskList}`, 'error');
+      return;
+    }
+
     try {
       await sprintService.complete(id);
       sprintCache.clearCache(); // ✅ Invalidate cache
@@ -969,46 +980,55 @@ export default function SprintPage() {
             )}
 
             {/* DONE BUTTON - only for ACTIVE status */}
-            {selectedSprintForMenu.status === 'ACTIVE' && (
-              <button
-                onClick={() => {
-                  if (!permissionService.canUpdateSprint(permissions)) {
-                    showToast('You do not have permission to complete', 'error');
+            {selectedSprintForMenu.status === 'ACTIVE' && (() => {
+              const sprintTasksMap = (window as any).sprintTasksMap || {};
+              const tasks = sprintTasksMap[selectedSprintForMenu.id] || [];
+              const incompleteTasks = tasks.filter((t: any) => t.status !== 'DONE');
+              const hasIncompleteTasks = incompleteTasks.length > 0;
+              const canComplete = permissionService.canUpdateSprint(permissions) && !hasIncompleteTasks;
+
+              return (
+                <button
+                  onClick={() => {
+                    if (!permissionService.canUpdateSprint(permissions)) {
+                      showToast('You do not have permission to complete', 'error');
+                      setSelectedSprintForMenu(null);
+                      setMenuPosition(null);
+                      return;
+                    }
+                    handleComplete(selectedSprintForMenu.id);
                     setSelectedSprintForMenu(null);
                     setMenuPosition(null);
-                    return;
-                  }
-                  handleComplete(selectedSprintForMenu.id);
-                  setSelectedSprintForMenu(null);
-                  setMenuPosition(null);
-                }}
-                disabled={!permissionService.canUpdateSprint(permissions)}
-                style={{
-                  width: '100%',
-                  padding: '10px 16px',
-                  border: 'none',
-                  backgroundColor: 'transparent',
-                  cursor: permissionService.canUpdateSprint(permissions) ? 'pointer' : 'not-allowed',
-                  fontSize: '14px',
-                  fontWeight: '500',
-                  textAlign: 'left',
-                  opacity: permissionService.canUpdateSprint(permissions) ? 1 : 0.5,
-                  transition: 'background-color 0.15s',
-                  color: '#1f2937',
-                  display: 'block'
-                }}
-                onMouseEnter={(e) => {
-                  if (permissionService.canUpdateSprint(permissions)) {
-                    e.currentTarget.style.backgroundColor = '#f3f4f6';
-                  }
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.backgroundColor = 'transparent';
-                }}
-              >
-                 Done
-              </button>
-            )}
+                  }}
+                  disabled={!canComplete}
+                  title={hasIncompleteTasks ? `${incompleteTasks.length} task(s) not done` : ''}
+                  style={{
+                    width: '100%',
+                    padding: '10px 16px',
+                    border: 'none',
+                    backgroundColor: 'transparent',
+                    cursor: canComplete ? 'pointer' : 'not-allowed',
+                    fontSize: '14px',
+                    fontWeight: '500',
+                    textAlign: 'left',
+                    opacity: canComplete ? 1 : 0.5,
+                    transition: 'background-color 0.15s',
+                    color: hasIncompleteTasks ? '#d1d5db' : '#1f2937',
+                    display: 'block'
+                  }}
+                  onMouseEnter={(e) => {
+                    if (canComplete) {
+                      e.currentTarget.style.backgroundColor = '#f3f4f6';
+                    }
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.backgroundColor = 'transparent';
+                  }}
+                >
+                   Done
+                </button>
+              );
+            })()} 
 
             {/* DELETE BUTTON */}
             <button

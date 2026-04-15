@@ -252,7 +252,8 @@ export default function GitlabFileChanges() {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const [viewedByName, setViewedByName] = useState('You');
-  const [isViewed, setIsViewed] = useState(true);
+  const [viewedFiles, setViewedFiles] = useState<Record<string, boolean>>({});
+  const [gitlabViewedSyncUnavailable, setGitlabViewedSyncUnavailable] = useState(false);
   const [currentGitlabUsername, setCurrentGitlabUsername] = useState<string | null>(null);
   const [isCommentPanelOpen, setIsCommentPanelOpen] = useState(false);
   const [isActionMenuOpen, setIsActionMenuOpen] = useState(false);
@@ -383,6 +384,8 @@ export default function GitlabFileChanges() {
 
   const safeIndex = filteredFiles.length === 0 ? -1 : Math.min(activeIndex, filteredFiles.length - 1);
   const selectedFile = safeIndex >= 0 ? filteredFiles[safeIndex] : null;
+  const selectedFilePath = selectedFile ? (selectedFile.new_path || selectedFile.old_path) : '';
+  const isViewed = selectedFilePath ? Boolean(viewedFiles[selectedFilePath]) : false;
   const diffLines = mapDiffLines(selectedFile?.diff);
   const selectedMergeRequest = useMemo(
     () => mergeRequests.find((mr) => String(mr.gitlab_mr_iid ?? mr.id) === String(mrId)),
@@ -392,6 +395,73 @@ export default function GitlabFileChanges() {
   const mergeRequestTitle = selectedMergeRequest?.title || `Merge request !${mrId}`;
   const mergeRequestStatus = String(selectedMergeRequest?.status || 'OPEN').toLowerCase();
   const commentCount = reviewComments.length;
+  const viewedStorageKey = useMemo(
+    () => `gitlab-viewed:${Number.isFinite(numericProjectId) ? numericProjectId : 'unknown'}:${mrId || 'unknown'}`,
+    [numericProjectId, mrId],
+  );
+
+  useEffect(() => {
+    if (!selectedFilePath) return;
+
+    if (Object.prototype.hasOwnProperty.call(viewedFiles, selectedFilePath)) {
+      return;
+    }
+
+    setViewedFiles((prev) => ({
+      ...prev,
+      [selectedFilePath]: false,
+    }));
+  }, [selectedFilePath, viewedFiles]);
+
+  useEffect(() => {
+    if (!Number.isFinite(numericProjectId) || !mrId) return;
+
+    try {
+      const raw = localStorage.getItem(viewedStorageKey);
+      if (!raw) {
+        setViewedFiles({});
+        return;
+      }
+      const parsed = JSON.parse(raw) as Record<string, boolean>;
+      setViewedFiles(parsed && typeof parsed === 'object' ? parsed : {});
+    } catch {
+      setViewedFiles({});
+    }
+  }, [numericProjectId, mrId, viewedStorageKey]);
+
+  useEffect(() => {
+    if (!Number.isFinite(numericProjectId) || !mrId) return;
+
+    try {
+      localStorage.setItem(viewedStorageKey, JSON.stringify(viewedFiles));
+    } catch {
+      // Ignore localStorage failures.
+    }
+  }, [numericProjectId, mrId, viewedFiles, viewedStorageKey]);
+
+  const handleViewedToggle = async (nextViewed: boolean) => {
+    if (!selectedFilePath || !Number.isFinite(numericProjectId) || !mrId) {
+      return;
+    }
+
+    setViewedFiles((prev) => ({
+      ...prev,
+      [selectedFilePath]: nextViewed,
+    }));
+
+    try {
+      const result = await gitlabService.setMergeRequestFileViewed(numericProjectId, String(mrId), selectedFilePath, nextViewed);
+      if (!result.synced && !gitlabViewedSyncUnavailable) {
+        setGitlabViewedSyncUnavailable(true);
+        toast('Viewed state duoc luu trong Project Hub. GitLab khong ho tro dong bo Viewed qua API voi token hien tai.');
+      }
+    } catch {
+      if (!gitlabViewedSyncUnavailable) {
+        setGitlabViewedSyncUnavailable(true);
+        toast('Khong the dong bo Viewed len GitLab. Trang thai da duoc luu local trong Project Hub.');
+      }
+    }
+  };
 
   const handleAddReviewComment = async () => {
     const trimmed = commentDraft.trim();
@@ -665,7 +735,9 @@ export default function GitlabFileChanges() {
                       <input
                         type="checkbox"
                         checked={isViewed}
-                        onChange={(e) => setIsViewed(e.target.checked)}
+                        onChange={(e) => {
+                          void handleViewedToggle(e.target.checked);
+                        }}
                       />
                       <span>{isViewed ? `Viewed by ${viewedByName}` : 'Viewed'}</span>
                     </label>

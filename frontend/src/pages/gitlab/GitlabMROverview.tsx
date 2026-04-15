@@ -134,7 +134,9 @@ function GitlabMROverview() {
     return Array.from(usersMap.values());
   }, [selectedMergeRequest, summary, comments]);
 
-  const pipelineTone = getPipelineTone(selectedMergeRequest?.pipeline_status);
+  const effectivePipelineStatus = summary?.pipeline_status ?? selectedMergeRequest?.pipeline_status;
+  const pipelineTone = getPipelineTone(effectivePipelineStatus);
+  const pipelineStatusLabel = pipelineTone === 'success' ? 'passed' : pipelineTone === 'running' ? 'running' : 'failed';
   const mergeRequestTitle = summary?.title || selectedMergeRequest?.title || `Merge request !${mrId}`;
 
   const commitsBadge = summary?.commits_count ?? 0;
@@ -363,15 +365,23 @@ function GitlabMROverview() {
 
       <div className="gl-mr-overview-layout">
         <section className="gl-mr-main">
-          {selectedMergeRequest?.pipeline_status && (
+          {effectivePipelineStatus && (
             <article className="gl-mr-pipeline-card">
               <div className="gl-mr-pipeline-card__icon">
-                <i className={pipelineTone === 'success' ? 'bi bi-check-circle-fill text-success' : 'bi bi-x-circle-fill text-danger'}></i>
+                <i
+                  className={
+                    pipelineTone === 'success'
+                      ? 'bi bi-check-circle-fill text-success'
+                      : pipelineTone === 'running'
+                        ? 'bi bi-arrow-repeat text-info'
+                        : 'bi bi-x-circle-fill text-danger'
+                  }
+                ></i>
               </div>
               <div className="gl-mr-pipeline-card__body">
-                <h3>Merge request pipeline <span>#{(selectedMergeRequest as any)?.pipeline_id || '2424898529'}</span> {pipelineTone === 'success' ? 'passed' : 'failed'}</h3>
+                <h3>Merge request pipeline <span>#{(summary?.pipeline_id ?? (selectedMergeRequest as any)?.pipeline_id) || '2424898529'}</span> {pipelineStatusLabel}</h3>
                 <p>
-                  Merge request pipeline {pipelineTone === 'success' ? 'passed' : 'failed'} for <code>{(selectedMergeRequest as any)?.sha?.substring(0, 8) || '0a10c1a8'}</code> {selectedMergeRequest?.updated_at ? getTimeAgo(selectedMergeRequest.updated_at) : ''} <i className="bi bi-question-circle text-muted"></i>
+                  Merge request pipeline {pipelineStatusLabel} for <code>{(summary?.sha || (selectedMergeRequest as any)?.sha || '').substring(0, 8) || '0a10c1a8'}</code> {(summary?.pipeline_updated_at || selectedMergeRequest?.updated_at) ? getTimeAgo(summary?.pipeline_updated_at || selectedMergeRequest?.updated_at) : ''} <i className="bi bi-question-circle text-muted"></i>
                 </p>
               </div>
               <div className="gl-mr-pipeline-card__actions">

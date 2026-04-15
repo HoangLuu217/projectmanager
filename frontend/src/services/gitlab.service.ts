@@ -116,6 +116,14 @@ export type GitlabChangedFile = {
   too_large?: boolean;
 };
 
+export type MergeRequestFileViewedResult = {
+  viewed: boolean;
+  file_path: string;
+  synced: boolean;
+  mode: 'gitlab' | 'local';
+  detail: string;
+};
+
 export type GitlabMergeRequestComment = {
   id: number;
   body: string;
@@ -138,6 +146,9 @@ export type GitlabMergeRequestSummary = {
   sha: string | null;
   web_url: string | null;
   updated_at: string | null;
+  pipeline_id?: number | null;
+  pipeline_status?: 'SUCCESS' | 'FAILED' | 'RUNNING' | null;
+  pipeline_updated_at?: string | null;
   commits_count: number;
   pipelines_count: number;
   changes_count: number;
@@ -351,6 +362,19 @@ class GitlabService {
       : `/gitlab/${projectId}/changed-files`;
 
     const response = await api.get<GitlabChangedFile[]>(endpoint);
+    return response.data;
+  }
+
+  async setMergeRequestFileViewed(
+    projectId: number,
+    mrIid: string,
+    filePath: string,
+    viewed: boolean,
+  ): Promise<MergeRequestFileViewedResult> {
+    const response = await api.post<MergeRequestFileViewedResult>(
+      `/gitlab/${projectId}/merge-requests/${mrIid}/files/viewed`,
+      { file_path: filePath, viewed },
+    );
     return response.data;
   }
 

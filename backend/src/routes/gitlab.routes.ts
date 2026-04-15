@@ -61,6 +61,7 @@ router.get('/:projectId/merge-requests/:mrIid/notes', (req, res) => controller.g
 router.get('/:projectId/merge-requests/:mrIid/commits', (req, res) => controller.getMergeRequestCommits(req, res));
 router.get('/:projectId/merge-requests/:mrIid/pipelines', (req, res) => controller.getMergeRequestPipelines(req, res));
 router.get('/:projectId/merge-requests/:mrIid/summary', (req, res) => controller.getMergeRequestSummary(req, res));
+router.post('/:projectId/merge-requests/:mrIid/files/viewed', (req, res) => controller.setMergeRequestFileViewed(req, res));
 router.put('/:projectId/merge-requests/:mrIid', (req, res) => controller.updateMergeRequest(req, res));  router.put('/:projectId/merge-requests/:mrIid/merge', (req, res) => controller.mergeMergeRequest(req, res));router.post('/:projectId/merge-requests/:mrIid/close', (req, res) => controller.closeMergeRequest(req, res));
 router.post('/:projectId/merge-requests/:mrIid/reopen', (req, res) => controller.reopenMergeRequest(req, res));
 router.get('/:projectId/merge-requests', (req, res) => controller.getMergeRequests(req, res));
