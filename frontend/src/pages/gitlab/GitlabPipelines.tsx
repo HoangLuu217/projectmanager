@@ -222,11 +222,7 @@ export default function GitlabPipelines() {
                   )}
                   <span>{authorName}</span>
                 </button>
-                <PipelineStagesDisplay
-                  projectId={Number(projectId)}
-                  pipelineGitlabId={pipelineGitlabId}
-                  pipelineStatus={pipeline.status}
-                />
+                <PipelineStagesDisplay projectId={Number(projectId)} pipelineGitlabId={pipelineGitlabId} />
                 <div className="gl-row-actions">
                   {pipeline.web_url ? (
                     <a className="gl-row-link" href={pipeline.web_url} target="_blank" rel="noreferrer" title="Open pipeline in GitLab">
