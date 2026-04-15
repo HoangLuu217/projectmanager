@@ -838,7 +838,7 @@ export async function syncCommits(projectId: number, options?: { maxPages?: numb
 			`${gitlabApiBaseUrl}/projects/${config.repo_id}/repository/commits`,
 			{
 				headers: { 'PRIVATE-TOKEN': config.access_token },
-				params: { per_page: perPage, page }
+				params: { per_page: perPage, page, all: true }
 			}
 		);
 		if (response.data && Array.isArray(response.data)) {
